@@ -1,0 +1,26 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once releases begin.
+
+## [Unreleased]
+
+### Added
+- Foundation (Step 1): Initialized repository root and public governance files (`README.md`, `LICENSE` under Apache 2.0, `.gitignore`, `.env.example`, `CONTRIBUTING.md`, `SECURITY.md`, `CHANGELOG.md`, and `.github/pull_request_template.md`).
+- Foundation (Step 1): Added BioGrid logo asset at `docs/assets/logo.jpg`.
+- Foundation (Step 2): Added agent context and transparency documentation (`AGENTS.md`, `CLAUDE.md`, `CONTEXT.md`, `docs/STATE.md`, and `docs/AI-USE.md`).
+- Foundation (Step 3): Added `docs/GAPS.md` (classified gap audit with severity summary and critical path to 22 Feb 2027), `docs/ARCHITECTURE.md` (domain roles, 8 stages, state lifecycles, stack pending `ADR-0001`), `docs/ROADMAP.md`, `docs/decisions/README.md`, and `docs/decisions/ADR-0000-record-architecture-decisions.md` (Accepted on 2026-12-12).
+- Foundation (Step 4): Added event-driven context-freshness rule (`.agents/rules/context-freshness.md`, with `trigger: always_on` frontmatter) and workflows (`.agents/workflows/start-task.md`, `finish-task.md`, `update-context.md`), plus self-contained `Context Freshness (Always Apply)` section in `AGENTS.md`.
+- Foundation (Competition note, Dec 2026): Recorded in `docs/STATE.md` that GSC organizers communicated teams may continue prototype work before Phase 1 results are announced (explicitly noting this does not equate to advancing to Phase 2; official results remain pending).
+- Foundation (License confirmation, 2026-12-12): Team approved Apache License 2.0 and public repository visibility; removed provisional license-confirmation wording across docs.
+
+### Changed
+- Foundation (Step 3 revisions):
+  - `docs/GAPS.md`: Aligned Ecuadorian regulatory institutions (`ARCH` fuels/hydrocarbons, `ARCONEL` electricity, `Ministerio de Ambiente y Energía (formerly MAATE)`), standardized internal phase naming (`Foundation`, `MVP`, `Field test`, `Pilot`, `Scale`), added `Done when (Feb 2027)` criteria for 14 `Must Advance` gaps (including partial `GAP-018` quotes and `GAP-026` advisor-reviewed participation notice and safety acknowledgement), linked `GAP-017` to `GAP-001`, and refined `GAP-022` derived wording.
+  - `docs/ARCHITECTURE.md`: Added future `Admin/Dispatcher` role note, clarified exhausted-queue fallback limitation, labeled terminal states pending design, and cleaned Mermaid state-diagram syntax.
+  - `docs/ROADMAP.md`: Split into Block A (`Internal Phases`, independent of competition) and Block B (`Competition Milestones`, conditional on advancing); aligned regulatory consultation (`GAP-015`), basic field-test QR labels (`GAP-011`), Pilot/Scale timelines, and `ARCERNNR-002/23` verification note (`ARCONEL-014/25`).
+  - `docs/AI-USE.md`: Aligned Section 1 strictly to GSC Phase 1 Slide 27 Declarations, updated internal phase labels (`Foundation`, `MVP onward`), logged Gemini usage for logo, flow illustrations and animated clips, and logged Claude for the reference prototype and video script.
+  - `CONTEXT.md`: Clarified Ecuadorian regulatory institution roles (`ARCH`, `ARCONEL`, `Ministerio de Ambiente y Energía (formerly MAATE)`) and `ARCONEL-014/25` verification notes without altering cited regulation titles.
+  - `docs/STATE.md` and `CHANGELOG.md`: Removed internal `Phase 0/1+` wording in favor of `Foundation` / `MVP` while reserving `Phase 1/2/3` strictly for GSC competition stages.

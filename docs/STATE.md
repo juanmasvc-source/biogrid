@@ -1,0 +1,51 @@
+# STATE.md — BioGrid Living Handoff State
+
+- **Last updated:** 2026-12-12
+- **Current internal engineering phase:** **Foundation (Dec 2026)** — no application code yet.
+- **Competition status:** GSC **Phase 1 (IGNITE)** proposal submitted on **24 November 2026**; results expected **mid-December 2026**. In December 2026, GSC organizers communicated that teams may continue working on prototypes before results are released — **this does NOT mean advancing to GSC Phase 2; official results remain pending**. GSC **Phase 2 (BUILD, until 22 Feb 2027)** milestones are conditional on advancing; internal development, user interviews, and lab outreach continue regardless.
+
+---
+
+## Completed
+
+- **Foundation — Step 1 (Root & Governance):** Created `README.md`, `LICENSE` (Apache 2.0), `.gitignore` (ignoring `inputs/`, `.env*`, secrets, Firebase/Terraform/agent dirs), `.env.example`, `CONTRIBUTING.md`, `SECURITY.md`, `CHANGELOG.md`, `.github/pull_request_template.md`, and copied logo to `docs/assets/logo.jpg`.
+- **Foundation — Step 2 (Agent Context & AI Transparency):** Created `AGENTS.md`, `CLAUDE.md`, `CONTEXT.md`, `docs/STATE.md`, and `docs/AI-USE.md` (Section 1 aligned strictly to GSC Phase 1 Slide 27 Declarations; Section 2 updated with Claude reference prototype/video script, Antigravity/Gemini from Foundation onward, and logged Gemini usage for logo, flow illustrations and animated clips).
+- **Foundation — Step 3 (Gaps, Architecture, Roadmap & ADRs — revised 2026-12-12):**
+  - `docs/GAPS.md`: 26 open gaps (17 High, 9 Medium, 0 Low); 14 `Must Advance` gaps with `Done when (Feb 2027)` criteria; accurate Ecuadorian regulatory institutions (`ARCH` fuels/hydrocarbons, `ARCONEL` electricity, `Ministerio de Ambiente y Energía (formerly MAATE)`); internal phase naming (`Foundation`, `MVP`, `Field test`, `Pilot`, `Scale`).
+  - `docs/ARCHITECTURE.md`: 4 operational roles + future `Admin/Dispatcher` note, 8 stages, clean Mermaid state lifecycles, stack pending `ADR-0001`.
+  - `docs/ROADMAP.md`: Restructured into Block A (`Internal Phases`, independent of competition) and Block B (`Competition Milestones`, conditional on advancing).
+  - `docs/decisions/README.md` and `docs/decisions/ADR-0000-record-architecture-decisions.md` (`Status: Accepted`, approved by the maintainer on 2026-12-12).
+  - Aligned Ecuadorian institution references in `CONTEXT.md` (lines 59, 113, 154–155) without altering cited regulation titles.
+- **Foundation — Step 4 (Context-Freshness Rules & Workflows):** Created `.agents/rules/context-freshness.md` (with `trigger: always_on` frontmatter) and workflows `.agents/workflows/start-task.md`, `finish-task.md`, and `update-context.md`.
+
+---
+
+## In Progress
+
+- **Foundation:** Executing Step 5 (local Git initialization and initial Conventional Commits).
+
+---
+
+## Blockers & Open Decisions
+
+1. **GSC Phase 1 results (mid-December 2026):** Determines whether we formally advance to GSC Phase 2 (BUILD); internal engineering proceeds either way.
+2. **Remote repository & push:** Local Git repository only until explicit maintainer confirmation to create the remote and push.
+3. **Technology stack (`ADR-0001`):** Deferred to the **MVP (Dec 2026–Jan 2027)** kickoff after Foundation is complete.
+
+---
+
+## Recent Decisions
+
+- **2026-12-12:** Team confirmed **Apache License 2.0** and publishing `biogrid` as a **public** repository (local-only until explicit maintainer confirmation to create remote and push).
+- **2026-12-12:** Recorded December 2026 GSC organizer communication allowing teams to continue prototype work before Phase 1 results are released (explicitly not equivalent to advancing to Phase 2; official results remain pending).
+- **2026-12-12:** Approved `ADR-0000` (Record Architecture Decisions) by the maintainer.
+- **2026-12-12:** Reserved `Phase 1/2/3` strictly for GSC competition stages; standardized internal phases as `Foundation (Dec 2026)`, `MVP (Dec 2026–Jan 2027)`, `Field test (Jan–Feb 2027)`, `Pilot (2027)`, and `Scale (2027–28+)`.
+- **2026-12-12:** Aligned Ecuadorian institutional references across docs (`ARCH` for fuels/hydrocarbons, `ARCONEL` for electricity, `Ministerio de Ambiente y Energía (formerly MAATE)`).
+- **2026-12-11:** Adopted repository name `biogrid`, selected Apache License 2.0, gitignored `inputs/`, copied logo to `docs/assets/logo.jpg`, and enforced zero-PII public repo rules.
+
+---
+
+## Next Steps
+
+1. **Optional (on explicit maintainer confirmation):** Create remote public GitHub repository `biogrid`, protect `main`, and push local commits.
+2. **MVP (Dec 2026–Jan 2027):** Draft and review `ADR-0001` (technology stack, real-time dispatch, auth/RBAC, offline resilience, geolocation privacy) and scope the first vertical slice of the BioGrid App MVP.
