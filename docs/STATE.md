@@ -1,7 +1,7 @@
 # STATE.md — BioGrid Living Handoff State
 
 - **Last updated:** 2026-12-12
-- **Current internal engineering phase:** **Foundation (Dec 2026)** — no application code yet.
+- **Current internal engineering phase:** **Foundation (Dec 2026)** — complete locally (no application code yet; ready for **MVP** kickoff and `ADR-0001`).
 - **Competition status:** GSC **Phase 1 (IGNITE)** proposal submitted on **24 November 2026**; results expected **mid-December 2026**. In December 2026, GSC organizers communicated that teams may continue working on prototypes before results are released — **this does NOT mean advancing to GSC Phase 2; official results remain pending**. GSC **Phase 2 (BUILD, until 22 Feb 2027)** milestones are conditional on advancing; internal development, user interviews, and lab outreach continue regardless.
 
 ---
@@ -17,12 +17,13 @@
   - `docs/decisions/README.md` and `docs/decisions/ADR-0000-record-architecture-decisions.md` (`Status: Accepted`, approved by the maintainer on 2026-12-12).
   - Aligned Ecuadorian institution references in `CONTEXT.md` (lines 59, 113, 154–155) without altering cited regulation titles.
 - **Foundation — Step 4 (Context-Freshness Rules & Workflows):** Created `.agents/rules/context-freshness.md` (with `trigger: always_on` frontmatter) and workflows `.agents/workflows/start-task.md`, `finish-task.md`, and `update-context.md`.
+- **Foundation — Step 5 (Local Git Initialization):** Passed PII/secret/coordinate audit, verified `inputs/` is ignored (`.gitignore:22`), initialized local Git repository on `main` with local GitHub noreply identity, and created atomic Conventional Commits (no remote configured, no push).
 
 ---
 
 ## In Progress
 
-- **Foundation:** Executing Step 5 (local Git initialization and initial Conventional Commits).
+- **Foundation:** Complete locally; awaiting maintainer confirmation before any remote GitHub creation/push and before starting **MVP (`ADR-0001`)**.
 
 ---
 
