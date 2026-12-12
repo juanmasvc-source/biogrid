@@ -1,6 +1,6 @@
 # ADR-0001: MVP Technology Stack
 
-- **Status:** Proposed
+- **Status:** Accepted, approved by the maintainer on 2026-12-12
 - **Date:** 2026-12-12
 
 ## Context
@@ -27,7 +27,7 @@ Adopt the following stack for the MVP:
   - **Edge Functions** for dispatch logic, server-authoritative timers, and escalation.
 - **Hosting region:** São Paulo (closest Supabase region to Quito; verify availability and latency at setup).
 - **Offline resilience:** a local retry queue on the client for fill updates and QR scans, synced when connectivity returns; the server remains the source of truth.
-- **Timers:** accept/decline deadlines are stored and enforced server-side; clients only display countdowns.
+- **Timers:** Each offer stores its deadline (`expires_at`) in the database. Escalation to the next candidate is executed by a scheduled job (`pg_cron` or equivalent; verify whether sub-minute intervals are supported, as the acceptance window is ~30 s) with an idempotent fallback call triggered by clients. The server always decides the authoritative state; clients only display countdowns.
 - **Alerts:** Web Push notifications for pickup and gas-dispatch offers.
 
 ## Alternatives Considered
@@ -51,3 +51,5 @@ Adopt the following stack for the MVP:
 | **Free-plan project pausing:** Supabase free-tier projects can be paused after a period of inactivity (verify current terms). | Keep a documented restart procedure; check project status before demos and field tests; budget a paid tier if needed for the field test. |
 | **Vendor dependency:** auth, realtime, and functions are tied to Supabase. | Keep business logic in SQL and plain TypeScript modules; Supabase is open source and Postgres-based, so data and schema can be exported or self-hosted later. |
 | **Public-repo security:** keys or permissive data access could leak. | The **service-role key never goes in the repository** (server-side secrets only). **RLS is mandatory on every table** (no table without policies). Only the public anon key may appear in `.env.example`, as an **empty variable**. Real `.env` files stay gitignored. |
+| **Web Push VAPID key security:** leaking the private VAPID key would allow unauthorized push notifications. | The **Web Push private VAPID key is secret and never goes in the repository** (server-side secrets only). Only the **public VAPID key** may appear in `.env.example`, as an **empty variable**. |
+| **Location exposure in proximity queries:** exposing exact recycler coordinates to other roles risks personal safety and privacy (`GAP-021`). | Proximity queries must **not expose a recycler's exact position** to other roles; only approximate distance is shared until the recycler accepts an offer (enforced server-side and via RLS). |
