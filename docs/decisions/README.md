@@ -1,0 +1,39 @@
+# Architecture Decision Records (ADRs)
+
+This directory stores **Architecture Decision Records (ADRs)** for **BioGrid**. Every significant technical, architectural, data, security, or privacy decision is documented here so human contributors and AI agents understand *what* was decided and *why*.
+
+## Index
+
+| ADR | Title | Status | Date |
+| --- | --- | --- | --- |
+| [ADR-0000](ADR-0000-record-architecture-decisions.md) | Record Architecture Decisions | Accepted | 2026-12-12 |
+| `ADR-0001` | Application Technology Stack & Realtime Architecture | Planned (MVP) | TBD |
+
+---
+
+## Standard ADR Template
+
+Create new ADRs as `docs/decisions/ADR-XXXX-short-kebab-title.md` using the following structure:
+
+```markdown
+# ADR-XXXX: <Short Decision Title>
+
+- **Status:** Proposed | Accepted | Deprecated | Superseded by ADR-YYYY
+- **Date:** YYYY-MM-DD
+
+## Context
+
+Describe the problem, constraints, relevant gaps (`GAP-XXX`), and forces driving this decision.
+
+## Decision
+
+State the decision clearly and concisely.
+
+## Alternatives Considered
+
+List the main alternatives evaluated and why they were not chosen.
+
+## Consequences
+
+Document positive outcomes, trade-offs, operational/security implications, and follow-up actions.
+```
