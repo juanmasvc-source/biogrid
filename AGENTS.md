@@ -9,8 +9,8 @@ This is the master engineering and context reference for all AI agents and contr
 ## 1. Purpose & Current Phase
 
 - **Mission:** Build the **BioGrid App**, a geolocation-based dispatch and QR batch-traceability platform connecting commercial/campus kitchens, base recyclers, a co-located anaerobic digestion and purification plant, and clean-gas buyers/distributors.
-- **Current phase:** **Phase 0 (Foundation)** — repository governance, gap audit, documentation, and agent context only.
-- **No application code yet:** Do not scaffold or write application source code until Phase 0 is complete and the technology stack is decided in `docs/decisions/ADR-0001`.
+- **Current phase:** **Foundation** — repository governance, gap audit, documentation, and agent context only.
+- **No application code yet:** Do not scaffold or write application source code until Foundation is complete and the technology stack is decided in `docs/decisions/ADR-0001`.
 
 ---
 
@@ -18,7 +18,7 @@ This is the master engineering and context reference for all AI agents and contr
 
 - **Stack:** Pending `docs/decisions/ADR-0001` (to be decided in Phase 1).
 - **Prototype note:** A browser-only reference prototype may exist locally in the gitignored `inputs/` folder (not part of the repository); it illustrates the 4-role flow (Kitchen, Recycler, Plant, Distributor) and is **not** the product codebase.
-- **Commands (Phase 0):** None yet (no build/test runner configured). Once `ADR-0001` is approved, document exact `install`, `dev`, `lint`, `typecheck`, and `test` commands here.
+- **Commands (Foundation):** None yet (no build/test runner configured). Once `ADR-0001` is approved, document exact `install`, `dev`, `lint`, `typecheck`, and `test` commands here.
 
 ---
 
@@ -67,7 +67,7 @@ This is the master engineering and context reference for all AI agents and contr
 - **NEVER** claim the team is already in GSC Phase 2 before official results are announced.
 - **NEVER** commit secrets, credentials, `.env` files, or personally identifiable information (PII).
 - **NEVER** run `git push`, create a remote repository, or publish anything without explicit user confirmation.
-- **NEVER** write application code during Phase 0 or before `ADR-0001` is approved.
+- **NEVER** write application code during Foundation or before `ADR-0001` is approved.
 - **NEVER** duplicate this file's contents in `CLAUDE.md` (import via `@AGENTS.md` instead).
 - **NEVER** mark a task done while `docs/STATE.md` or `CHANGELOG.md` is stale.
 
@@ -92,6 +92,6 @@ A task is **only done** when all of the following are satisfied:
 2. [docs/STATE.md](docs/STATE.md) is updated (completed items, status, blockers, next steps, last-updated date).
 3. [CHANGELOG.md](CHANGELOG.md) is updated under `[Unreleased]`.
 4. [CONTEXT.md](CONTEXT.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/GAPS.md](docs/GAPS.md), [docs/ROADMAP.md](docs/ROADMAP.md), or [docs/AI-USE.md](docs/AI-USE.md) are updated if the task changed anything they cover.
-5. Relevant checks/tests pass (once configured in Phase 1+) and the PR checklist in `.github/pull_request_template.md` is satisfied.
+5. Relevant checks/tests pass (once configured, from the MVP onward) and the PR checklist in `.github/pull_request_template.md` is satisfied.
 
 Follow `.agents/workflows/start-task.md` at the beginning of any task, `.agents/workflows/finish-task.md` at the end, and `.agents/workflows/update-context.md` when auditing for drift.

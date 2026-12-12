@@ -26,3 +26,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `docs/AI-USE.md`: Aligned Section 1 strictly to GSC Phase 1 Slide 27 Declarations, updated internal phase labels (`Foundation`, `MVP onward`), logged Gemini usage for logo, flow illustrations and animated clips, and logged Claude for the reference prototype and video script.
   - `CONTEXT.md`: Clarified Ecuadorian regulatory institution roles (`ARCH`, `ARCONEL`, `Ministerio de Ambiente y Energía (formerly MAATE)`) and `ARCONEL-014/25` verification notes without altering cited regulation titles.
   - `docs/STATE.md` and `CHANGELOG.md`: Removed internal `Phase 0/1+` wording in favor of `Foundation` / `MVP` while reserving `Phase 1/2/3` strictly for GSC competition stages.
+- Foundation (Naming cleanup, 2026-12-12): Replaced remaining internal `Phase 0` / `Phase 1+` wording in `README.md`, `AGENTS.md`, and `.gitignore` with `Foundation` / `MVP`.

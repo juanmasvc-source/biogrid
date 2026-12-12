@@ -41,7 +41,7 @@ pnpm-debug.log*
 tmp/
 temp/
 
-# Dependencies & build outputs (prepared for Phase 1+)
+# Dependencies & build outputs (prepared for MVP onward)
 node_modules/
 dist/
 build/

@@ -37,6 +37,7 @@
 
 ## Recent Decisions
 
+- **2026-12-12:** Replaced remaining internal `Phase 0` / `Phase 1+` wording in `README.md`, `AGENTS.md`, and `.gitignore` with `Foundation` / `MVP`.
 - **2026-12-12:** Configured `origin` remote (`https://github.com/juanmasvc-source/biogrid.git`) and completed first public push to `main` with explicit maintainer confirmation.
 - **2026-12-12:** Team confirmed **Apache License 2.0** and publishing `biogrid` as a **public** repository.
 - **2026-12-12:** Recorded December 2026 GSC organizer communication allowing teams to continue prototype work before Phase 1 results are released (explicitly not equivalent to advancing to Phase 2; official results remain pending).

@@ -9,7 +9,7 @@
 - **Team:** Team GridMakers, Quito, Ecuador (Global Sustainability Challenge 2026–27)
 - **Theme:** Sustainable Energy — Generation (waste-to-energy) | **Primary Solution Lever:** Technology
 - **Competition Phase:** Phase 1 (IGNITE) proposal submitted on 24 Nov 2026; results expected mid-December 2026. Phase 2 (BUILD, until 22 Feb 2027) milestones are our working plan if we advance.
-- **Repository Status:** Phase 0 (Foundation — documentation, gap audit, governance, and agent context; application stack pending `ADR-0001`)
+- **Repository Status:** Foundation (documentation, gap audit, governance, and agent context; application stack pending `ADR-0001`)
 
 ---
 
@@ -34,7 +34,7 @@ BioGrid is a circular waste-to-energy operational model coordinated by a single 
 
 We keep a strict separation between **cited baseline data**, **planning estimates**, and **unvalidated gaps**:
 
-- **Current status:** Phase 0 foundation only. No production application, pilot plant, signed partnerships, field test results, or revenue exist yet.
+- **Current status:** Foundation only. No production application, pilot plant, signed partnerships, field test results, or revenue exist yet.
 - **Pilot planning target:** 0.5 t/day of source-separated kitchen organics (165 t/year over 330 days; ≈ 15–30 kitchens), estimated to yield ≈ 8.0–12.2 t LPG-equivalent clean gas and displace ≈ 24–36 t fossil CO₂/year (planning estimates based on published literature; to be validated in Phase 2).
 - **Known gaps:** Documented transparently in [docs/GAPS.md](docs/GAPS.md).
 
