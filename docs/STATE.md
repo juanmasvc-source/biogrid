@@ -23,7 +23,8 @@
 
 ## In Progress
 
-- **Foundation:** Complete and pushed to `origin/main`; ready to begin **MVP (`ADR-0001`)** on short-lived feature/docs branches.
+- **Foundation:** Complete; `main` pushed to `origin` up to the first public push. Later commits are **local only** (not pushed).
+- **MVP kickoff:** `ADR-0001` (MVP Technology Stack) drafted with `Status: Proposed`; awaiting maintainer review. No accounts created, no dependencies installed, no application code written.
 
 ---
 
@@ -31,12 +32,13 @@
 
 1. **GSC Phase 1 results (mid-December 2026):** Determines whether we formally advance to GSC Phase 2 (BUILD); internal engineering proceeds either way.
 2. **Branch protection on GitHub:** Confirm `main` branch protection rules are enabled in repository settings before starting MVP PRs.
-3. **Technology stack (`ADR-0001`):** Deferred to the **MVP (Dec 2026–Jan 2027)** kickoff.
+3. **Technology stack (`ADR-0001`):** Proposed (React + Vite + TypeScript PWA with Supabase, São Paulo region); requires maintainer approval before any account setup, dependency install, or application code.
 
 ---
 
 ## Recent Decisions
 
+- **2026-12-12:** Drafted `ADR-0001` (MVP Technology Stack) as `Proposed` (not yet a decision); referenced from `docs/ARCHITECTURE.md` while items stay `Pending`.
 - **2026-12-12:** Replaced remaining internal `Phase 0` / `Phase 1+` wording in `README.md`, `AGENTS.md`, and `.gitignore` with `Foundation` / `MVP`.
 - **2026-12-12:** Configured `origin` remote (`https://github.com/juanmasvc-source/biogrid.git`) and completed first public push to `main` with explicit maintainer confirmation.
 - **2026-12-12:** Team confirmed **Apache License 2.0** and publishing `biogrid` as a **public** repository.
@@ -50,5 +52,6 @@
 
 ## Next Steps
 
-1. **GitHub settings:** Enable `main` branch protection (require Pull Request before merging) and Private Vulnerability Reporting if desired.
-2. **MVP (Dec 2026–Jan 2027):** Draft and review `ADR-0001` (technology stack, real-time dispatch, auth/RBAC, offline resilience, geolocation privacy) on a short-lived branch (`docs/adr-0001-tech-stack`) and scope the first vertical slice of the BioGrid App MVP.
+1. **Maintainer review of `ADR-0001`:** Accept, amend, or reject. On acceptance: update `AGENTS.md` (stack and commands), `docs/ARCHITECTURE.md` (replace `Pending`), and `.env.example` (empty anon-key variable only).
+2. **GitHub settings:** Enable `main` branch protection (require Pull Request before merging) and Private Vulnerability Reporting if desired.
+3. **MVP (Dec 2026–Jan 2027):** After `ADR-0001` is accepted, scope the first vertical slice (Kitchen fill report -> dispatch offer -> Recycler accept -> QR pickup).

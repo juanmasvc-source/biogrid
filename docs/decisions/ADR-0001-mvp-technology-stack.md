@@ -1,0 +1,53 @@
+# ADR-0001: MVP Technology Stack
+
+- **Status:** Proposed
+- **Date:** 2026-12-12
+
+## Context
+
+The MVP (Dec 2026–Jan 2027) must replace the browser-only reference prototype with a real multi-user system that a small student team can build, demo live, and run in a 2–3 kitchen field test in Quito. The stack must address these open gaps:
+
+- `GAP-007`: real-time multi-user state, live map, and alerts (the prototype uses `localStorage` in one browser).
+- `GAP-008`: weak or intermittent mobile data in kitchens and on recycler routes.
+- `GAP-009`: authentication and role-based access for Kitchen, Recycler, Plant, and Distributor.
+- `GAP-021`: geolocation privacy (shift-only capture, minimal retention, consent).
+- `GAP-025`: recyclers may use low/mid-end Android phones with limited data and storage.
+
+The dispatch engine also needs server-authoritative accept/decline timers and escalation (`GAP-002`), so timers cannot depend on an open browser tab.
+
+## Decision
+
+Adopt the following stack for the MVP:
+
+- **Client:** Progressive Web App (PWA) built with **React + Vite + TypeScript**. Installable from the browser; no app-store release needed for field tests.
+- **Backend:** **Supabase** managed platform:
+  - **Postgres + PostGIS** for bins, requests, batches, and proximity queries.
+  - **Supabase Auth** with **Row Level Security (RLS)** enforcing role and organization scoping on every table.
+  - **Supabase Realtime** for live bin levels, dispatch offers, and batch status.
+  - **Edge Functions** for dispatch logic, server-authoritative timers, and escalation.
+- **Hosting region:** São Paulo (closest Supabase region to Quito; verify availability and latency at setup).
+- **Offline resilience:** a local retry queue on the client for fill updates and QR scans, synced when connectivity returns; the server remains the source of truth.
+- **Timers:** accept/decline deadlines are stored and enforced server-side; clients only display countdowns.
+- **Alerts:** Web Push notifications for pickup and gas-dispatch offers.
+
+## Alternatives Considered
+
+1. **Flutter + Firebase:** Strong native features (background location, custom sounds) and Firestore offline sync. Rejected for the MVP: steeper learning curve for the team, app-store distribution overhead, and NoSQL makes geospatial queries and relational traceability (bin -> request -> batch -> weight) harder to model and audit.
+2. **Native Android app (Kotlin):** Best device access and notification control. Rejected for the MVP: Android-only, slower to build, excludes Kitchen/Plant users on other devices, and requires installs via APK or Play Store for field tests.
+3. **Next.js full-stack with another database (e.g., self-managed Postgres or a different hosted DB):** Flexible and familiar. Rejected for the MVP: the team would need to build and secure auth, realtime, and scheduled jobs separately, increasing scope and security risk before 22 Feb 2027.
+
+## Consequences
+
+- **Positive:** One TypeScript codebase for all four roles; relational, auditable data model with geospatial queries; built-in auth, RLS, and realtime reduce custom backend code; fast iteration and live demo via a URL.
+- **Negative:** PWA device capabilities are weaker than native apps (see Risks); the project depends on a single managed provider during the MVP.
+- **Follow-up on acceptance:** update `AGENTS.md` (stack and commands), `docs/ARCHITECTURE.md` (replace "Pending" items), and `.env.example`; open follow-up ADRs for auth/RBAC details and the location-privacy policy if needed.
+
+## Risks and Mitigations
+
+| Risk | Mitigation |
+| --- | --- |
+| **Limited background GPS in PWAs:** browsers do not provide reliable background location. | Capture location only while the app is open and the user is on shift (also supports `GAP-021`). If field tests show this blocks dispatch, wrap the PWA with **Capacitor** for native background location. |
+| **Limited push sounds:** Web Push cannot reliably play a custom alert sound, and support varies by OS and browser (e.g., iOS requires an installed PWA). | Use the system notification sound plus an in-app sound when the app is open; test on recyclers' real phones (`GAP-025`). If insufficient, wrap with **Capacitor** for native notification channels. |
+| **Free-plan project pausing:** Supabase free-tier projects can be paused after a period of inactivity (verify current terms). | Keep a documented restart procedure; check project status before demos and field tests; budget a paid tier if needed for the field test. |
+| **Vendor dependency:** auth, realtime, and functions are tied to Supabase. | Keep business logic in SQL and plain TypeScript modules; Supabase is open source and Postgres-based, so data and schema can be exported or self-hosted later. |
+| **Public-repo security:** keys or permissive data access could leak. | The **service-role key never goes in the repository** (server-side secrets only). **RLS is mandatory on every table** (no table without policies). Only the public anon key may appear in `.env.example`, as an **empty variable**. Real `.env` files stay gitignored. |

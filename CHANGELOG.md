@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Foundation (License confirmation, 2026-12-12): Team approved Apache License 2.0 and public repository visibility; removed provisional license-confirmation wording across docs.
 - Foundation (Step 5, 2026-12-12): Completed local Git initialization on `main` with local GitHub noreply identity, verified zero PII/secrets and `inputs/` ignore rule, and recorded initial atomic Conventional Commits.
 - Foundation (Public push, 2026-12-12): Added `origin` remote (`https://github.com/juanmasvc-source/biogrid.git`) and pushed `main` to GitHub with maintainer confirmation.
+- MVP (2026-12-12): Added `docs/decisions/ADR-0001-mvp-technology-stack.md` (`Status: Proposed`): React + Vite + TypeScript PWA with Supabase (Postgres + PostGIS, Auth with RLS, Realtime, Edge Functions), São Paulo region, offline retry queue, server-authoritative timers, and Web Push; indexed in `docs/decisions/README.md` and referenced from `docs/ARCHITECTURE.md` (items remain `Pending`).
 
 ### Changed
 - Foundation (Step 3 revisions):

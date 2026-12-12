@@ -120,6 +120,8 @@ A local browser-only prototype (`inputs/index.html`, gitignored and excluded fro
 ## 5. Pending Technical Decisions (`ADR-0001` and Beyond)
 
 All implementation technology choices remain **Pending `ADR-0001`** until the **MVP (Dec 2026–Jan 2027)** kickoff:
+
+> **Proposed:** [ADR-0001](decisions/ADR-0001-mvp-technology-stack.md) (`Status: Proposed`) recommends a React + Vite + TypeScript PWA with Supabase (Postgres + PostGIS, Auth with RLS, Realtime, Edge Functions). The items below stay **Pending** until the maintainer accepts it.
 - **Client platform(s):** Pending `ADR-0001` (must account for low-end Android devices, low mobile data usage, and usability for base recyclers — see `GAP-025`).
 - **Backend & API layer:** Pending `ADR-0001`.
 - **Database & geospatial indexing:** Pending `ADR-0001`.

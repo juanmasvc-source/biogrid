@@ -7,7 +7,7 @@ This directory stores **Architecture Decision Records (ADRs)** for **BioGrid**. 
 | ADR | Title | Status | Date |
 | --- | --- | --- | --- |
 | [ADR-0000](ADR-0000-record-architecture-decisions.md) | Record Architecture Decisions | Accepted | 2026-12-12 |
-| `ADR-0001` | Application Technology Stack & Realtime Architecture | Planned (MVP) | TBD |
+| [ADR-0001](ADR-0001-mvp-technology-stack.md) | MVP Technology Stack | Proposed | 2026-12-12 |
 
 ---
 
