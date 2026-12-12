@@ -1,0 +1,64 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+credentials*.json
+service-account*.json
+serviceAccountKey*.json
+google-services.json
+GoogleService-Info.plist
+*.keystore
+*.tfstate
+.terraform/
+.firebase/
+.gemini/
+
+# Local reference inputs (not published to public repository)
+inputs/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.swo
+*~
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# Logs & temporary files
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+tmp/
+temp/
+
+# Dependencies & build outputs (prepared for Phase 1+)
+node_modules/
+dist/
+build/
+out/
+.next/
+.nuxt/
+coverage/
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+google-services.json
+GoogleService-Info.plist
+serviceAccountKey*.json
+*.keystore
+*.tfstate
+.terraform/
+.firebase/
+.gemini/
