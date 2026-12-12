@@ -23,6 +23,7 @@ To provide complete engineering transparency beyond the summary slide submitted 
 | **Claude (Anthropic)** | In addition to template organization: researching public data sources, drafting English text, and reviewing project documents and engineering plans. | Phase 1 (Nov 2026) | Team verifies all cited sources, numbers, and final wording. |
 | **Reference browser prototype (not the product base) & presentation video script** | Built/drafted with **Claude (Anthropic)** (Dec 2026 / Nov 2026). | Nov–Dec 2026 | Reviewed by the team. |
 | **Antigravity / Gemini (Google)** | Development and engineering agent for repository foundation (documentation structure, gap audit, context rules/workflows) and upcoming software development (MVP onward). | Foundation (Dec 2026) | Step-by-step human plan approval and review of every file and command. |
+| **Antigravity development agent running a Claude (Anthropic) model** | Repository engineering from Dec 2026. | Dec 2026 | Human plan approval and file review. |
 | **BioGrid Logo (`docs/assets/logo.jpg`)** | Generated with **Gemini (Google)**. | Phase 1 (Nov 2026) | Reviewed and selected by the team. |
 | **BioGrid Operating Flow Illustrations & Animated Clips** | The 8 operating-flow illustrations in the Phase 1 PDF and their animated video clips were generated with **Gemini (Google)**. | Phase 1 (Nov 2026) | Reviewed and approved by the team to match the 8-stage operational model. |
 
