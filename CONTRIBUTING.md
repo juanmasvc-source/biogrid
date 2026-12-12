@@ -21,7 +21,7 @@ Thank you for your interest in contributing to BioGrid, developed by Team GridMa
 - Use [Conventional Commits](https://www.conventionalcommits.org/) in English:
   - `feat(dispatch): add timer escalation state machine`
   - `docs(gaps): classify offline sync and liability gaps`
-  - `chore(repo): initialize phase 0 project foundation`
+  - `chore(repo): initialize project foundation`
 
 ## Required Context Updates
 

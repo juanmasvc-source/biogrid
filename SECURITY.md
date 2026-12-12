@@ -4,7 +4,7 @@
 
 BioGrid is an open-source project developed by Team GridMakers, Quito, Ecuador (Global Sustainability Challenge 2026–27).
 
-The repository is currently in **Phase 0 (Foundation)** and does not yet host deployed application code or production user data. Security practices are established from day one because the planned platform handles real-time geolocation, QR custody logs, and operational workflows connected to biogas handling.
+The repository is currently in **Foundation / pre-MVP** and does not yet host deployed application code or production user data. Security practices are established from day one because the planned platform handles real-time geolocation, QR custody logs, and operational workflows connected to biogas handling.
 
 ## Public Repository Rules
 

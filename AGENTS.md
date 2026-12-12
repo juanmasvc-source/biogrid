@@ -9,16 +9,16 @@ This is the master engineering and context reference for all AI agents and contr
 ## 1. Purpose & Current Phase
 
 - **Mission:** Build the **BioGrid App**, a geolocation-based dispatch and QR batch-traceability platform connecting commercial/campus kitchens, base recyclers, a co-located anaerobic digestion and purification plant, and clean-gas buyers/distributors.
-- **Current phase:** **Foundation** — repository governance, gap audit, documentation, and agent context only.
-- **No application code yet:** Do not scaffold or write application source code until Foundation is complete and the technology stack is decided in `docs/decisions/ADR-0001`.
+- **Current phase:** **MVP (Dec 2026–Jan 2027)** — `ADR-0001` accepted; no accounts created, no dependencies installed, and no application code scaffolded yet.
+- **No application code yet:** Do not create external accounts, install dependencies, scaffold, or write application source code until explicit maintainer confirmation.
 
 ---
 
 ## 2. Technology Stack & Commands
 
-- **Stack:** Pending `docs/decisions/ADR-0001` (to be decided in Phase 1).
+- **Stack ([ADR-0001](docs/decisions/ADR-0001-mvp-technology-stack.md)):** PWA (**React + Vite + TypeScript**) with **Supabase** (**Postgres + PostGIS**, **Auth with RLS**, **Realtime**, **Edge Functions**, São Paulo region), client offline retry queue, server-authoritative timers (`expires_at` + scheduled job + idempotent client fallback), and Web Push alerts.
 - **Prototype note:** A browser-only reference prototype may exist locally in the gitignored `inputs/` folder (not part of the repository); it illustrates the 4-role flow (Kitchen, Recycler, Plant, Distributor) and is **not** the product codebase.
-- **Commands (Foundation):** None yet (no build/test runner configured). Once `ADR-0001` is approved, document exact `install`, `dev`, `lint`, `typecheck`, and `test` commands here.
+- **Commands:** Pending until scaffold (exact `install`, `dev`, `lint`, `typecheck`, and `test` commands will be documented here once the app is scaffolded).
 
 ---
 
@@ -29,7 +29,7 @@ This is the master engineering and context reference for all AI agents and contr
 | [CONTEXT.md](CONTEXT.md) | Stable project context: problem, users, 8 stages, cited figures vs. estimates, milestones |
 | [docs/STATE.md](docs/STATE.md) | Living handoff state: done, in progress, blockers, recent decisions, next steps |
 | [docs/GAPS.md](docs/GAPS.md) | Classified audit of open product, technical, operational, regulatory, economic, safety, and data gaps |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Domain flow and system architecture (stack pending `ADR-0001`) |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Domain flow and MVP system architecture (`ADR-0001` accepted; open items tracked) |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Implementation roadmap aligned with conditional GSC 2026–27 milestones |
 | [docs/decisions/](docs/decisions/) | Architecture Decision Records (ADRs), starting with `ADR-0000` |
 | [docs/AI-USE.md](docs/AI-USE.md) | Transparent log of AI tools and their roles (required by competition integrity rules) |
@@ -67,7 +67,7 @@ This is the master engineering and context reference for all AI agents and contr
 - **NEVER** claim the team is already in GSC Phase 2 before official results are announced.
 - **NEVER** commit secrets, credentials, `.env` files, or personally identifiable information (PII).
 - **NEVER** run `git push`, create a remote repository, or publish anything without explicit user confirmation.
-- **NEVER** write application code during Foundation or before `ADR-0001` is approved.
+- **NEVER** create external accounts, install dependencies, scaffold, or write application code without explicit maintainer confirmation.
 - **NEVER** duplicate this file's contents in `CLAUDE.md` (import via `@AGENTS.md` instead).
 - **NEVER** mark a task done while `docs/STATE.md` or `CHANGELOG.md` is stale.
 

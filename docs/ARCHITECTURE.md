@@ -1,6 +1,6 @@
 # ARCHITECTURE.md — BioGrid Domain & System Architecture
 
-> **Stack status:** Technology stack, backend, database, real-time transport, mapping, authentication, and hosting are **Pending `ADR-0001`** (to be decided at the start of **MVP, Dec 2026–Jan 2027**). This document covers **domain responsibilities, operational flow, state lifecycles, and reference-prototype limitations only**.
+> **Stack status:** MVP technology stack accepted in [ADR-0001](decisions/ADR-0001-mvp-technology-stack.md) (React + Vite + TypeScript PWA + Supabase; approved 2026-12-12). Remaining open architectural items are tracked in Section 5.
 
 ---
 
@@ -117,15 +117,21 @@ A local browser-only prototype (`inputs/index.html`, gitignored and excluded fro
 
 ---
 
-## 5. Pending Technical Decisions (`ADR-0001` and Beyond)
+## 5. MVP Technology Architecture (`ADR-0001`) & Open Items
 
-All implementation technology choices remain **Pending `ADR-0001`** until the **MVP (Dec 2026–Jan 2027)** kickoff:
+The core MVP stack was accepted in [ADR-0001](decisions/ADR-0001-mvp-technology-stack.md) (2026-12-12):
 
-> **Proposed:** [ADR-0001](decisions/ADR-0001-mvp-technology-stack.md) (`Status: Proposed`) recommends a React + Vite + TypeScript PWA with Supabase (Postgres + PostGIS, Auth with RLS, Realtime, Edge Functions). The items below stay **Pending** until the maintainer accepts it.
-- **Client platform(s):** Pending `ADR-0001` (must account for low-end Android devices, low mobile data usage, and usability for base recyclers — see `GAP-025`).
-- **Backend & API layer:** Pending `ADR-0001`.
-- **Database & geospatial indexing:** Pending `ADR-0001`.
-- **Real-time dispatch & server-authoritative timers:** Pending `ADR-0001`.
-- **Push notifications & distinct audio alerts:** Pending `ADR-0001`.
-- **Authentication, RBAC & geolocation privacy:** Pending `ADR-0001`.
-- **Hosting, CI/CD & observability:** Pending `ADR-0001`.
+- **Client platform:** Progressive Web App (PWA) built with **React + Vite + TypeScript** (installable from browser; **Capacitor** wrapper planned as contingency if field tests require native background GPS or custom push notification channels — `GAP-025`).
+- **Backend & API layer:** **Supabase** managed platform (**Edge Functions** for dispatch logic, escalation, and server-side secrets; **São Paulo** region — verify availability and latency at setup).
+- **Database & geospatial indexing:** **Supabase Postgres + PostGIS** for bins, pickup/gas requests, QR batches, weights, and proximity queries.
+- **Real-time dispatch & server-authoritative timers:** **Supabase Realtime** for live state sync; each offer stores `expires_at` in Postgres; escalation runs via a scheduled job (`pg_cron` or equivalent — verify sub-minute interval support for the ~30 s window) backed up by an idempotent client-triggered call; the server always decides authoritative state.
+- **Offline resilience:** Local client retry queue for fill updates and QR scans synced when connectivity returns; server remains source of truth (`GAP-008`).
+- **Push notifications & alerts:** **Web Push** (private VAPID key stored strictly server-side; only the public VAPID key appears in `.env.example` as an empty variable) with system/in-app sound; Capacitor fallback if insufficient on real devices (`GAP-025`).
+- **Authentication, RBAC & geolocation privacy:** **Supabase Auth** with mandatory **Row Level Security (RLS)** on every table; location captured only while on shift; proximity queries never expose a recycler's exact position to other roles (approximate distance only until acceptance, `GAP-021`).
+
+### Still Open (Pre-Scaffold / Follow-up ADRs)
+- **Frontend hosting, CI/CD & observability:** Open (to decide at MVP scaffold).
+- **Map tile provider & geocoding:** Open (must minimize data usage and avoid leaking credentials).
+- **Detailed RBAC/RLS schema & location-privacy policy:** Follow-up ADR(s) needed (`GAP-009`, `GAP-021`).
+- **Operational edge-case designs:** Exhausted-queue fallback rules (`GAP-002`) and contamination rejection/dispute workflow (`GAP-003`).
+- **Supabase free-tier pausing mitigation:** Verify current free-tier terms and document restart/upgrade plan before field tests.
