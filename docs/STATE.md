@@ -1,7 +1,7 @@
 # STATE.md — BioGrid Living Handoff State
 
 - **Last updated:** 2026-12-12
-- **Current internal engineering phase:** **Foundation (Dec 2026)** — complete locally (no application code yet; ready for **MVP** kickoff and `ADR-0001`).
+- **Current internal engineering phase:** **Foundation (Dec 2026)** — complete and published to GitHub (`main`); ready for **MVP** kickoff and `ADR-0001`.
 - **Competition status:** GSC **Phase 1 (IGNITE)** proposal submitted on **24 November 2026**; results expected **mid-December 2026**. In December 2026, GSC organizers communicated that teams may continue working on prototypes before results are released — **this does NOT mean advancing to GSC Phase 2; official results remain pending**. GSC **Phase 2 (BUILD, until 22 Feb 2027)** milestones are conditional on advancing; internal development, user interviews, and lab outreach continue regardless.
 
 ---
@@ -17,27 +17,28 @@
   - `docs/decisions/README.md` and `docs/decisions/ADR-0000-record-architecture-decisions.md` (`Status: Accepted`, approved by the maintainer on 2026-12-12).
   - Aligned Ecuadorian institution references in `CONTEXT.md` (lines 59, 113, 154–155) without altering cited regulation titles.
 - **Foundation — Step 4 (Context-Freshness Rules & Workflows):** Created `.agents/rules/context-freshness.md` (with `trigger: always_on` frontmatter) and workflows `.agents/workflows/start-task.md`, `finish-task.md`, and `update-context.md`.
-- **Foundation — Step 5 (Local Git Initialization):** Passed PII/secret/coordinate audit, verified `inputs/` is ignored (`.gitignore:22`), initialized local Git repository on `main` with local GitHub noreply identity, and created atomic Conventional Commits (no remote configured, no push).
+- **Foundation — Step 5 (Local Git Initialization & First Public Push, 2026-12-12):** Passed PII/secret/coordinate audit, verified `inputs/` is ignored (`.gitignore:22`), initialized local Git repository on `main` with local GitHub noreply identity, created atomic Conventional Commits, added `origin` (`https://github.com/juanmasvc-source/biogrid.git`), and completed the first public `git push -u origin main`.
 
 ---
 
 ## In Progress
 
-- **Foundation:** Complete locally; awaiting maintainer confirmation before any remote GitHub creation/push and before starting **MVP (`ADR-0001`)**.
+- **Foundation:** Complete and pushed to `origin/main`; ready to begin **MVP (`ADR-0001`)** on short-lived feature/docs branches.
 
 ---
 
 ## Blockers & Open Decisions
 
 1. **GSC Phase 1 results (mid-December 2026):** Determines whether we formally advance to GSC Phase 2 (BUILD); internal engineering proceeds either way.
-2. **Remote repository & push:** Local Git repository only until explicit maintainer confirmation to create the remote and push.
-3. **Technology stack (`ADR-0001`):** Deferred to the **MVP (Dec 2026–Jan 2027)** kickoff after Foundation is complete.
+2. **Branch protection on GitHub:** Confirm `main` branch protection rules are enabled in repository settings before starting MVP PRs.
+3. **Technology stack (`ADR-0001`):** Deferred to the **MVP (Dec 2026–Jan 2027)** kickoff.
 
 ---
 
 ## Recent Decisions
 
-- **2026-12-12:** Team confirmed **Apache License 2.0** and publishing `biogrid` as a **public** repository (local-only until explicit maintainer confirmation to create remote and push).
+- **2026-12-12:** Configured `origin` remote (`https://github.com/juanmasvc-source/biogrid.git`) and completed first public push to `main` with explicit maintainer confirmation.
+- **2026-12-12:** Team confirmed **Apache License 2.0** and publishing `biogrid` as a **public** repository.
 - **2026-12-12:** Recorded December 2026 GSC organizer communication allowing teams to continue prototype work before Phase 1 results are released (explicitly not equivalent to advancing to Phase 2; official results remain pending).
 - **2026-12-12:** Approved `ADR-0000` (Record Architecture Decisions) by the maintainer.
 - **2026-12-12:** Reserved `Phase 1/2/3` strictly for GSC competition stages; standardized internal phases as `Foundation (Dec 2026)`, `MVP (Dec 2026–Jan 2027)`, `Field test (Jan–Feb 2027)`, `Pilot (2027)`, and `Scale (2027–28+)`.
@@ -48,5 +49,5 @@
 
 ## Next Steps
 
-1. **Optional (on explicit maintainer confirmation):** Create remote public GitHub repository `biogrid`, protect `main`, and push local commits.
-2. **MVP (Dec 2026–Jan 2027):** Draft and review `ADR-0001` (technology stack, real-time dispatch, auth/RBAC, offline resilience, geolocation privacy) and scope the first vertical slice of the BioGrid App MVP.
+1. **GitHub settings:** Enable `main` branch protection (require Pull Request before merging) and Private Vulnerability Reporting if desired.
+2. **MVP (Dec 2026–Jan 2027):** Draft and review `ADR-0001` (technology stack, real-time dispatch, auth/RBAC, offline resilience, geolocation privacy) on a short-lived branch (`docs/adr-0001-tech-stack`) and scope the first vertical slice of the BioGrid App MVP.

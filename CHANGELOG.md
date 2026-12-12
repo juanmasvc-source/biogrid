@@ -15,7 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Foundation (Step 4): Added event-driven context-freshness rule (`.agents/rules/context-freshness.md`, with `trigger: always_on` frontmatter) and workflows (`.agents/workflows/start-task.md`, `finish-task.md`, `update-context.md`), plus self-contained `Context Freshness (Always Apply)` section in `AGENTS.md`.
 - Foundation (Competition note, Dec 2026): Recorded in `docs/STATE.md` that GSC organizers communicated teams may continue prototype work before Phase 1 results are announced (explicitly noting this does not equate to advancing to Phase 2; official results remain pending).
 - Foundation (License confirmation, 2026-12-12): Team approved Apache License 2.0 and public repository visibility; removed provisional license-confirmation wording across docs.
-- Foundation (Step 5, 2026-12-12): Completed local Git initialization on `main` with local GitHub noreply identity, verified zero PII/secrets and `inputs/` ignore rule, and recorded initial atomic Conventional Commits (no remote configured).
+- Foundation (Step 5, 2026-12-12): Completed local Git initialization on `main` with local GitHub noreply identity, verified zero PII/secrets and `inputs/` ignore rule, and recorded initial atomic Conventional Commits.
+- Foundation (Public push, 2026-12-12): Added `origin` remote (`https://github.com/juanmasvc-source/biogrid.git`) and pushed `main` to GitHub with maintainer confirmation.
 
 ### Changed
 - Foundation (Step 3 revisions):
