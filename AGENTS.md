@@ -1,0 +1,97 @@
+# AGENTS.md — BioGrid Master Agent Guide
+
+This is the master engineering and context reference for all AI agents and contributors working on **BioGrid** (`biogrid`), developed by Team GridMakers, Quito, Ecuador (Global Sustainability Challenge 2026–27).
+
+> **Competition status:** Phase 1 (IGNITE) proposal was submitted on 24 Nov 2026; results are expected mid-December 2026. Phase 2 (BUILD, until 22 Feb 2027) milestones are our working plan if we advance, and project development continues regardless. Never state that the team has already advanced to Phase 2.
+
+---
+
+## 1. Purpose & Current Phase
+
+- **Mission:** Build the **BioGrid App**, a geolocation-based dispatch and QR batch-traceability platform connecting commercial/campus kitchens, base recyclers, a co-located anaerobic digestion and purification plant, and clean-gas buyers/distributors.
+- **Current phase:** **Phase 0 (Foundation)** — repository governance, gap audit, documentation, and agent context only.
+- **No application code yet:** Do not scaffold or write application source code until Phase 0 is complete and the technology stack is decided in `docs/decisions/ADR-0001`.
+
+---
+
+## 2. Technology Stack & Commands
+
+- **Stack:** Pending `docs/decisions/ADR-0001` (to be decided in Phase 1).
+- **Prototype note:** A browser-only reference prototype may exist locally in the gitignored `inputs/` folder (not part of the repository); it illustrates the 4-role flow (Kitchen, Recycler, Plant, Distributor) and is **not** the product codebase.
+- **Commands (Phase 0):** None yet (no build/test runner configured). Once `ADR-0001` is approved, document exact `install`, `dev`, `lint`, `typecheck`, and `test` commands here.
+
+---
+
+## 3. Repository Map
+
+| File / Path | Role |
+| --- | --- |
+| [CONTEXT.md](CONTEXT.md) | Stable project context: problem, users, 8 stages, cited figures vs. estimates, milestones |
+| [docs/STATE.md](docs/STATE.md) | Living handoff state: done, in progress, blockers, recent decisions, next steps |
+| [docs/GAPS.md](docs/GAPS.md) | Classified audit of open product, technical, operational, regulatory, economic, safety, and data gaps |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Domain flow and system architecture (stack pending `ADR-0001`) |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | Implementation roadmap aligned with conditional GSC 2026–27 milestones |
+| [docs/decisions/](docs/decisions/) | Architecture Decision Records (ADRs), starting with `ADR-0000` |
+| [docs/AI-USE.md](docs/AI-USE.md) | Transparent log of AI tools and their roles (required by competition integrity rules) |
+| [CHANGELOG.md](CHANGELOG.md) | Chronological record of repository changes |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Branching, Conventional Commits, and PR rules |
+| [SECURITY.md](SECURITY.md) | Public-repo security and privacy policy |
+| `.agents/rules/context-freshness.md` | Mandatory rule preventing stale project context |
+| `.agents/workflows/` | `/start-task`, `/finish-task`, and `/update-context` procedures |
+
+---
+
+## 4. Core Conventions
+
+1. **Language:** All repository files, code, comments, commit messages, and PRs must be in **English**.
+2. **Data Integrity:** Every figure, benchmark, or claim must come from cited sources in [CONTEXT.md](CONTEXT.md) or measured test results. Distinguish cited data from team planning estimates. Mark unknowns as `Open question` or `TODO`.
+3. **Public Repository Safety:** Never commit API keys, tokens, passwords, `.env` files, or real people's personal data (names, personal emails, phone numbers, addresses). Keep `inputs/` gitignored.
+4. **Git Discipline:** `main` is protected. Use short-lived branches (`feat/`, `fix/`, `docs/`, `chore/`), small focused changes, Pull Requests, and English Conventional Commits. Use a GitHub noreply email for commits, never a personal email.
+5. **Architecture Decisions:** Record significant stack, data, or security choices as ADRs in `docs/decisions/`.
+6. **AI Transparency:** Log any new AI tool or workflow category in [docs/AI-USE.md](docs/AI-USE.md).
+
+---
+
+## 5. Working Style
+
+- Maintainers collaborate directly with AI engineering agents.
+- Agents propose and execute technical decisions, explain them in plain language, and advance **one step at a time**.
+- Significant architectural, stack, data, or security decisions are recorded as ADRs in `docs/decisions/`.
+- Agents must wait for explicit human confirmation before irreversible or external actions (e.g., `git push`, creating remotes, publishing, or deleting work).
+
+---
+
+## 6. What NEVER to Do
+
+- **NEVER** invent statistics, partners, quotes, citations, field results, or regulatory approvals.
+- **NEVER** claim the team is already in GSC Phase 2 before official results are announced.
+- **NEVER** commit secrets, credentials, `.env` files, or personally identifiable information (PII).
+- **NEVER** run `git push`, create a remote repository, or publish anything without explicit user confirmation.
+- **NEVER** write application code during Phase 0 or before `ADR-0001` is approved.
+- **NEVER** duplicate this file's contents in `CLAUDE.md` (import via `@AGENTS.md` instead).
+- **NEVER** mark a task done while `docs/STATE.md` or `CHANGELOG.md` is stale.
+
+---
+
+## 7. Context Freshness (Always Apply)
+
+- **On start:** Read `docs/STATE.md` and the relevant parts of `docs/GAPS.md` and `docs/ARCHITECTURE.md`.
+- **On finish (every task):** Update `docs/STATE.md` and `CHANGELOG.md`; update `docs/GAPS.md` only with real evidence; update `docs/AI-USE.md` if a new AI tool is used; create an ADR in `Status: Proposed` for significant decisions.
+- **Phase naming:** Reserve `Phase 1/2/3` for the competition only; internal phases are `Foundation`, `MVP`, `Field test`, `Pilot`, and `Scale`.
+- **Integrity:** Never invent data or claim advancement to GSC Phase 2 before official results.
+- **Public repo safety:** Never commit secrets, PII, real coordinates, or `inputs/`; never push or create remotes without maintainer confirmation.
+- Full checklist: see `.agents/rules/context-freshness.md`.
+
+---
+
+## 8. Definition of Done
+
+A task is **only done** when all of the following are satisfied:
+
+1. Requested deliverables are complete, verified, and free of secrets or PII.
+2. [docs/STATE.md](docs/STATE.md) is updated (completed items, status, blockers, next steps, last-updated date).
+3. [CHANGELOG.md](CHANGELOG.md) is updated under `[Unreleased]`.
+4. [CONTEXT.md](CONTEXT.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/GAPS.md](docs/GAPS.md), [docs/ROADMAP.md](docs/ROADMAP.md), or [docs/AI-USE.md](docs/AI-USE.md) are updated if the task changed anything they cover.
+5. Relevant checks/tests pass (once configured in Phase 1+) and the PR checklist in `.github/pull_request_template.md` is satisfied.
+
+Follow `.agents/workflows/start-task.md` at the beginning of any task, `.agents/workflows/finish-task.md` at the end, and `.agents/workflows/update-context.md` when auditing for drift.
