@@ -32,13 +32,13 @@ Define the initial database schema, RBAC model, and location-privacy controls in
      - `bins`: `SELECT`, `UPDATE (fill_level, clean_confirmed, updated_at)` — **no client `INSERT`** (provisioned by maintainer via SQL / `service_role`, `GAP-011`).
      - `pickup_requests`: `SELECT`, `INSERT`, `UPDATE (status, updated_at)` — kitchen `INSERT` requires the target bin to have `fill_level = 'p80_90' AND clean_confirmed = true`; kitchen `UPDATE` requires `USING (status = 'pending_offer')` and `WITH CHECK (status = 'cancelled')` so kitchens cannot forge `accepted` or `collected`.
      - `pickup_offers`: `SELECT` only (mutated exclusively by upcoming server-side dispatch RPCs).
-     - `batches`: `SELECT`, `UPDATE (arrived_at, weight_kg, tare_kg, status, updated_at)` — **no client `INSERT`** (batches will be created by a server-side function validating the QR code and setting authoritative timestamps).
+     - `batches`: `SELECT` only on direct table access (`0004` revokes client `UPDATE` and drops `batches_plant_update`); batches are created exclusively via `create_batch_from_qr` (`recycler`) and weighed/received exclusively via `receive_batch` (`plant`) so `picked_up_at` and `arrived_at` cannot be forged.
      - `events`: `SELECT` only — **no client `INSERT`, `UPDATE`, `DELETE`, or sequence grant**; only server-side functions/triggers write events so `at` cannot be forged (`GAP-024`).
 3. **Hardened helper functions:** Use `SECURITY DEFINER` SQL helper functions (`current_user_role()`, `current_user_org_id()`, `is_user_on_shift()`) with `SET search_path = ''` so RLS policies evaluate cleanly without recursive lookups or search-path injection.
 4. **Role boundaries & intentional `security_invoker = false` view (documented in [docs/RLS-matrix.md](../RLS-matrix.md)):**
    - `kitchen`: reads/updates fill status on its org's bins; creates `pending_offer` requests (only when `p80_90` + `clean_confirmed`) and may cancel `pending_offer` requests; reads its own batches and accepted offer status (never recycler coordinates).
    - `recycler`: reads only offers addressed to `auth.uid()` (`pickup_offers`) and nearby bins exclusively through `public.recycler_nearby_bins`. This view uses `security_invoker = false` **intentionally** (which Supabase Security Advisor flags as a `"security definer view"`), explicitly protected by `auth.uid()`, `public.current_user_role() = 'recycler'`, and `public.is_user_on_shift() = true`. It returns rounded distance (`100 m` steps) and coarse `zone_label` only — hiding exact bin coordinates, `qr_code`, and other recyclers (`GAP-011`, `GAP-021`).
-   - `plant`: reads and updates arriving/received batches (`arrived_at`, `weight_kg`, `tare_kg`, `status`, `updated_at`) and reads linked requests/bins.
+   - `plant`: reads arriving/received batches and updates reception/weights exclusively via `public.receive_batch(...)`; reads linked requests/bins.
    - `distributor`: intentionally has **empty RLS policies** (default-deny, feature-flagged per `GAP-005`).
    - `admin`: read-only (`SELECT`) across all tables for audit and oversight.
 5. **Ephemeral location & 24 h retention (`GAP-021`):**
@@ -60,4 +60,20 @@ Define the initial database schema, RBAC model, and location-privacy controls in
   - Supabase Security Advisor will report a warning for `public.recycler_nearby_bins` (`security definer view`); this is expected and documented above.
   - Maintainer must disable open sign-ups in Supabase Auth dashboard and provision test profiles manually.
   - `pickup_offers` mutations, `batches` creation (QR pickup), and `events` logging depend on upcoming server-side RPCs/triggers in the next step.
-- **Follow-up actions:** Review and accept this ADR; apply migrations in a dedicated step; run manual verification queries in [supabase/tests/rls_checks.sql](../../supabase/tests/rls_checks.sql); implement server-authoritative dispatch & QR pickup RPCs (`GAP-002`, `GAP-007`); complete LOPDP legal review before Pilot (`GAP-021`).
+- **Follow-up actions:** Review and accept this ADR; apply migration `0004_dispatch_functions.sql` in a dedicated step; run manual verification queries in [supabase/tests/rls_checks.sql](../../supabase/tests/rls_checks.sql) and [supabase/tests/dispatch_checks.sql](../../supabase/tests/dispatch_checks.sql); configure `pg_cron` jobs in `0005`; complete LOPDP legal review before Pilot (`GAP-021`).
+
+---
+
+## Appendix: Server-Authoritative Dispatch & Custody Functions (`0004_dispatch_functions.sql`)
+
+Migration `0004_dispatch_functions.sql` completes the server-side state machine on top of `0001`–`0003` (all functions `SECURITY DEFINER` with `SET search_path = ''`, fully qualified identifiers, `REVOKE ALL FROM PUBLIC, anon`, and server `now()` timestamps):
+
+- **Configuration & sequential uniqueness:** `offer_window()` (`30 seconds`), `max_offers_per_request()` (`5`), `pickup_requests.accepted_at`, and partial unique index `idx_pickup_offers_one_pending_per_request` (`WHERE status = 'offered'`).
+- **Internal dispatcher (`service_role` only):** `dispatch_next_offer(request_id)` locks the request `FOR UPDATE`, finds the nearest on-shift recycler within 5 km (`ST_DWithin`, fresh location `<= 24 h`) not previously offered, creates an `'offered'` row with rounded 100 m distance and `expires_at = now() + offer_window()`, or transitions the request to `'expired'` when no candidates remain or `max_offers_per_request()` is reached.
+- **Event & auto-dispatch triggers (`GAP-024`):** `AFTER INSERT` on `pickup_requests` logs `request_created` and invokes `dispatch_next_offer`; `AFTER UPDATE` triggers log transitions on `bins.fill_level`, `pickup_requests.status`, `pickup_offers.status`, and `batches.status` into `public.events`.
+- **Recycler RPCs (`authenticated`, role `recycler` enforced):**
+  - `accept_offer(offer_id)` and `decline_offer(offer_id)` lock offer + request, enforce `expires_at > now()`, and return clear state outcomes (`'accepted'`, `'declined'`, `'expired'`, `'already_taken'`).
+  - `get_my_active_pickup()` returns `(bin_label, latitude, longitude, organization_name)` **only** for a pickup currently `accepted` by `auth.uid()` (hiding `qr_code` and all unaccepted bins).
+  - `create_batch_from_qr(qr_code)` verifies the scanned QR matches the caller's `accepted` pickup, creates an `in_transit` batch, sets the request to `collected`, and resets the bin to `empty` / `clean_confirmed = false`.
+- **Idempotent expiry sweep (`authenticated` + `service_role`):** `process_expired_offers()` uses `FOR UPDATE SKIP LOCKED` to expire overdue offers (`expires_at <= now()`) and escalate via `dispatch_next_offer` (safe as a client fallback; `pg_cron` scheduling deferred to `0005`).
+- **Plant reception RPC (`authenticated`, role `plant` enforced):** `receive_batch(batch_id, weight_kg, tare_kg)` validates `weight_kg > 0` and `0 <= tare_kg <= weight_kg`, sets `arrived_at = now()` and `status = 'weighed'`, and revokes direct client `UPDATE` on `public.batches`.
