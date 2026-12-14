@@ -1,7 +1,7 @@
 # STATE.md — BioGrid Living Handoff State
 
-- **Last updated:** 2026-12-12
-- **Current internal engineering phase:** **MVP (Dec 2026–Jan 2027)** — `ADR-0001` accepted on 2026-12-12; no accounts created, no dependencies installed, and no application code scaffolded yet.
+- **Last updated:** 2026-12-13
+- **Current internal engineering phase:** **MVP (Dec 2026–Jan 2027)** — `ADR-0001` accepted (`us-west-2` Oregon region); minimal PWA skeleton initialized in `app/` (connectivity check only; `typecheck`, `lint`, and `build` passing; no business logic yet).
 - **Competition status:** GSC **Phase 1 (IGNITE)** proposal submitted on **24 November 2026**; results expected **mid-December 2026**. In December 2026, GSC organizers communicated that teams may continue working on prototypes before results are released — **this does NOT mean advancing to GSC Phase 2; official results remain pending**. GSC **Phase 2 (BUILD, until 22 Feb 2027)** milestones are conditional on advancing; internal development, user interviews, and lab outreach continue regardless.
 
 ---
@@ -18,13 +18,14 @@
   - Aligned Ecuadorian institution references in `CONTEXT.md` (lines 59, 113, 154–155) without altering cited regulation titles.
 - **Foundation — Step 4 (Context-Freshness Rules & Workflows):** Created `.agents/rules/context-freshness.md` (with `trigger: always_on` frontmatter) and workflows `.agents/workflows/start-task.md`, `finish-task.md`, and `update-context.md`.
 - **Foundation — Step 5 (Local Git Initialization & First Public Push, 2026-12-12):** Passed PII/secret/coordinate audit, verified `inputs/` is ignored (`.gitignore:22`), initialized local Git repository on `main` with local GitHub noreply identity, created atomic Conventional Commits, added `origin` (`https://github.com/juanmasvc-source/biogrid.git`), and completed the first public `git push -u origin main`.
-- **MVP — `ADR-0001` Accepted & Follow-Up Docs (2026-12-12):** Accepted `docs/decisions/ADR-0001-mvp-technology-stack.md` (React + Vite + TypeScript PWA + Supabase in São Paulo; server-authoritative `expires_at` timer + scheduled job + idempotent client fallback; VAPID private key and proximity-privacy safeguards); updated `AGENTS.md`, `docs/ARCHITECTURE.md`, `.env.example`, `SECURITY.md`, `CONTRIBUTING.md`, and `docs/AI-USE.md`.
+- **MVP — `ADR-0001` Accepted & Follow-Up Docs (2026-12-12):** Accepted `docs/decisions/ADR-0001-mvp-technology-stack.md` (React + Vite + TypeScript PWA + Supabase; server-authoritative `expires_at` timer + scheduled job + idempotent client fallback; VAPID private key and proximity-privacy safeguards); updated `AGENTS.md`, `docs/ARCHITECTURE.md`, `.env.example`, `SECURITY.md`, `CONTRIBUTING.md`, and `docs/AI-USE.md`; pushed to `origin/main`.
+- **MVP — Region Correction & Minimal PWA Skeleton (2026-12-13):** Updated Supabase region in `ADR-0001`, `AGENTS.md`, `docs/ARCHITECTURE.md`, and `GAP-021` to `us-west-2` (Oregon, USA — cross-border storage covered by `GAP-021` informed consent and to be reviewed before Pilot); scaffolded `app/` (React + Vite + TypeScript, `vite-plugin-pwa`, `@supabase/supabase-js`, `react-router`, `app/.env.example`, single connection-status page); documented `npm --prefix app` commands in `AGENTS.md`; verified `typecheck`, `lint`, and `build`.
 
 ---
 
 ## In Progress
 
-- **MVP (Pre-Scaffold):** `ADR-0001` accepted locally; awaiting maintainer confirmation before pushing recent local commits, creating accounts, installing dependencies, or scaffolding application code.
+- **MVP:** Minimal PWA skeleton verified locally in `app/` (commits local only, not pushed yet); ready to define database schema/RLS and first vertical slice on maintainer confirmation.
 
 ---
 
@@ -38,6 +39,7 @@
 
 ## Recent Decisions
 
+- **2026-12-13:** Corrected Supabase hosting region in `ADR-0001`, `AGENTS.md`, `docs/ARCHITECTURE.md`, and `GAP-021` from São Paulo to `us-west-2` (Oregon, USA), recording cross-border storage under `GAP-021` informed consent (to review before Pilot); scaffolded minimal PWA in `app/` with connection check only.
 - **2026-12-12:** Accepted `ADR-0001` (MVP Technology Stack) with server-authoritative `expires_at` timers, VAPID private-key security, and proximity-privacy safeguards; completed follow-up updates to `AGENTS.md`, `docs/ARCHITECTURE.md`, `.env.example`, `SECURITY.md`, `CONTRIBUTING.md`, and `docs/AI-USE.md`.
 - **2026-12-12:** Replaced remaining internal `Phase 0` / `Phase 1+` wording in `README.md`, `AGENTS.md`, and `.gitignore` with `Foundation` / `MVP`.
 - **2026-12-12:** Configured `origin` remote (`https://github.com/juanmasvc-source/biogrid.git`) and completed first public push to `main` with explicit maintainer confirmation.
@@ -52,5 +54,5 @@
 
 ## Next Steps
 
-1. **Maintainer decision:** Confirm whether to push recent local commits to `origin/main` (and verify `main` branch protection on GitHub).
-2. **MVP (Dec 2026–Jan 2027):** On explicit maintainer confirmation, scope the first vertical slice (Kitchen fill report -> dispatch offer -> Recycler accept -> QR pickup), draft RBAC/RLS & privacy ADR if needed, and scaffold the React + Vite + TypeScript PWA.
+1. **Maintainer review & push confirmation:** Review local commits (`origin/main..HEAD`) and confirm before any `git push` (or branch/PR workflow once `main` protection is enabled on GitHub).
+2. **MVP (Dec 2026–Jan 2027):** Design initial Postgres/PostGIS schema + RLS policies (`GAP-009`, `GAP-021`) and implement the first vertical slice (Kitchen fill report -> dispatch offer -> Recycler accept -> QR pickup).

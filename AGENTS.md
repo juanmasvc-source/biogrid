@@ -9,16 +9,21 @@ This is the master engineering and context reference for all AI agents and contr
 ## 1. Purpose & Current Phase
 
 - **Mission:** Build the **BioGrid App**, a geolocation-based dispatch and QR batch-traceability platform connecting commercial/campus kitchens, base recyclers, a co-located anaerobic digestion and purification plant, and clean-gas buyers/distributors.
-- **Current phase:** **MVP (Dec 2026–Jan 2027)** — `ADR-0001` accepted; no accounts created, no dependencies installed, and no application code scaffolded yet.
-- **No application code yet:** Do not create external accounts, install dependencies, scaffold, or write application source code until explicit maintainer confirmation.
+- **Current phase:** **MVP (Dec 2026–Jan 2027)** — `ADR-0001` accepted; minimal PWA skeleton initialized in `app/` (connection check only; no business logic yet).
+- **Discipline:** Advance one approved vertical slice at a time; never create external accounts or push without explicit maintainer confirmation.
 
 ---
 
 ## 2. Technology Stack & Commands
 
-- **Stack ([ADR-0001](docs/decisions/ADR-0001-mvp-technology-stack.md)):** PWA (**React + Vite + TypeScript**) with **Supabase** (**Postgres + PostGIS**, **Auth with RLS**, **Realtime**, **Edge Functions**, São Paulo region), client offline retry queue, server-authoritative timers (`expires_at` + scheduled job + idempotent client fallback), and Web Push alerts.
+- **Stack ([ADR-0001](docs/decisions/ADR-0001-mvp-technology-stack.md)):** PWA (**React + Vite + TypeScript**) with **Supabase** (**Postgres + PostGIS**, **Auth with RLS**, **Realtime**, **Edge Functions**, `us-west-2` Oregon region — data stored outside Ecuador, covered by `GAP-021` informed consent and to be reviewed before Pilot), client offline retry queue, server-authoritative timers (`expires_at` + scheduled job + idempotent client fallback), and Web Push alerts.
 - **Prototype note:** A browser-only reference prototype may exist locally in the gitignored `inputs/` folder (not part of the repository); it illustrates the 4-role flow (Kitchen, Recycler, Plant, Distributor) and is **not** the product codebase.
-- **Commands:** Pending until scaffold (exact `install`, `dev`, `lint`, `typecheck`, and `test` commands will be documented here once the app is scaffolded).
+- **Commands (run from repo root):**
+  - Install: `npm --prefix app install`
+  - Dev server: `npm --prefix app run dev`
+  - Production build: `npm --prefix app run build`
+  - Lint: `npm --prefix app run lint`
+  - Typecheck: `npm --prefix app run typecheck`
 
 ---
 
@@ -26,6 +31,7 @@ This is the master engineering and context reference for all AI agents and contr
 
 | File / Path | Role |
 | --- | --- |
+| `app/` | BioGrid PWA client (React + Vite + TypeScript + Supabase client; `app/.env.example`) |
 | [CONTEXT.md](CONTEXT.md) | Stable project context: problem, users, 8 stages, cited figures vs. estimates, milestones |
 | [docs/STATE.md](docs/STATE.md) | Living handoff state: done, in progress, blockers, recent decisions, next steps |
 | [docs/GAPS.md](docs/GAPS.md) | Classified audit of open product, technical, operational, regulatory, economic, safety, and data gaps |
