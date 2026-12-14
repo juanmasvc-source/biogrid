@@ -1,0 +1,36 @@
+# SQL tests
+
+> **SOLO PARA biogrid-dev. NUNCA EJECUTAR EN EL PROYECTO biogrid DE PRODUCCIÓN.**
+
+Manual database checks for a separate, throwaway Supabase project (`biogrid-dev`). Never paste project keys into these files, the repository, or a chat; the SQL Editor needs none.
+
+## Order of use
+
+In the **biogrid-dev** SQL Editor, run each file in full, in this order:
+
+1. `supabase/migrations/0001_extensions_enums_tables.sql`
+2. `supabase/migrations/0002_rls_helpers_grants_policies.sql`
+3. `supabase/migrations/0003_location_retention.sql`
+4. `supabase/migrations/0004_dispatch_functions.sql`
+5. `supabase/seed.sql`
+6. `supabase/tests/dev_setup.sql` — creates 5 fake users and profiles (safe to re-run)
+7. `supabase/tests/run_all_checks.sql` — returns one table: `id`, `descripción`, `esperado`, `resultado` (`PASS`/`FAIL`), `mensaje`
+
+`0005` is **not needed**: the checks call `process_expired_offers()` directly. `dev_setup.sql` refuses to run when BioGrid cron jobs exist (a sign of production) or when the project has users outside `@example.invalid`.
+
+## Reading the results
+
+- Every row should be `PASS`. For a `FAIL`, `mensaje` holds the SQLSTATE and error, or the values observed.
+- Id groups: `P` positive controls, `R` RLS isolation, `D` dispatch and timers, `Q` QR custody and reception.
+- Each check is rolled back, so the script can be run repeatedly. Only session-temporary objects are created; identity sequences still advance.
+- If the dashboard warns about a destructive operation or a table without RLS, it refers to the temporary results table.
+
+## Limits
+
+- One SQL session cannot test real concurrency. The "two recyclers" rule is checked sequentially and through the unique index; a true race needs two sessions.
+- Elapsed time is simulated by moving `offered_at` and `expires_at` into the past.
+- The fake users have no password and cannot log in. Because they are inserted with minimal columns, the Auth dashboard may not list them correctly. Give any other account in this project an `@example.invalid` address.
+
+## Other files
+
+`rls_checks.sql` and `dispatch_checks.sql` are the earlier block-by-block manual scripts, kept for reference. `run_all_checks.sql` covers their checks.

@@ -6,7 +6,7 @@ This document summarizes the PostgreSQL privileges (`GRANT`), Row Level Security
 - [supabase/migrations/0002_rls_helpers_grants_policies.sql](../supabase/migrations/0002_rls_helpers_grants_policies.sql)
 - [supabase/migrations/0003_location_retention.sql](../supabase/migrations/0003_location_retention.sql)
 - [supabase/migrations/0004_dispatch_functions.sql](../supabase/migrations/0004_dispatch_functions.sql) *(applied 2026-12-14)*
-- Verification scripts (manual run only): [supabase/tests/rls_checks.sql](../supabase/tests/rls_checks.sql), [supabase/tests/dispatch_checks.sql](../supabase/tests/dispatch_checks.sql)
+- Verification scripts (manual run only): [supabase/tests/rls_checks.sql](../supabase/tests/rls_checks.sql), [supabase/tests/dispatch_checks.sql](../supabase/tests/dispatch_checks.sql), [supabase/tests/run_all_checks.sql](../supabase/tests/run_all_checks.sql) (see [supabase/tests/README.md](../supabase/tests/README.md))
 
 Related documents: [ADR-0001](decisions/ADR-0001-mvp-technology-stack.md) (`Accepted`), [ADR-0002](decisions/ADR-0002-rbac-and-location-privacy.md) (`Accepted`), `GAP-002`, `GAP-005`, `GAP-007`, `GAP-009`, `GAP-010`, `GAP-011`, `GAP-021`, `GAP-024`.
 
