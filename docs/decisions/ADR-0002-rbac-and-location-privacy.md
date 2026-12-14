@@ -60,7 +60,7 @@ Define the initial database schema, RBAC model, and location-privacy controls in
   - Supabase Security Advisor will report a warning for `public.recycler_nearby_bins` (`security definer view`); this is expected and documented above.
   - Maintainer must disable open sign-ups in Supabase Auth dashboard and provision test profiles manually.
   - `pickup_offers` mutations, `batches` creation (QR pickup), and `events` logging depend on upcoming server-side RPCs/triggers in the next step.
-- **Follow-up actions:** ~~Review and accept this ADR~~ (accepted 2026-12-13); apply migration `0004_dispatch_functions.sql` in a dedicated step; run manual verification queries in [supabase/tests/rls_checks.sql](../../supabase/tests/rls_checks.sql) and [supabase/tests/dispatch_checks.sql](../../supabase/tests/dispatch_checks.sql); configure `pg_cron` jobs in `0005`; complete LOPDP legal review before Pilot (`GAP-021`).
+- **Follow-up actions:** ~~Review and accept this ADR~~ (accepted 2026-12-13); ~~apply migration `0004_dispatch_functions.sql`~~ (applied 2026-12-14); run manual verification queries in [supabase/tests/rls_checks.sql](../../supabase/tests/rls_checks.sql) and [supabase/tests/dispatch_checks.sql](../../supabase/tests/dispatch_checks.sql); ~~configure `pg_cron` jobs in `0005`~~ (applied 2026-12-14); complete LOPDP legal review before Pilot (`GAP-021`).
 
 ---
 
@@ -77,5 +77,5 @@ Migration `0004_dispatch_functions.sql` completes the server-side state machine 
   - `accept_offer(offer_id)` and `decline_offer(offer_id)` read `request_id` without a lock, lock the request, then lock and revalidate the offer, enforce `expires_at > clock_timestamp()`, and return clear state outcomes (`'accepted'`, `'declined'`, `'expired'`, `'already_taken'`).
   - `get_my_active_pickup()` returns `(bin_label, latitude, longitude, organization_name)` **only** for a pickup currently `accepted` by `auth.uid()` (hiding `qr_code` and all unaccepted bins).
   - `create_batch_from_qr(qr_code)` verifies the scanned QR matches the caller's `accepted` pickup, creates an `in_transit` batch, sets the request to `collected`, and resets the bin to `empty` / `clean_confirmed = false`.
-- **Idempotent expiry sweep (`authenticated` + `service_role`):** `process_expired_offers()` locks `pending_offer` requests with an overdue offer using `FOR UPDATE SKIP LOCKED`, expires the offer, and escalates via `dispatch_next_offer` (safe as a client fallback; scheduled every 10 s by `0005_cron_jobs.sql`, not applied yet).
+- **Idempotent expiry sweep (`authenticated` + `service_role`):** `process_expired_offers()` locks `pending_offer` requests with an overdue offer using `FOR UPDATE SKIP LOCKED`, expires the offer, and escalates via `dispatch_next_offer` (safe as a client fallback; scheduled every 10 s by `0005_cron_jobs.sql`).
 - **Plant reception RPC (`authenticated`, role `plant` enforced):** `receive_batch(batch_id, weight_kg, tare_kg)` validates `weight_kg > 0` and `0 <= tare_kg <= weight_kg`, rejects any batch not in `in_transit` (no double weighing), sets `arrived_at = now()` and `status = 'weighed'`, and revokes direct client `UPDATE` on `public.batches`.

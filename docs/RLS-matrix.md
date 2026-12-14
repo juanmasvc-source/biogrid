@@ -5,7 +5,7 @@ This document summarizes the PostgreSQL privileges (`GRANT`), Row Level Security
 - [supabase/migrations/0001_extensions_enums_tables.sql](../supabase/migrations/0001_extensions_enums_tables.sql)
 - [supabase/migrations/0002_rls_helpers_grants_policies.sql](../supabase/migrations/0002_rls_helpers_grants_policies.sql)
 - [supabase/migrations/0003_location_retention.sql](../supabase/migrations/0003_location_retention.sql)
-- [supabase/migrations/0004_dispatch_functions.sql](../supabase/migrations/0004_dispatch_functions.sql) *(drafted locally; pending deployment)*
+- [supabase/migrations/0004_dispatch_functions.sql](../supabase/migrations/0004_dispatch_functions.sql) *(applied 2026-12-14)*
 - Verification scripts (manual run only): [supabase/tests/rls_checks.sql](../supabase/tests/rls_checks.sql), [supabase/tests/dispatch_checks.sql](../supabase/tests/dispatch_checks.sql)
 
 Related documents: [ADR-0001](decisions/ADR-0001-mvp-technology-stack.md) (`Accepted`), [ADR-0002](decisions/ADR-0002-rbac-and-location-privacy.md) (`Accepted`), `GAP-002`, `GAP-005`, `GAP-007`, `GAP-009`, `GAP-010`, `GAP-011`, `GAP-021`, `GAP-024`.
@@ -58,7 +58,7 @@ Every function below is defined with `SECURITY DEFINER`, `SET search_path = ''`,
 | `public.current_user_org_id()` | `authenticated` | Any authenticated user | Returns `public.profiles.org_id` for `auth.uid()`. |
 | `public.is_user_on_shift()` | `authenticated` | Any authenticated user | Returns `COALESCE(public.profiles.on_shift, false)` for `auth.uid()`. |
 | `public.cleanup_location_on_shift_end()` | None (trigger only) | Fired by `profiles` trigger | Deletes `recycler_locations` row when `on_shift` becomes `false`. |
-| `public.purge_stale_recycler_locations()` | None (`service_role` / `postgres`) | Server maintenance / `pg_cron` | Deletes `recycler_locations` for off-shift users or older than 24 h (`0003`; scheduled hourly by `0005`, not applied yet). |
+| `public.purge_stale_recycler_locations()` | None (`service_role` / `postgres`) | Server maintenance / `pg_cron` | Deletes `recycler_locations` for off-shift users or older than 24 h (`0003`; scheduled hourly by `0005`). |
 | `public.offer_window()` | `authenticated`, `service_role` | Read-only constant | Returns acceptance timer duration (`interval '30 seconds'`). |
 | `public.max_offers_per_request()` | `authenticated`, `service_role` | Read-only constant | Returns max sequential offers per request (`5`). |
 | `public.location_max_age()` | `authenticated`, `service_role` | Read-only constant | Returns maximum recycler location age for dispatch eligibility (`interval '15 minutes'`). |
@@ -71,7 +71,7 @@ Every function below is defined with `SECURITY DEFINER`, `SET search_path = ''`,
 | `public.trg_fn_batches_status_event()` | None (trigger only) | Fired by `batches` trigger | Logs `status_changed:<status>` in `public.events`. |
 | `public.accept_offer(p_offer_id uuid)` | `authenticated` | `role = 'recycler'` & `recycler_id = auth.uid()` | Reads `request_id` without lock, locks request then offer, revalidates offer; validates `expires_at > clock_timestamp()`; marks offer & request `accepted` (`accepted_by`, `accepted_at = now()`); returns `'accepted'`, `'expired'`, or `'already_taken'`. |
 | `public.decline_offer(p_offer_id uuid)` | `authenticated` | `role = 'recycler'` & `recycler_id = auth.uid()` | Reads `request_id` without lock, locks request then offer, revalidates offer; marks offer `declined` (or `expired` if past deadline) and escalates via `dispatch_next_offer`. |
-| `public.process_expired_offers()` | `authenticated`, `service_role` | Safe idempotent sweep | Locks `pending_offer` requests that have an overdue `'offered'` row with `FOR UPDATE SKIP LOCKED`, then locks and expires that offer and escalates via `dispatch_next_offer`. Scheduled every 10 s by `0005` (not applied yet). |
+| `public.process_expired_offers()` | `authenticated`, `service_role` | Safe idempotent sweep | Locks `pending_offer` requests that have an overdue `'offered'` row with `FOR UPDATE SKIP LOCKED`, then locks and expires that offer and escalates via `dispatch_next_offer`. Scheduled every 10 s by `0005`. |
 | `public.get_my_active_pickup()` | `authenticated` | `role = 'recycler'` & `accepted_by = auth.uid()` | Returns `(bin_label, latitude, longitude, organization_name)` ONLY for pickups currently in `status = 'accepted'` by the caller. |
 | `public.create_batch_from_qr(p_qr_code text)` | `authenticated` | `role = 'recycler'` & `accepted_by = auth.uid()` | Validates scanned QR against caller's active `accepted` pickup, creates `in_transit` batch (`picked_up_at = now()`), marks request `collected`, and resets bin to `empty` / `clean_confirmed = false`. |
 | `public.receive_batch(p_batch_id uuid, p_weight_kg numeric, p_tare_kg numeric)` | `authenticated` | `role = 'plant'` | Validates `weight_kg > 0` and `0 <= tare_kg <= weight_kg`; rejects with `SQLSTATE 55000` unless the batch is `in_transit` (no double weighing); sets authoritative `arrived_at = now()` and `status = 'weighed'`. Replaces direct table `UPDATE` on `batches`. |

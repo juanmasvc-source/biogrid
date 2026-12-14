@@ -26,8 +26,8 @@ Thank you for your interest in contributing to BioGrid, developed by Team GridMa
 ## Database Migrations
 
 - Migrations live in `supabase/migrations/` and are numbered sequentially.
-- **Applied migrations are immutable:** once a migration has been applied to the Supabase project (currently `0001`, `0002`, `0003`), it is never edited. Any change to an applied migration goes in a new, higher-numbered migration.
-- A migration that has not been applied yet (currently `0004`) may be corrected in place before it is applied.
+- **Applied migrations are immutable:** once a migration has been applied to the Supabase project (currently `0001`–`0005`), it is never edited. Any change to an applied migration goes in a new, higher-numbered migration.
+- A migration that has not been applied yet may be corrected in place before it is applied.
 
 ## Required Context Updates
 
