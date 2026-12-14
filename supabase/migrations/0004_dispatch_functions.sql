@@ -15,6 +15,19 @@
 --      public.receive_batch() so arrived_at cannot be forged.
 --   7. pg_cron job scheduling (expired-offer sweep & 24 h location purge) is
 --      intentionally deferred to migration 0005.
+--   8. Single lock order in every function: pickup_requests row FOR UPDATE
+--      first, then pickup_offers row(s) FOR UPDATE (deadlock avoidance).
+--   9. System-originated events (offer_created, offer expirations, escalation
+--      exhaustion, cancellation closures) store actor_id = NULL; only
+--      human-initiated transitions store auth.uid().
+--  10. Offer deadlines use clock_timestamp(), not now(): now() is frozen at
+--      the start of the transaction, so a long transaction (or a cron sweep)
+--      could accept an already-expired offer or start a 30 s window late.
+--      offered_at/expires_at are set and every comparison against expires_at
+--      is made with the real wall-clock time.
+--
+-- Migration policy: 0001-0003 are applied in Supabase and are never edited;
+-- this file (0004) is not applied yet and is corrected in place.
 --
 -- Enum note:
 --   Existing enums from 0001 already contain all required states:
@@ -33,6 +46,14 @@ ALTER TABLE public.pickup_requests
 
 COMMENT ON COLUMN public.pickup_requests.accepted_at IS
   'Server-authoritative timestamp set by public.accept_offer() when a recycler accepts.';
+
+-- System-originated events require a nullable actor. public.events.actor_id is
+-- already nullable in 0001; DROP NOT NULL is idempotent and documents intent.
+ALTER TABLE public.events
+  ALTER COLUMN actor_id DROP NOT NULL;
+
+COMMENT ON COLUMN public.events.actor_id IS
+  'Human actor (auth.uid()) for user-initiated events; NULL for system-originated events (dispatch, expiry, escalation, cancellation closure).';
 
 -- Enforce strictly one active pending ('offered') offer per pickup_request at any time.
 CREATE UNIQUE INDEX IF NOT EXISTS idx_pickup_offers_one_pending_per_request
@@ -74,6 +95,22 @@ COMMENT ON FUNCTION public.max_offers_per_request() IS
 REVOKE ALL ON FUNCTION public.max_offers_per_request() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.max_offers_per_request() TO authenticated, service_role;
 
+CREATE OR REPLACE FUNCTION public.location_max_age()
+RETURNS interval
+LANGUAGE sql
+IMMUTABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT interval '15 minutes';
+$$;
+
+COMMENT ON FUNCTION public.location_max_age() IS
+  'Maximum age (15 min) of a recycler location for dispatch eligibility. Older locations are ignored (backgrounded PWAs may stop reporting; see ADR-0001).';
+
+REVOKE ALL ON FUNCTION public.location_max_age() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.location_max_age() TO authenticated, service_role;
+
 -- ----------------------------------------------------------------------------
 -- 2. Internal Sequential Proximity Dispatcher
 -- ----------------------------------------------------------------------------
@@ -96,7 +133,8 @@ DECLARE
   v_approx_dist_m   integer;
   v_new_offer_id    uuid;
 BEGIN
-  -- Lock the pickup request to serialize concurrent escalations.
+  -- Lock order: request first, then offer (invariant 8). Re-entrant when the
+  -- caller already holds the request lock.
   SELECT r.id, r.bin_id, r.status
   INTO v_req_id, v_bin_id, v_req_status
   FROM public.pickup_requests AS r
@@ -117,7 +155,7 @@ BEGIN
   FOR UPDATE;
 
   IF FOUND THEN
-    IF v_active_expires > now() THEN
+    IF v_active_expires > clock_timestamp() THEN
       RETURN v_active_offer_id;
     END IF;
 
@@ -156,7 +194,8 @@ BEGIN
     RETURN NULL;
   END IF;
 
-  -- Pick nearest on-shift recycler within 5 km with fresh location (<= 24 h)
+  -- Pick nearest on-shift recycler within 5 km with a fresh location
+  -- (<= public.location_max_age())
   -- who has not already received an offer for this request.
   SELECT
     p.id,
@@ -169,7 +208,7 @@ BEGIN
     ON rl.user_id = p.id
   WHERE p.role = 'recycler'
     AND p.on_shift = true
-    AND rl.updated_at >= now() - interval '24 hours'
+    AND rl.updated_at >= now() - public.location_max_age()
     AND extensions.ST_DWithin(rl.location, v_bin_location, 5000)
     AND NOT EXISTS (
       SELECT 1
@@ -209,14 +248,14 @@ BEGIN
     v_candidate_id,
     v_offer_count + 1,
     v_approx_dist_m,
-    now(),
-    now() + public.offer_window(),
+    clock_timestamp(),
+    clock_timestamp() + public.offer_window(),
     'offered'
   )
   RETURNING id INTO v_new_offer_id;
 
   INSERT INTO public.events (entity, entity_id, type, actor_id, at)
-  VALUES ('pickup_offer', v_new_offer_id, 'offer_created', auth.uid(), now());
+  VALUES ('pickup_offer', v_new_offer_id, 'offer_created', NULL, now());
 
   RETURN v_new_offer_id;
 END;
@@ -311,7 +350,8 @@ BEGIN
       'pickup_request',
       NEW.id,
       'status_changed:' || NEW.status::text,
-      auth.uid(),
+      -- 'expired' is only set by the dispatcher (system); others are human-initiated.
+      CASE WHEN NEW.status = 'expired' THEN NULL ELSE auth.uid() END,
       now()
     );
   END IF;
@@ -328,6 +368,48 @@ CREATE TRIGGER trg_pickup_requests_status_event
   WHEN (OLD.status IS DISTINCT FROM NEW.status)
   EXECUTE FUNCTION public.trg_fn_pickup_requests_status_event();
 
+-- 3c-bis. Cancellation closes pending offers
+-- The request row is already locked by the cancelling UPDATE, so offers are
+-- locked second (invariant 8). Pending offers move to terminal 'expired'; the
+-- offer status trigger logs 'status_changed:expired' and this function logs the
+-- cause event 'offer_closed:request_cancelled' (actor_id NULL, system).
+CREATE OR REPLACE FUNCTION public.trg_fn_pickup_requests_close_offers_on_cancel()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_offer_id uuid;
+BEGIN
+  FOR v_offer_id IN
+    SELECT o.id
+    FROM public.pickup_offers AS o
+    WHERE o.request_id = NEW.id
+      AND o.status = 'offered'
+    FOR UPDATE
+  LOOP
+    UPDATE public.pickup_offers
+    SET status = 'expired'
+    WHERE id = v_offer_id;
+
+    INSERT INTO public.events (entity, entity_id, type, actor_id, at)
+    VALUES ('pickup_offer', v_offer_id, 'offer_closed:request_cancelled', NULL, now());
+  END LOOP;
+
+  RETURN NEW;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.trg_fn_pickup_requests_close_offers_on_cancel() FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS trg_pickup_requests_close_offers_on_cancel ON public.pickup_requests;
+CREATE TRIGGER trg_pickup_requests_close_offers_on_cancel
+  AFTER UPDATE OF status ON public.pickup_requests
+  FOR EACH ROW
+  WHEN (OLD.status IS DISTINCT FROM NEW.status AND NEW.status = 'cancelled')
+  EXECUTE FUNCTION public.trg_fn_pickup_requests_close_offers_on_cancel();
+
 -- 3d. Pickup offer status change trigger
 CREATE OR REPLACE FUNCTION public.trg_fn_pickup_offers_status_event()
 RETURNS trigger
@@ -342,7 +424,8 @@ BEGIN
       'pickup_offer',
       NEW.id,
       'status_changed:' || NEW.status::text,
-      auth.uid(),
+      -- Offer expiry (timer, sweep, or cancellation closure) is system-originated.
+      CASE WHEN NEW.status = 'expired' THEN NULL ELSE auth.uid() END,
       now()
     );
   END IF;
@@ -412,9 +495,27 @@ BEGIN
       USING ERRCODE = '42501';
   END IF;
 
-  -- Lock the offer row first.
-  SELECT o.request_id, o.recycler_id, o.status, o.expires_at
-  INTO v_request_id, v_recycler_id, v_offer_status, v_expires_at
+  -- Step 1: read request_id WITHOUT locking (request_id is immutable).
+  SELECT o.request_id
+  INTO v_request_id
+  FROM public.pickup_offers AS o
+  WHERE o.id = p_offer_id;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'offer not found or not addressed to caller'
+      USING ERRCODE = '42501';
+  END IF;
+
+  -- Step 2: lock the parent request first (invariant 8).
+  SELECT r.status
+  INTO v_req_status
+  FROM public.pickup_requests AS r
+  WHERE r.id = v_request_id
+  FOR UPDATE;
+
+  -- Step 3: lock the offer second and revalidate its current state.
+  SELECT o.recycler_id, o.status, o.expires_at
+  INTO v_recycler_id, v_offer_status, v_expires_at
   FROM public.pickup_offers AS o
   WHERE o.id = p_offer_id
   FOR UPDATE;
@@ -424,19 +525,12 @@ BEGIN
       USING ERRCODE = '42501';
   END IF;
 
-  -- Lock parent pickup request to serialize against cancellation or expiry sweep.
-  SELECT r.status
-  INTO v_req_status
-  FROM public.pickup_requests AS r
-  WHERE r.id = v_request_id
-  FOR UPDATE;
-
   -- Already expired by sweep, or expired right now by server clock:
   IF v_offer_status = 'expired' THEN
     RETURN 'expired';
   END IF;
 
-  IF v_offer_status = 'offered' AND v_expires_at <= now() THEN
+  IF v_offer_status = 'offered' AND v_expires_at <= clock_timestamp() THEN
     UPDATE public.pickup_offers
     SET status = 'expired'
     WHERE id = p_offer_id;
@@ -495,8 +589,27 @@ BEGIN
       USING ERRCODE = '42501';
   END IF;
 
-  SELECT o.request_id, o.recycler_id, o.status, o.expires_at
-  INTO v_request_id, v_recycler_id, v_offer_status, v_expires_at
+  -- Step 1: read request_id WITHOUT locking (request_id is immutable).
+  SELECT o.request_id
+  INTO v_request_id
+  FROM public.pickup_offers AS o
+  WHERE o.id = p_offer_id;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'offer not found or not addressed to caller'
+      USING ERRCODE = '42501';
+  END IF;
+
+  -- Step 2: lock the parent request first (invariant 8).
+  SELECT r.status
+  INTO v_req_status
+  FROM public.pickup_requests AS r
+  WHERE r.id = v_request_id
+  FOR UPDATE;
+
+  -- Step 3: lock the offer second and revalidate its current state.
+  SELECT o.recycler_id, o.status, o.expires_at
+  INTO v_recycler_id, v_offer_status, v_expires_at
   FROM public.pickup_offers AS o
   WHERE o.id = p_offer_id
   FOR UPDATE;
@@ -506,17 +619,11 @@ BEGIN
       USING ERRCODE = '42501';
   END IF;
 
-  SELECT r.status
-  INTO v_req_status
-  FROM public.pickup_requests AS r
-  WHERE r.id = v_request_id
-  FOR UPDATE;
-
   IF v_offer_status = 'expired' THEN
     RETURN 'expired';
   END IF;
 
-  IF v_offer_status = 'offered' AND v_expires_at <= now() THEN
+  IF v_offer_status = 'offered' AND v_expires_at <= clock_timestamp() THEN
     UPDATE public.pickup_offers
     SET status = 'expired'
     WHERE id = p_offer_id;
@@ -556,24 +663,44 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
 DECLARE
-  v_row   record;
-  v_count integer := 0;
+  v_request_id uuid;
+  v_offer_id   uuid;
+  v_count      integer := 0;
 BEGIN
-  FOR v_row IN
-    SELECT o.id, o.request_id
-    FROM public.pickup_offers AS o
-    WHERE o.status = 'offered'
-      AND o.expires_at <= now()
-    ORDER BY o.expires_at ASC
-    FOR UPDATE SKIP LOCKED
+  -- Lock order (invariant 8): requests first, skipping rows another worker
+  -- (cron job, accept/decline RPC, client fallback) already holds.
+  FOR v_request_id IN
+    SELECT r.id
+    FROM public.pickup_requests AS r
+    WHERE r.status = 'pending_offer'
+      AND EXISTS (
+        SELECT 1
+        FROM public.pickup_offers AS o
+        WHERE o.request_id = r.id
+          AND o.status = 'offered'
+          AND o.expires_at <= clock_timestamp()
+      )
+    ORDER BY r.id
+    FOR UPDATE OF r SKIP LOCKED
   LOOP
-    -- Trigger logs 'status_changed:expired' for the offer.
-    UPDATE public.pickup_offers
-    SET status = 'expired'
-    WHERE id = v_row.id;
+    -- Then lock the pending offer and revalidate it is still past deadline.
+    SELECT o.id
+    INTO v_offer_id
+    FROM public.pickup_offers AS o
+    WHERE o.request_id = v_request_id
+      AND o.status = 'offered'
+      AND o.expires_at <= clock_timestamp()
+    FOR UPDATE;
 
-    PERFORM public.dispatch_next_offer(v_row.request_id);
-    v_count := v_count + 1;
+    IF FOUND THEN
+      -- Offer status trigger logs 'status_changed:expired' with actor_id NULL.
+      UPDATE public.pickup_offers
+      SET status = 'expired'
+      WHERE id = v_offer_id;
+
+      PERFORM public.dispatch_next_offer(v_request_id);
+      v_count := v_count + 1;
+    END IF;
   END LOOP;
 
   RETURN v_count;
@@ -581,7 +708,7 @@ END;
 $$;
 
 COMMENT ON FUNCTION public.process_expired_offers() IS
-  'Idempotently expires past-deadline offers using FOR UPDATE SKIP LOCKED and escalates each request. Safe for both service_role and authenticated fallback calls.';
+  'Idempotently locks pending_offer requests with a past-deadline offer (FOR UPDATE SKIP LOCKED), expires the offer, and escalates. Safe for both service_role (pg_cron) and authenticated fallback calls.';
 
 REVOKE ALL ON FUNCTION public.process_expired_offers() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.process_expired_offers() TO authenticated, service_role;
@@ -758,9 +885,11 @@ BEGIN
       USING ERRCODE = 'P0002';
   END IF;
 
-  IF v_status NOT IN ('in_transit', 'arrived') THEN
-    RAISE EXCEPTION 'batch cannot be received from status %', v_status
-      USING ERRCODE = 'P0001';
+  -- A batch is received and weighed exactly once.
+  IF v_status <> 'in_transit' THEN
+    RAISE EXCEPTION 'batch % is not in_transit (current status: %); it cannot be received or weighed again',
+      p_batch_id, v_status
+      USING ERRCODE = '55000';
   END IF;
 
   -- Trigger logs 'status_changed:weighed' with server now().
@@ -782,7 +911,14 @@ COMMENT ON FUNCTION public.receive_batch(uuid, numeric, numeric) IS
 REVOKE ALL ON FUNCTION public.receive_batch(uuid, numeric, numeric) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.receive_batch(uuid, numeric, numeric) TO authenticated;
 
--- Revoke direct client UPDATE on batches so arrived_at and weights can only
--- be written through public.receive_batch().
-REVOKE UPDATE ON public.batches FROM authenticated;
+-- Revoke direct client writes on batches so arrived_at and weights can only
+-- be written through public.receive_batch() (and batches only created through
+-- public.create_batch_from_qr()). 0002 granted column-level UPDATE; it is
+-- revoked explicitly here (0002 itself is applied and never edited).
+REVOKE UPDATE (arrived_at, weight_kg, tare_kg, status, updated_at)
+  ON public.batches FROM authenticated;
+REVOKE INSERT, UPDATE, DELETE ON public.batches FROM PUBLIC, anon, authenticated;
 DROP POLICY IF EXISTS batches_plant_update ON public.batches;
+
+-- Clients keep read-only access, still filtered by the 0002 RLS SELECT policies.
+GRANT SELECT ON public.batches TO authenticated;

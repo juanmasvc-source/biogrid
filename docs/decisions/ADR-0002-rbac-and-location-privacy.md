@@ -1,6 +1,6 @@
 # ADR-0002: RBAC Schema, Row Level Security, and Location Privacy
 
-- **Status:** Proposed
+- **Status:** Accepted (accepted by the maintainer on 2026-12-13)
 - **Date:** 2026-12-13
 
 ## Context
@@ -60,7 +60,7 @@ Define the initial database schema, RBAC model, and location-privacy controls in
   - Supabase Security Advisor will report a warning for `public.recycler_nearby_bins` (`security definer view`); this is expected and documented above.
   - Maintainer must disable open sign-ups in Supabase Auth dashboard and provision test profiles manually.
   - `pickup_offers` mutations, `batches` creation (QR pickup), and `events` logging depend on upcoming server-side RPCs/triggers in the next step.
-- **Follow-up actions:** Review and accept this ADR; apply migration `0004_dispatch_functions.sql` in a dedicated step; run manual verification queries in [supabase/tests/rls_checks.sql](../../supabase/tests/rls_checks.sql) and [supabase/tests/dispatch_checks.sql](../../supabase/tests/dispatch_checks.sql); configure `pg_cron` jobs in `0005`; complete LOPDP legal review before Pilot (`GAP-021`).
+- **Follow-up actions:** ~~Review and accept this ADR~~ (accepted 2026-12-13); apply migration `0004_dispatch_functions.sql` in a dedicated step; run manual verification queries in [supabase/tests/rls_checks.sql](../../supabase/tests/rls_checks.sql) and [supabase/tests/dispatch_checks.sql](../../supabase/tests/dispatch_checks.sql); configure `pg_cron` jobs in `0005`; complete LOPDP legal review before Pilot (`GAP-021`).
 
 ---
 
@@ -69,11 +69,13 @@ Define the initial database schema, RBAC model, and location-privacy controls in
 Migration `0004_dispatch_functions.sql` completes the server-side state machine on top of `0001`–`0003` (all functions `SECURITY DEFINER` with `SET search_path = ''`, fully qualified identifiers, `REVOKE ALL FROM PUBLIC, anon`, and server `now()` timestamps):
 
 - **Configuration & sequential uniqueness:** `offer_window()` (`30 seconds`), `max_offers_per_request()` (`5`), `pickup_requests.accepted_at`, and partial unique index `idx_pickup_offers_one_pending_per_request` (`WHERE status = 'offered'`).
-- **Internal dispatcher (`service_role` only):** `dispatch_next_offer(request_id)` locks the request `FOR UPDATE`, finds the nearest on-shift recycler within 5 km (`ST_DWithin`, fresh location `<= 24 h`) not previously offered, creates an `'offered'` row with rounded 100 m distance and `expires_at = now() + offer_window()`, or transitions the request to `'expired'` when no candidates remain or `max_offers_per_request()` is reached.
+- **Internal dispatcher (`service_role` only):** `dispatch_next_offer(request_id)` locks the request `FOR UPDATE`, finds the nearest on-shift recycler within 5 km (`ST_DWithin`, fresh location `<= location_max_age()` = 15 min) not previously offered, creates an `'offered'` row with rounded 100 m distance and `offered_at = clock_timestamp()`, `expires_at = clock_timestamp() + offer_window()`, or transitions the request to `'expired'` when no candidates remain or `max_offers_per_request()` is reached.
+- **Real-time offer deadlines:** offer deadlines and every `expires_at` comparison (`accept_offer`, `decline_offer`, `process_expired_offers`, `dispatch_next_offer`) use `clock_timestamp()` instead of `now()`, which is frozen at transaction start.
+- **Lock order & system actor (review fixes, 2026-12-13):** every function locks the `pickup_requests` row before any `pickup_offers` row; system-originated events (`offer_created`, expirations, escalation exhaustion, cancellation closure) store `actor_id = NULL`. Cancelling a request moves its `'offered'` offers to terminal `expired` and logs `offer_closed:request_cancelled`.
 - **Event & auto-dispatch triggers (`GAP-024`):** `AFTER INSERT` on `pickup_requests` logs `request_created` and invokes `dispatch_next_offer`; `AFTER UPDATE` triggers log transitions on `bins.fill_level`, `pickup_requests.status`, `pickup_offers.status`, and `batches.status` into `public.events`.
 - **Recycler RPCs (`authenticated`, role `recycler` enforced):**
-  - `accept_offer(offer_id)` and `decline_offer(offer_id)` lock offer + request, enforce `expires_at > now()`, and return clear state outcomes (`'accepted'`, `'declined'`, `'expired'`, `'already_taken'`).
+  - `accept_offer(offer_id)` and `decline_offer(offer_id)` read `request_id` without a lock, lock the request, then lock and revalidate the offer, enforce `expires_at > clock_timestamp()`, and return clear state outcomes (`'accepted'`, `'declined'`, `'expired'`, `'already_taken'`).
   - `get_my_active_pickup()` returns `(bin_label, latitude, longitude, organization_name)` **only** for a pickup currently `accepted` by `auth.uid()` (hiding `qr_code` and all unaccepted bins).
   - `create_batch_from_qr(qr_code)` verifies the scanned QR matches the caller's `accepted` pickup, creates an `in_transit` batch, sets the request to `collected`, and resets the bin to `empty` / `clean_confirmed = false`.
-- **Idempotent expiry sweep (`authenticated` + `service_role`):** `process_expired_offers()` uses `FOR UPDATE SKIP LOCKED` to expire overdue offers (`expires_at <= now()`) and escalate via `dispatch_next_offer` (safe as a client fallback; `pg_cron` scheduling deferred to `0005`).
-- **Plant reception RPC (`authenticated`, role `plant` enforced):** `receive_batch(batch_id, weight_kg, tare_kg)` validates `weight_kg > 0` and `0 <= tare_kg <= weight_kg`, sets `arrived_at = now()` and `status = 'weighed'`, and revokes direct client `UPDATE` on `public.batches`.
+- **Idempotent expiry sweep (`authenticated` + `service_role`):** `process_expired_offers()` locks `pending_offer` requests with an overdue offer using `FOR UPDATE SKIP LOCKED`, expires the offer, and escalates via `dispatch_next_offer` (safe as a client fallback; scheduled every 10 s by `0005_cron_jobs.sql`, not applied yet).
+- **Plant reception RPC (`authenticated`, role `plant` enforced):** `receive_batch(batch_id, weight_kg, tare_kg)` validates `weight_kg > 0` and `0 <= tare_kg <= weight_kg`, rejects any batch not in `in_transit` (no double weighing), sets `arrived_at = now()` and `status = 'weighed'`, and revokes direct client `UPDATE` on `public.batches`.

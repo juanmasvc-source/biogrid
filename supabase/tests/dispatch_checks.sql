@@ -3,7 +3,8 @@
 --
 -- Purpose:
 --   Verify server-authoritative dispatch, timer expiry, mutual exclusion,
---   location privacy, QR pickup, and plant reception after applying 0001–0004.
+--   location privacy, QR pickup, plant reception (single weighing), cancellation
+--   closure, and 15-minute location freshness after applying 0001–0004.
 --
 -- IMPORTANT:
 --   If the test users/profiles do not exist in auth.users and public.profiles,
@@ -65,7 +66,7 @@ ROLLBACK;
 -- CHECK 2: Accepting AFTER server expiration fails ('expired') and escalates
 --          to the next closest recycler
 -- Expected results:
---   - accept_offer() by Recycler 1 after expires_at <= now() -> 'expired'
+--   - accept_offer() by Recycler 1 after expires_at <= clock_timestamp() -> 'expired'
 --   - pickup_requests.status remains 'pending_offer' (not accepted by R1)
 --   - Rank-2 offer is created for Recycler 2 with status = 'offered'
 -- ----------------------------------------------------------------------------
@@ -91,10 +92,11 @@ BEGIN;
     '99999999-0000-4000-8000-000000000001'
   );
 
-  -- Simulate passage of time past expires_at (keep offered_at < expires_at <= now()):
+  -- Simulate passage of time past expires_at
+  -- (keep offered_at < expires_at <= clock_timestamp(); deadlines use real clock time):
   UPDATE public.pickup_offers
-  SET offered_at = now() - interval '60 seconds',
-      expires_at = now() - interval '30 seconds'
+  SET offered_at = clock_timestamp() - interval '60 seconds',
+      expires_at = clock_timestamp() - interval '30 seconds'
   WHERE request_id = '33333333-3333-4333-8333-333333333310'
     AND rank = 1;
 
@@ -213,4 +215,192 @@ BEGIN;
   SELECT public.receive_batch(id, 24.50, 2.10)
   FROM public.batches
   WHERE request_id = '33333333-3333-4333-8333-333333333312';
+ROLLBACK;
+
+-- ----------------------------------------------------------------------------
+-- CHECK 5: A batch CANNOT be received/weighed twice
+-- Expected results:
+--   - First receive_batch(batch_id, 24.50, 2.10) -> batch UUID, status = 'weighed'
+--   - Second receive_batch(batch_id, 30.00, NULL) -> ERROR 55000
+--     ("batch ... is not in_transit ...") -> NOTICE 'PASS: second weighing rejected'
+-- ----------------------------------------------------------------------------
+BEGIN;
+  UPDATE public.profiles SET on_shift = true
+  WHERE id = '99999999-0000-4000-8000-000000000002';
+
+  INSERT INTO public.recycler_locations (user_id, location, updated_at)
+  VALUES ('99999999-0000-4000-8000-000000000002', extensions.ST_GeogFromText('SRID=4326;POINT(0.0020 0.0020)'), now())
+  ON CONFLICT (user_id) DO UPDATE
+    SET location = EXCLUDED.location, updated_at = now();
+
+  UPDATE public.bins
+  SET fill_level = 'p80_90', clean_confirmed = true
+  WHERE id = '22222222-2222-4222-8222-222222222201';
+
+  INSERT INTO public.pickup_requests (id, bin_id, created_by)
+  VALUES (
+    '33333333-3333-4333-8333-333333333313',
+    '22222222-2222-4222-8222-222222222201',
+    '99999999-0000-4000-8000-000000000001'
+  );
+
+  SET LOCAL ROLE authenticated;
+  SELECT set_config('request.jwt.claim.sub', '99999999-0000-4000-8000-000000000002', true);
+
+  SELECT public.accept_offer(id)
+  FROM public.pickup_offers
+  WHERE request_id = '33333333-3333-4333-8333-333333333313';
+
+  SELECT public.create_batch_from_qr('FAKE-BIOGRID-BIN-001');
+
+  -- Switch to Plant Operator:
+  SELECT set_config('request.jwt.claim.sub', '99999999-0000-4000-8000-000000000004', true);
+
+  -- First weighing -> Expected: batch UUID
+  SELECT public.receive_batch(id, 24.50, 2.10)
+  FROM public.batches
+  WHERE request_id = '33333333-3333-4333-8333-333333333313';
+
+  -- Second weighing -> MUST FAIL with SQLSTATE 55000:
+  DO $$
+  DECLARE
+    v_batch_id uuid;
+  BEGIN
+    SELECT id INTO v_batch_id
+    FROM public.batches
+    WHERE request_id = '33333333-3333-4333-8333-333333333313';
+
+    PERFORM public.receive_batch(v_batch_id, 30.00, NULL);
+    RAISE EXCEPTION 'FAIL: batch was weighed twice';
+  EXCEPTION
+    WHEN SQLSTATE '55000' THEN
+      RAISE NOTICE 'PASS: second weighing rejected (%)', SQLERRM;
+  END;
+  $$;
+ROLLBACK;
+
+-- ----------------------------------------------------------------------------
+-- CHECK 6: Cancelling a request closes its pending offer
+-- Expected results:
+--   - Kitchen UPDATE status 'pending_offer' -> 'cancelled' succeeds
+--   - Rank-1 offer status = 'expired' (no 'offered' rows left for the request)
+--   - events contain 'offer_closed:request_cancelled' and
+--     'status_changed:expired' for the offer, both with actor_id = NULL
+--   - events contain 'status_changed:cancelled' for the request with the
+--     kitchen user as actor_id
+-- ----------------------------------------------------------------------------
+BEGIN;
+  UPDATE public.profiles SET on_shift = true
+  WHERE id = '99999999-0000-4000-8000-000000000002';
+
+  INSERT INTO public.recycler_locations (user_id, location, updated_at)
+  VALUES ('99999999-0000-4000-8000-000000000002', extensions.ST_GeogFromText('SRID=4326;POINT(0.0020 0.0020)'), now())
+  ON CONFLICT (user_id) DO UPDATE
+    SET location = EXCLUDED.location, updated_at = now();
+
+  UPDATE public.bins
+  SET fill_level = 'p80_90', clean_confirmed = true
+  WHERE id = '22222222-2222-4222-8222-222222222201';
+
+  INSERT INTO public.pickup_requests (id, bin_id, created_by)
+  VALUES (
+    '33333333-3333-4333-8333-333333333314',
+    '22222222-2222-4222-8222-222222222201',
+    '99999999-0000-4000-8000-000000000001'
+  );
+
+  -- Kitchen cancels its own pending request:
+  SET LOCAL ROLE authenticated;
+  SELECT set_config('request.jwt.claim.sub', '99999999-0000-4000-8000-000000000001', true);
+
+  UPDATE public.pickup_requests
+  SET status = 'cancelled'
+  WHERE id = '33333333-3333-4333-8333-333333333314';
+
+  -- Inspect as superuser:
+  RESET ROLE;
+
+  -- Expected: 1 row, rank = 1, status = 'expired'
+  SELECT rank, status
+  FROM public.pickup_offers
+  WHERE request_id = '33333333-3333-4333-8333-333333333314';
+
+  -- Expected: 'offer_created' (NULL), 'status_changed:expired' (NULL),
+  --           'offer_closed:request_cancelled' (NULL), and the request's
+  --           'status_changed:cancelled' (kitchen actor)
+  SELECT e.entity, e.type, e.actor_id
+  FROM public.events AS e
+  WHERE e.entity_id = '33333333-3333-4333-8333-333333333314'
+     OR e.entity_id IN (
+       SELECT o.id FROM public.pickup_offers AS o
+       WHERE o.request_id = '33333333-3333-4333-8333-333333333314'
+     )
+  ORDER BY e.id;
+
+  DO $$
+  BEGIN
+    IF EXISTS (
+      SELECT 1 FROM public.pickup_offers
+      WHERE request_id = '33333333-3333-4333-8333-333333333314'
+        AND status = 'offered'
+    ) THEN
+      RAISE EXCEPTION 'FAIL: cancelled request still has an offered offer';
+    END IF;
+    RAISE NOTICE 'PASS: cancellation closed pending offer';
+  END;
+  $$;
+ROLLBACK;
+
+-- ----------------------------------------------------------------------------
+-- CHECK 7: A recycler whose location is older than location_max_age()
+--          (15 min) does NOT receive offers
+-- Expected results:
+--   - Both recyclers on shift but with updated_at = now() - 16 minutes
+--   - Inserting a request creates 0 offers
+--   - Request status = 'expired' (queue exhausted); its
+--     'status_changed:expired' event has actor_id = NULL
+-- ----------------------------------------------------------------------------
+BEGIN;
+  UPDATE public.profiles SET on_shift = true
+  WHERE id IN ('99999999-0000-4000-8000-000000000002', '99999999-0000-4000-8000-000000000003');
+
+  INSERT INTO public.recycler_locations (user_id, location, updated_at)
+  VALUES
+    ('99999999-0000-4000-8000-000000000002', extensions.ST_GeogFromText('SRID=4326;POINT(0.0020 0.0020)'), now() - interval '16 minutes'),
+    ('99999999-0000-4000-8000-000000000003', extensions.ST_GeogFromText('SRID=4326;POINT(0.0040 0.0040)'), now() - interval '16 minutes')
+  ON CONFLICT (user_id) DO UPDATE
+    SET location = EXCLUDED.location, updated_at = EXCLUDED.updated_at;
+
+  UPDATE public.bins
+  SET fill_level = 'p80_90', clean_confirmed = true
+  WHERE id = '22222222-2222-4222-8222-222222222201';
+
+  INSERT INTO public.pickup_requests (id, bin_id, created_by)
+  VALUES (
+    '33333333-3333-4333-8333-333333333315',
+    '22222222-2222-4222-8222-222222222201',
+    '99999999-0000-4000-8000-000000000001'
+  );
+
+  DO $$
+  BEGIN
+    IF EXISTS (
+      SELECT 1 FROM public.pickup_offers
+      WHERE request_id = '33333333-3333-4333-8333-333333333315'
+    ) THEN
+      RAISE EXCEPTION 'FAIL: offer created for a stale (> 15 min) location';
+    END IF;
+
+    IF NOT EXISTS (
+      SELECT 1 FROM public.events
+      WHERE entity_id = '33333333-3333-4333-8333-333333333315'
+        AND type = 'status_changed:expired'
+        AND actor_id IS NULL
+    ) THEN
+      RAISE EXCEPTION 'FAIL: missing system expiry event with NULL actor';
+    END IF;
+
+    RAISE NOTICE 'PASS: stale locations receive no offers';
+  END;
+  $$;
 ROLLBACK;
