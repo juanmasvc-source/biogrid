@@ -27,6 +27,7 @@
   - `ADR-0002` marked `Accepted` by the maintainer; index and docs updated.
   - Permanent rule added to `AGENTS.md` and `CONTRIBUTING.md`: applied migrations (`0001`–`0003`) are never edited; unapplied `0004` is corrected in place.
   - `0004` fixes: single lock order (request before offer) in all functions, including a request-first `process_expired_offers` with `FOR UPDATE SKIP LOCKED`; `location_max_age()` = 15 min replaces 24 h dispatch freshness; system events store `actor_id = NULL`; cancelling a request expires its pending offers and logs `offer_closed:request_cancelled`; `receive_batch` rejects batches not `in_transit` (`SQLSTATE 55000`); explicit column-level `UPDATE` revoke on `batches`.
+  - Offer deadlines in `0004` (`offered_at`, `expires_at`, and all `expires_at` comparisons in `accept_offer`, `decline_offer`, `process_expired_offers`, `dispatch_next_offer`) now use `clock_timestamp()` instead of transaction-start `now()`.
   - `supabase/tests/dispatch_checks.sql`: added checks for double weighing, cancellation closure, and stale (> 15 min) locations.
   - Drafted `supabase/migrations/0005_cron_jobs.sql` (idempotent `pg_cron` jobs: `process_expired_offers` every `10 seconds`, `purge_stale_recycler_locations` hourly), based on Supabase Cron docs (1–59 second schedules on Postgres 15.1.1.61+).
   - Documented the background-PWA location-staleness risk in `ADR-0001` and `docs/ARCHITECTURE.md`; updated `docs/RLS-matrix.md`, `ADR-0002` appendix, and `docs/AI-USE.md` (Claude Code).
@@ -49,6 +50,7 @@
 
 ## Recent Decisions
 
+- **2026-12-13:** Offer deadlines in `0004` switched from `now()` (transaction start) to `clock_timestamp()` (real time).
 - **2026-12-13:** Maintainer accepted `ADR-0002`; adopted permanent rule that applied migrations (`0001`–`0003`) are never edited; corrected unapplied `0004` in place (lock order, 15-min location freshness, NULL system actor, cancellation closes offers, single weighing) and drafted `0005` (`pg_cron`, not applied).
 - **2026-12-13:** Drafted `supabase/migrations/0004_dispatch_functions.sql` and `supabase/tests/dispatch_checks.sql` (server-authoritative dispatch, triggers for `events`, QR pickup RPC, plant `receive_batch` RPC with direct `batches` `UPDATE` revoked); updated `docs/RLS-matrix.md` and `ADR-0002` (`Proposed`); confirmed open sign-up is disabled in Supabase Auth.
 - **2026-12-13:** Applied migrations `0001`–`0003` without errors in the Supabase project (`seed.sql` not loaded; open user sign-up disabled in Supabase Auth confirmed by the maintainer; `ADR-0002` remains `Proposed`).

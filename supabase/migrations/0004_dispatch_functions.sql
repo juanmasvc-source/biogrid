@@ -20,6 +20,11 @@
 --   9. System-originated events (offer_created, offer expirations, escalation
 --      exhaustion, cancellation closures) store actor_id = NULL; only
 --      human-initiated transitions store auth.uid().
+--  10. Offer deadlines use clock_timestamp(), not now(): now() is frozen at
+--      the start of the transaction, so a long transaction (or a cron sweep)
+--      could accept an already-expired offer or start a 30 s window late.
+--      offered_at/expires_at are set and every comparison against expires_at
+--      is made with the real wall-clock time.
 --
 -- Migration policy: 0001-0003 are applied in Supabase and are never edited;
 -- this file (0004) is not applied yet and is corrected in place.
@@ -150,7 +155,7 @@ BEGIN
   FOR UPDATE;
 
   IF FOUND THEN
-    IF v_active_expires > now() THEN
+    IF v_active_expires > clock_timestamp() THEN
       RETURN v_active_offer_id;
     END IF;
 
@@ -243,8 +248,8 @@ BEGIN
     v_candidate_id,
     v_offer_count + 1,
     v_approx_dist_m,
-    now(),
-    now() + public.offer_window(),
+    clock_timestamp(),
+    clock_timestamp() + public.offer_window(),
     'offered'
   )
   RETURNING id INTO v_new_offer_id;
@@ -525,7 +530,7 @@ BEGIN
     RETURN 'expired';
   END IF;
 
-  IF v_offer_status = 'offered' AND v_expires_at <= now() THEN
+  IF v_offer_status = 'offered' AND v_expires_at <= clock_timestamp() THEN
     UPDATE public.pickup_offers
     SET status = 'expired'
     WHERE id = p_offer_id;
@@ -618,7 +623,7 @@ BEGIN
     RETURN 'expired';
   END IF;
 
-  IF v_offer_status = 'offered' AND v_expires_at <= now() THEN
+  IF v_offer_status = 'offered' AND v_expires_at <= clock_timestamp() THEN
     UPDATE public.pickup_offers
     SET status = 'expired'
     WHERE id = p_offer_id;
@@ -673,7 +678,7 @@ BEGIN
         FROM public.pickup_offers AS o
         WHERE o.request_id = r.id
           AND o.status = 'offered'
-          AND o.expires_at <= now()
+          AND o.expires_at <= clock_timestamp()
       )
     ORDER BY r.id
     FOR UPDATE OF r SKIP LOCKED
@@ -684,7 +689,7 @@ BEGIN
     FROM public.pickup_offers AS o
     WHERE o.request_id = v_request_id
       AND o.status = 'offered'
-      AND o.expires_at <= now()
+      AND o.expires_at <= clock_timestamp()
     FOR UPDATE;
 
     IF FOUND THEN

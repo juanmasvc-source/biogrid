@@ -66,7 +66,7 @@ ROLLBACK;
 -- CHECK 2: Accepting AFTER server expiration fails ('expired') and escalates
 --          to the next closest recycler
 -- Expected results:
---   - accept_offer() by Recycler 1 after expires_at <= now() -> 'expired'
+--   - accept_offer() by Recycler 1 after expires_at <= clock_timestamp() -> 'expired'
 --   - pickup_requests.status remains 'pending_offer' (not accepted by R1)
 --   - Rank-2 offer is created for Recycler 2 with status = 'offered'
 -- ----------------------------------------------------------------------------
@@ -92,10 +92,11 @@ BEGIN;
     '99999999-0000-4000-8000-000000000001'
   );
 
-  -- Simulate passage of time past expires_at (keep offered_at < expires_at <= now()):
+  -- Simulate passage of time past expires_at
+  -- (keep offered_at < expires_at <= clock_timestamp(); deadlines use real clock time):
   UPDATE public.pickup_offers
-  SET offered_at = now() - interval '60 seconds',
-      expires_at = now() - interval '30 seconds'
+  SET offered_at = clock_timestamp() - interval '60 seconds',
+      expires_at = clock_timestamp() - interval '30 seconds'
   WHERE request_id = '33333333-3333-4333-8333-333333333310'
     AND rank = 1;
 
