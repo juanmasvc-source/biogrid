@@ -44,6 +44,8 @@ temp/
 # Dependencies & build outputs (prepared for MVP onward)
 node_modules/
 dist/
+dev-dist/
+*.tsbuildinfo
 build/
 out/
 .next/

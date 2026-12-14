@@ -1,0 +1,135 @@
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#ffffff, #0b120e);
+  --panel: light-dark(#f1f6f2, #121c16);
+  --line: light-dark(#d9e4dc, #22322a);
+  --ink: light-dark(#0f1a14, #e8f1eb);
+  --mute: light-dark(#5b6b62, #93a69b);
+  --green: light-dark(#0f8a4c, #38d684);
+  --green-soft: light-dark(#dff3e7, #173726);
+  --amber: light-dark(#b37400, #ffb938);
+  --amber-soft: light-dark(#fff1d6, #3a2a08);
+  --red: light-dark(#c0392b, #ff6b5e);
+  --red-soft: light-dark(#fde4e1, #3b1512);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
+    sans-serif;
+  line-height: 1.5;
+}
+
+.container {
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 32px 16px;
+}
+
+.header h1 {
+  margin: 0 0 6px;
+  font-size: 1.75rem;
+}
+
+.subtitle {
+  margin: 0 0 20px;
+  color: var(--mute);
+  font-size: 0.95rem;
+}
+
+.card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 18px;
+  margin-bottom: 16px;
+}
+
+.card h2 {
+  margin: 0 0 12px;
+  font-size: 1.1rem;
+}
+
+.card-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.card-row h2 {
+  margin: 0;
+}
+
+.status-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.status-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+code {
+  font-size: 0.9rem;
+}
+
+.badge {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.badge.ok {
+  background: var(--green-soft);
+  color: var(--green);
+}
+
+.badge.warn {
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+
+.badge.err {
+  background: var(--red-soft);
+  color: var(--red);
+}
+
+.detail {
+  margin: 8px 0 14px;
+  color: var(--mute);
+  font-size: 0.92rem;
+}
+
+.btn {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 12px;
+  border: 1px solid var(--green);
+  background: var(--green);
+  color: #ffffff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
