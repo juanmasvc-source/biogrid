@@ -8,7 +8,7 @@ This document summarizes the PostgreSQL privileges (`GRANT`), Row Level Security
 - [supabase/migrations/0004_dispatch_functions.sql](../supabase/migrations/0004_dispatch_functions.sql) *(drafted locally; pending deployment)*
 - Verification scripts (manual run only): [supabase/tests/rls_checks.sql](../supabase/tests/rls_checks.sql), [supabase/tests/dispatch_checks.sql](../supabase/tests/dispatch_checks.sql)
 
-Related documents: [ADR-0001](decisions/ADR-0001-mvp-technology-stack.md) (`Accepted`), [ADR-0002](decisions/ADR-0002-rbac-and-location-privacy.md) (`Proposed`), `GAP-002`, `GAP-005`, `GAP-007`, `GAP-009`, `GAP-010`, `GAP-011`, `GAP-021`, `GAP-024`.
+Related documents: [ADR-0001](decisions/ADR-0001-mvp-technology-stack.md) (`Accepted`), [ADR-0002](decisions/ADR-0002-rbac-and-location-privacy.md) (`Accepted`), `GAP-002`, `GAP-005`, `GAP-007`, `GAP-009`, `GAP-010`, `GAP-011`, `GAP-021`, `GAP-024`.
 
 ---
 

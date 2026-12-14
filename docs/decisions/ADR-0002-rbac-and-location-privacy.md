@@ -1,6 +1,6 @@
 # ADR-0002: RBAC Schema, Row Level Security, and Location Privacy
 
-- **Status:** Proposed
+- **Status:** Accepted (accepted by the maintainer on 2026-12-13)
 - **Date:** 2026-12-13
 
 ## Context
@@ -60,7 +60,7 @@ Define the initial database schema, RBAC model, and location-privacy controls in
   - Supabase Security Advisor will report a warning for `public.recycler_nearby_bins` (`security definer view`); this is expected and documented above.
   - Maintainer must disable open sign-ups in Supabase Auth dashboard and provision test profiles manually.
   - `pickup_offers` mutations, `batches` creation (QR pickup), and `events` logging depend on upcoming server-side RPCs/triggers in the next step.
-- **Follow-up actions:** Review and accept this ADR; apply migration `0004_dispatch_functions.sql` in a dedicated step; run manual verification queries in [supabase/tests/rls_checks.sql](../../supabase/tests/rls_checks.sql) and [supabase/tests/dispatch_checks.sql](../../supabase/tests/dispatch_checks.sql); configure `pg_cron` jobs in `0005`; complete LOPDP legal review before Pilot (`GAP-021`).
+- **Follow-up actions:** ~~Review and accept this ADR~~ (accepted 2026-12-13); apply migration `0004_dispatch_functions.sql` in a dedicated step; run manual verification queries in [supabase/tests/rls_checks.sql](../../supabase/tests/rls_checks.sql) and [supabase/tests/dispatch_checks.sql](../../supabase/tests/dispatch_checks.sql); configure `pg_cron` jobs in `0005`; complete LOPDP legal review before Pilot (`GAP-021`).
 
 ---
 
