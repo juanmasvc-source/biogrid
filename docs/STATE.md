@@ -1,7 +1,7 @@
 # STATE.md — BioGrid Living Handoff State
 
 - **Last updated:** 2026-12-13
-- **Current internal engineering phase:** **MVP (Dec 2026–Jan 2027)** — `ADR-0001` accepted (`us-west-2` Oregon); minimal PWA skeleton in `app/` pushed to `origin/main`; migrations `0001`–`0003` applied in Supabase (`2026-12-13`, `seed.sql` not loaded, open sign-up disabled); `0004_dispatch_functions.sql` and `dispatch_checks.sql` drafted locally (not applied yet); `ADR-0002` remains `Proposed`.
+- **Current internal engineering phase:** **MVP (Dec 2026–Jan 2027)** — `ADR-0001` accepted (`us-west-2` Oregon); minimal PWA skeleton in `app/` pushed to `origin/main`; migrations `0001`–`0003` applied in Supabase (`2026-12-13`, `seed.sql` not loaded, open sign-up disabled); `0004_dispatch_functions.sql` (review fixes applied in place) and `0005_cron_jobs.sql` drafted locally (neither applied yet); `ADR-0002` `Accepted` (2026-12-13).
 - **Competition status:** GSC **Phase 1 (IGNITE)** proposal submitted on **24 November 2026**; results expected **mid-December 2026**. In December 2026, GSC organizers communicated that teams may continue working on prototypes before results are released — **this does NOT mean advancing to GSC Phase 2; official results remain pending**. GSC **Phase 2 (BUILD, until 22 Feb 2027)** milestones are conditional on advancing; internal development, user interviews, and lab outreach continue regardless.
 
 ---
@@ -23,12 +23,19 @@
 - **MVP — Initial Database Schema, RLS & Privacy Docs (2026-12-13):** Drafted and hardened `supabase/migrations/0001`–`0003` (PostGIS in `extensions`, domain enums, core tables without PII beyond `display_name`, partial unique index for one active pickup request per bin, explicit `authenticated`-only table/column grants with zero `anon` access, `SECURITY DEFINER` helpers with empty `search_path`, mandatory RLS blocking client inserts on `bins`/`batches`/`events` and restricting kitchen `pickup_requests` to `p80_90` + `clean_confirmed` inserts and `pending_offer -> cancelled` updates, intentional `security_invoker = false` `recycler_nearby_bins` view, and shift-end/24 h location retention), `supabase/seed.sql` (`FAKE DATA` only, Null Island coordinates), `supabase/tests/rls_checks.sql` (manual RLS verification script), `docs/RLS-matrix.md`, and `docs/decisions/ADR-0002-rbac-and-location-privacy.md` (`Status: Proposed`, noting manual MVP profile creation and disabled open sign-ups in Supabase Auth); moved `GAP-009` to `In progress`.
 - **MVP — Supabase Migrations Applied (2026-12-13):** Applied `supabase/migrations/0001`–`0003` without errors in the production Supabase project (`us-west-2`). `supabase/seed.sql` was **not** loaded. Open user sign-up in Supabase Auth is **disabled** (confirmed by the maintainer).
 - **MVP — Server-Authoritative Dispatch & Custody Functions (2026-12-13, local only):** Drafted `supabase/migrations/0004_dispatch_functions.sql` (`offer_window`, `max_offers_per_request`, internal `dispatch_next_offer`, event & auto-dispatch triggers, `accept_offer`, `decline_offer`, idempotent `process_expired_offers` with `FOR UPDATE SKIP LOCKED`, `get_my_active_pickup`, `create_batch_from_qr`, `receive_batch`, and revocation of direct client `UPDATE` on `batches`), added `supabase/tests/dispatch_checks.sql`, and updated `docs/RLS-matrix.md` and `ADR-0002` appendix (`Status: Proposed`; `pg_cron` scheduling deferred to `0005`).
+- **MVP — ADR-0002 Accepted, 0004 Review Fixes & 0005 Draft (2026-12-13, local commits on `fix/dispatch-0004-review`, not pushed):**
+  - `ADR-0002` marked `Accepted` by the maintainer; index and docs updated.
+  - Permanent rule added to `AGENTS.md` and `CONTRIBUTING.md`: applied migrations (`0001`–`0003`) are never edited; unapplied `0004` is corrected in place.
+  - `0004` fixes: single lock order (request before offer) in all functions, including a request-first `process_expired_offers` with `FOR UPDATE SKIP LOCKED`; `location_max_age()` = 15 min replaces 24 h dispatch freshness; system events store `actor_id = NULL`; cancelling a request expires its pending offers and logs `offer_closed:request_cancelled`; `receive_batch` rejects batches not `in_transit` (`SQLSTATE 55000`); explicit column-level `UPDATE` revoke on `batches`.
+  - `supabase/tests/dispatch_checks.sql`: added checks for double weighing, cancellation closure, and stale (> 15 min) locations.
+  - Drafted `supabase/migrations/0005_cron_jobs.sql` (idempotent `pg_cron` jobs: `process_expired_offers` every `10 seconds`, `purge_stale_recycler_locations` hourly), based on Supabase Cron docs (1–59 second schedules on Postgres 15.1.1.61+).
+  - Documented the background-PWA location-staleness risk in `ADR-0001` and `docs/ARCHITECTURE.md`; updated `docs/RLS-matrix.md`, `ADR-0002` appendix, and `docs/AI-USE.md` (Claude Code).
 
 ---
 
 ## In Progress
 
-- **MVP:** Migrations `0001`–`0003` live in Supabase (`open sign-up` disabled); `0004_dispatch_functions.sql` drafted locally and awaiting maintainer review before push/deployment (`pg_cron` jobs deferred to `0005`). `ADR-0002` remains `Proposed`.
+- **MVP:** Migrations `0001`–`0003` live in Supabase (`open sign-up` disabled); `0004_dispatch_functions.sql` (with review fixes) and `0005_cron_jobs.sql` drafted locally on branch `fix/dispatch-0004-review`, awaiting maintainer review before push/application. `ADR-0002` `Accepted`.
 
 ---
 
@@ -36,12 +43,13 @@
 
 1. **GSC Phase 1 results (mid-December 2026):** Determines whether we formally advance to GSC Phase 2 (BUILD); internal engineering proceeds either way.
 2. **Branch protection on GitHub:** Confirm `main` branch protection rules are enabled in repository settings before starting MVP PRs.
-3. **Open MVP design & ops items:** Maintainer review of `0004_dispatch_functions.sql` and `ADR-0002` (`Proposed`), scheduling `pg_cron` jobs in `0005` (verifying sub-minute interval support), exhausted-queue operational notification (`GAP-002`), contamination rejection flow (`GAP-003`), frontend hosting/CI/CD, and map tile provider.
+3. **Open MVP design & ops items:** Maintainer review of revised `0004_dispatch_functions.sql` and `0005_cron_jobs.sql` (confirm project Postgres version >= 15.1.1.61 for second-based schedules and enable `pg_cron`), `cron.job_run_details` retention, exhausted-queue operational notification (`GAP-002`), contamination rejection flow (`GAP-003`), frontend hosting/CI/CD, and map tile provider.
 
 ---
 
 ## Recent Decisions
 
+- **2026-12-13:** Maintainer accepted `ADR-0002`; adopted permanent rule that applied migrations (`0001`–`0003`) are never edited; corrected unapplied `0004` in place (lock order, 15-min location freshness, NULL system actor, cancellation closes offers, single weighing) and drafted `0005` (`pg_cron`, not applied).
 - **2026-12-13:** Drafted `supabase/migrations/0004_dispatch_functions.sql` and `supabase/tests/dispatch_checks.sql` (server-authoritative dispatch, triggers for `events`, QR pickup RPC, plant `receive_batch` RPC with direct `batches` `UPDATE` revoked); updated `docs/RLS-matrix.md` and `ADR-0002` (`Proposed`); confirmed open sign-up is disabled in Supabase Auth.
 - **2026-12-13:** Applied migrations `0001`–`0003` without errors in the Supabase project (`seed.sql` not loaded; open user sign-up disabled in Supabase Auth confirmed by the maintainer; `ADR-0002` remains `Proposed`).
 - **2026-12-13:** Hardened `0001`–`0002` in place (column-level `UPDATE` grants on `bins`, `pickup_requests`, `batches`; column-level `INSERT (bin_id, created_by)` on `pickup_requests`; removed client `INSERT` on `bins`, `batches`, `events`; enforced one active request per bin and `p80_90` + `clean_confirmed` on kitchen request insert; documented intentional `security_invoker = false` on `recycler_nearby_bins` and disabled open sign-up in Supabase Auth) and added `supabase/tests/rls_checks.sql` (including positive controls).
@@ -61,5 +69,5 @@
 
 ## Next Steps
 
-1. **Maintainer review of `0004_dispatch_functions.sql` & `ADR-0002`:** Review dispatch functions and confirm before pushing to `origin/main` or applying `0004` in Supabase.
-2. **MVP — Next steps:** Draft `0005` (`pg_cron` scheduling for expired offers & 24 h location purge, once sub-minute behavior is verified) and build the first vertical slice UI in `app/` (Auth login -> Kitchen fill report -> Recycler timed offer & QR scan -> Plant reception).
+1. **Maintainer review of revised `0004` & new `0005`:** Review branch `fix/dispatch-0004-review`, confirm push/PR, then apply `0004`, enable `pg_cron`, apply `0005`, and run `supabase/tests/dispatch_checks.sql` manually.
+2. **MVP — Next steps:** Build the first vertical slice UI in `app/` (Auth login -> Kitchen fill report -> Recycler timed offer & QR scan -> Plant reception).
