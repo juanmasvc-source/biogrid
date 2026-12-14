@@ -3,7 +3,12 @@
 -- ============================================================================
 -- BioGrid automated SQL checks (RLS, dispatch, custody, reception).
 --
--- Prerequisites: migrations 0001-0004, supabase/seed.sql, dev_setup.sql.
+-- Prerequisites: migrations 0001-0004 and 0006, supabase/seed.sql,
+-- dev_setup.sql (0005 is not needed).
+--
+-- EXPECTED: after 0006 is applied, EVERY check must PASS. Without 0006, RLS
+-- checks fail with 42P17 (infinite recursion in policy) and the G checks and
+-- Q08 fail because a user without a profile passes the 0004 role guards.
 -- Usage: paste the whole file into the Supabase SQL Editor and run it once.
 -- The last statement returns one table: id, descripción, esperado, resultado,
 -- mensaje.
@@ -16,7 +21,8 @@
 -- Identity sequences (public.events.id) still advance; that is expected.
 --
 -- Id groups: P = positive controls, R = RLS isolation, D = dispatch,
---            Q = QR custody and plant reception.
+--            Q = QR custody and plant reception, G = role guards for an
+--            authenticated user without a profile (0006).
 --
 -- Limitation: one session cannot test true concurrency. D03-D06 cover the
 -- "two recyclers" rule sequentially and through the unique index.
@@ -1350,7 +1356,140 @@ END;
 $t$;
 
 -- ============================================================================
--- 6. Result table (must stay the last statement)
+-- 6. G: role guards reject an authenticated user without a profile (0006)
+--    Each expects the guard's own 42501 "... role required" error, not a
+--    foreign key error or an "offer not found" error from later code.
+-- ============================================================================
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text; v_state text;
+BEGIN
+  BEGIN
+    -- Authenticated user that has no row in public.profiles.
+    PERFORM pg_temp.bg_claims('99999999-0000-4000-8000-0000000000ff');
+    SET LOCAL ROLE authenticated;
+    BEGIN
+      PERFORM public.accept_offer(gen_random_uuid());
+      v_msg := 'call was allowed';
+    EXCEPTION WHEN OTHERS THEN
+      v_state := SQLSTATE;
+      v_msg := SQLSTATE || ': ' || SQLERRM;
+    END;
+    v_ok := COALESCE(v_state = '42501', false) AND v_msg LIKE '%role required%';
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('G01', 'user without a profile cannot call accept_offer', 'ERROR 42501 role required', v_ok, v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text; v_state text;
+BEGIN
+  BEGIN
+    -- Authenticated user that has no row in public.profiles.
+    PERFORM pg_temp.bg_claims('99999999-0000-4000-8000-0000000000ff');
+    SET LOCAL ROLE authenticated;
+    BEGIN
+      PERFORM public.decline_offer(gen_random_uuid());
+      v_msg := 'call was allowed';
+    EXCEPTION WHEN OTHERS THEN
+      v_state := SQLSTATE;
+      v_msg := SQLSTATE || ': ' || SQLERRM;
+    END;
+    v_ok := COALESCE(v_state = '42501', false) AND v_msg LIKE '%role required%';
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('G02', 'user without a profile cannot call decline_offer', 'ERROR 42501 role required', v_ok, v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text; v_state text; v_n integer;
+BEGIN
+  BEGIN
+    -- Authenticated user that has no row in public.profiles.
+    PERFORM pg_temp.bg_claims('99999999-0000-4000-8000-0000000000ff');
+    SET LOCAL ROLE authenticated;
+    BEGIN
+      SELECT count(*) INTO v_n FROM public.get_my_active_pickup();
+      v_msg := 'call was allowed';
+    EXCEPTION WHEN OTHERS THEN
+      v_state := SQLSTATE;
+      v_msg := SQLSTATE || ': ' || SQLERRM;
+    END;
+    v_ok := COALESCE(v_state = '42501', false) AND v_msg LIKE '%role required%';
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('G03', 'user without a profile cannot call get_my_active_pickup', 'ERROR 42501 role required', v_ok, v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text; v_state text;
+BEGIN
+  BEGIN
+    PERFORM pg_temp.bg_fixture();
+    -- Authenticated user that has no row in public.profiles.
+    PERFORM pg_temp.bg_claims('99999999-0000-4000-8000-0000000000ff');
+    SET LOCAL ROLE authenticated;
+    BEGIN
+      PERFORM public.create_batch_from_qr('FAKE-BIOGRID-BIN-001');
+      v_msg := 'call was allowed';
+    EXCEPTION WHEN OTHERS THEN
+      v_state := SQLSTATE;
+      v_msg := SQLSTATE || ': ' || SQLERRM;
+    END;
+    v_ok := COALESCE(v_state = '42501', false) AND v_msg LIKE '%role required%';
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('G04', 'user without a profile cannot call create_batch_from_qr', 'ERROR 42501 role required', v_ok, v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text; v_state text; v_batch uuid;
+BEGIN
+  BEGIN
+    v_batch := pg_temp.bg_new_batch();
+    -- Authenticated user that has no row in public.profiles.
+    PERFORM pg_temp.bg_claims('99999999-0000-4000-8000-0000000000ff');
+    SET LOCAL ROLE authenticated;
+    BEGIN
+      PERFORM public.receive_batch(v_batch, 24.50, 2.10);
+      v_msg := 'call was allowed';
+    EXCEPTION WHEN OTHERS THEN
+      v_state := SQLSTATE;
+      v_msg := SQLSTATE || ': ' || SQLERRM;
+    END;
+    v_ok := COALESCE(v_state = '42501', false) AND v_msg LIKE '%role required%';
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('G05', 'user without a profile cannot call receive_batch', 'ERROR 42501 role required', v_ok, v_msg);
+END;
+$t$;
+
+-- ============================================================================
+-- 7. Result table (must stay the last statement)
 -- ============================================================================
 SELECT
   r.id,

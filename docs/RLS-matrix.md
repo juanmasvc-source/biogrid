@@ -6,6 +6,7 @@ This document summarizes the PostgreSQL privileges (`GRANT`), Row Level Security
 - [supabase/migrations/0002_rls_helpers_grants_policies.sql](../supabase/migrations/0002_rls_helpers_grants_policies.sql)
 - [supabase/migrations/0003_location_retention.sql](../supabase/migrations/0003_location_retention.sql)
 - [supabase/migrations/0004_dispatch_functions.sql](../supabase/migrations/0004_dispatch_functions.sql) *(applied 2026-12-14)*
+- [supabase/migrations/0006_fix_rls_recursion_and_role_guards.sql](../supabase/migrations/0006_fix_rls_recursion_and_role_guards.sql) *(drafted, not applied; see section 4)*
 - Verification scripts (manual run only): [supabase/tests/rls_checks.sql](../supabase/tests/rls_checks.sql), [supabase/tests/dispatch_checks.sql](../supabase/tests/dispatch_checks.sql), [supabase/tests/run_all_checks.sql](../supabase/tests/run_all_checks.sql) (see [supabase/tests/README.md](../supabase/tests/README.md))
 
 Related documents: [ADR-0001](decisions/ADR-0001-mvp-technology-stack.md) (`Accepted`), [ADR-0002](decisions/ADR-0002-rbac-and-location-privacy.md) (`Accepted`), `GAP-002`, `GAP-005`, `GAP-007`, `GAP-009`, `GAP-010`, `GAP-011`, `GAP-021`, `GAP-024`.
@@ -48,7 +49,7 @@ Legend: `R` = `SELECT`, `C` = `INSERT`, `C*` / `U*` = column-restricted `INSERT`
 
 ---
 
-## 3. Security-Definer Functions & `GRANT EXECUTE` Matrix (`0002`–`0004`)
+## 3. Security-Definer Functions & `GRANT EXECUTE` Matrix (`0002`–`0004`; guards updated by `0006`)
 
 Every function below is defined with `SECURITY DEFINER`, `SET search_path = ''`, and `REVOKE ALL FROM PUBLIC, anon`.
 
@@ -69,9 +70,42 @@ Every function below is defined with `SECURITY DEFINER`, `SET search_path = ''`,
 | `public.trg_fn_pickup_requests_close_offers_on_cancel()` | None (trigger only) | Fired when `pickup_requests.status` becomes `cancelled` | Moves the request's `'offered'` offers to terminal `expired` and logs `offer_closed:request_cancelled` (`actor_id = NULL`). |
 | `public.trg_fn_pickup_offers_status_event()` | None (trigger only) | Fired by `pickup_offers` trigger | Logs `status_changed:<status>` in `public.events` (`actor_id = NULL` for system `expired`, otherwise `auth.uid()`). |
 | `public.trg_fn_batches_status_event()` | None (trigger only) | Fired by `batches` trigger | Logs `status_changed:<status>` in `public.events`. |
-| `public.accept_offer(p_offer_id uuid)` | `authenticated` | `role = 'recycler'` & `recycler_id = auth.uid()` | Reads `request_id` without lock, locks request then offer, revalidates offer; validates `expires_at > clock_timestamp()`; marks offer & request `accepted` (`accepted_by`, `accepted_at = now()`); returns `'accepted'`, `'expired'`, or `'already_taken'`. |
-| `public.decline_offer(p_offer_id uuid)` | `authenticated` | `role = 'recycler'` & `recycler_id = auth.uid()` | Reads `request_id` without lock, locks request then offer, revalidates offer; marks offer `declined` (or `expired` if past deadline) and escalates via `dispatch_next_offer`. |
+| `public.accept_offer(p_offer_id uuid)` | `authenticated` | `role = 'recycler'` *(NULL-safe in `0006`)* & `recycler_id = auth.uid()` | Reads `request_id` without lock, locks request then offer, revalidates offer; validates `expires_at > clock_timestamp()`; marks offer & request `accepted` (`accepted_by`, `accepted_at = now()`); returns `'accepted'`, `'expired'`, or `'already_taken'`. |
+| `public.decline_offer(p_offer_id uuid)` | `authenticated` | `role = 'recycler'` *(NULL-safe in `0006`)* & `recycler_id = auth.uid()` | Reads `request_id` without lock, locks request then offer, revalidates offer; marks offer `declined` (or `expired` if past deadline) and escalates via `dispatch_next_offer`. |
 | `public.process_expired_offers()` | `authenticated`, `service_role` | Safe idempotent sweep | Locks `pending_offer` requests that have an overdue `'offered'` row with `FOR UPDATE SKIP LOCKED`, then locks and expires that offer and escalates via `dispatch_next_offer`. Scheduled every 10 s by `0005`. |
-| `public.get_my_active_pickup()` | `authenticated` | `role = 'recycler'` & `accepted_by = auth.uid()` | Returns `(bin_label, latitude, longitude, organization_name)` ONLY for pickups currently in `status = 'accepted'` by the caller. |
-| `public.create_batch_from_qr(p_qr_code text)` | `authenticated` | `role = 'recycler'` & `accepted_by = auth.uid()` | Validates scanned QR against caller's active `accepted` pickup, creates `in_transit` batch (`picked_up_at = now()`), marks request `collected`, and resets bin to `empty` / `clean_confirmed = false`. |
-| `public.receive_batch(p_batch_id uuid, p_weight_kg numeric, p_tare_kg numeric)` | `authenticated` | `role = 'plant'` | Validates `weight_kg > 0` and `0 <= tare_kg <= weight_kg`; rejects with `SQLSTATE 55000` unless the batch is `in_transit` (no double weighing); sets authoritative `arrived_at = now()` and `status = 'weighed'`. Replaces direct table `UPDATE` on `batches`. |
+| `public.get_my_active_pickup()` | `authenticated` | `role = 'recycler'` *(NULL-safe in `0006`)* & `accepted_by = auth.uid()` | Returns `(bin_label, latitude, longitude, organization_name)` ONLY for pickups currently in `status = 'accepted'` by the caller. |
+| `public.create_batch_from_qr(p_qr_code text)` | `authenticated` | `role = 'recycler'` *(NULL-safe in `0006`)* & `accepted_by = auth.uid()` | Validates scanned QR against caller's active `accepted` pickup, creates `in_transit` batch (`picked_up_at = now()`), marks request `collected`, and resets bin to `empty` / `clean_confirmed = false`. |
+| `public.receive_batch(p_batch_id uuid, p_weight_kg numeric, p_tare_kg numeric)` | `authenticated` | `role = 'plant'` *(NULL-safe in `0006`)* | Validates `weight_kg > 0` and `0 <= tare_kg <= weight_kg`; rejects with `SQLSTATE 55000` unless the batch is `in_transit` (no double weighing); sets authoritative `arrived_at = now()` and `status = 'weighed'`. Replaces direct table `UPDATE` on `batches`. |
+
+---
+
+## 4. RLS Recursion Fix & Policy Helpers (`0006`, not applied yet)
+
+**Cause.** Nine `0002` policies used `EXISTS` subqueries on other RLS-protected tables. Those subqueries run with the caller's RLS, so the other table's policies run too, and some query back (for example `bins` → `pickup_requests` → `bins`, or `pickup_requests` → `pickup_offers` → `pickup_requests`). Postgres raises `42P17 infinite recursion detected in policy` (observed in `biogrid-dev`).
+
+**Fix.** Each cross-table lookup moves into a caller-scoped helper (`STABLE`, `SECURITY DEFINER`, `SET search_path = ''`, `REVOKE ALL FROM PUBLIC, anon`, `GRANT EXECUTE` to `authenticated` only). Helpers run as the table owner, so no policy runs inside them, and they return a single `boolean` about the caller (never rows, ids, or coordinates). Policy names, commands, roles, and semantics are unchanged. A self-check at the end of `0006` fails the migration if any `public` policy still contains a subquery or if a helper would run under RLS.
+
+| Helper (`boolean`) | True when |
+| --- | --- |
+| `bin_in_my_org(bin_id)` | The bin belongs to the caller's organization. |
+| `bin_ready_for_request(bin_id)` | The bin belongs to the caller's organization, `fill_level = 'p80_90'` and `clean_confirmed = true`. |
+| `bin_arriving_for_plant(bin_id)` | The bin has a pickup request with a batch. |
+| `request_has_offer_for_me(request_id)` | The caller holds an offer for the request. |
+| `request_has_batch(request_id)` | The request has a batch. |
+| `request_in_my_org(request_id)` | The request's bin belongs to the caller's organization. |
+| `request_accepted_by_me(request_id)` | The caller accepted the request. |
+
+| Replaced policy | Table / command | New condition (besides the unchanged role check) |
+| --- | --- | --- |
+| `bins_plant_arriving_select` | `bins` / `SELECT` | `bin_arriving_for_plant(id)` |
+| `pickup_requests_kitchen_select` | `pickup_requests` / `SELECT` | `bin_in_my_org(bin_id)` |
+| `pickup_requests_kitchen_insert` | `pickup_requests` / `INSERT` | `created_by = auth.uid()`, `status = 'pending_offer'`, `accepted_by IS NULL`, `bin_ready_for_request(bin_id)` |
+| `pickup_requests_kitchen_update` | `pickup_requests` / `UPDATE` | `USING`: `status = 'pending_offer'` + `bin_in_my_org(bin_id)`; `WITH CHECK`: `status = 'cancelled'` + `bin_in_my_org(bin_id)` |
+| `pickup_requests_recycler_select` | `pickup_requests` / `SELECT` | `accepted_by = auth.uid() OR request_has_offer_for_me(id)` |
+| `pickup_requests_plant_select` | `pickup_requests` / `SELECT` | `request_has_batch(id)` |
+| `pickup_offers_kitchen_accepted_select` | `pickup_offers` / `SELECT` | `status = 'accepted'` + `request_in_my_org(request_id)` |
+| `batches_kitchen_select` | `batches` / `SELECT` | `request_in_my_org(request_id)` |
+| `batches_recycler_select` | `batches` / `SELECT` | `request_accepted_by_me(request_id)` |
+
+**NULL-safe role guards.** For a signed-in user without a profile, `current_user_role()` is `NULL` and `NULL <> 'recycler'` is not true, so the `0004` guards of `accept_offer`, `decline_offer`, `get_my_active_pickup`, `create_batch_from_qr`, and `receive_batch` let that user through. `0006` re-creates them with `IS DISTINCT FROM` (bodies otherwise unchanged) and re-applies their grants. Role comparisons in policies and in `recycler_nearby_bins` fail closed on `NULL` and need no change.
+

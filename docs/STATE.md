@@ -3,14 +3,12 @@
 ## Resume here
 
 **Real state (2026-12-14):**
-- Production project: migrations `0001`–`0005` **applied** without errors (Postgres 17.12; `pg_cron` runs `process_expired_offers` every 10 s and `purge_stale_recycler_locations` hourly).
-- SQL test runner for the test project is written (`supabase/tests/dev_setup.sql`, `run_all_checks.sql`, `README.md`) but has **not been executed** (no local Postgres).
-- Suspected from code reading, **unconfirmed until the run**:
-  - RLS policies in `0002` reference each other's tables (`bins`, `pickup_requests`, `pickup_offers`, `batches`), so signed-in reads and kitchen writes on them are likely to fail with `42P17 infinite recursion`.
-  - The role guard of `receive_batch` (`0004`) does not reject a user without a profile; today only the `events.actor_id` foreign key blocks that call.
+- Production project (`biogrid`): migrations `0001`–`0005` **applied** without errors (Postgres 17.12; `pg_cron` runs `process_expired_offers` every 10 s and `purge_stale_recycler_locations` hourly).
+- Test project (`biogrid-dev`): `run_all_checks.sql` hit `42P17 infinite recursion detected in policy` (circular `0002` RLS policies). The same `0002` is in production; no client uses it yet.
+- `supabase/migrations/0006_fix_rls_recursion_and_role_guards.sql` is **drafted, not applied**: replaces 9 recursive policies with caller-scoped helpers and makes the role guards of 5 RPCs NULL-safe. `run_all_checks.sql` now has checks `G01`–`G05` for those guards.
 
 **Next steps (in order):**
-1. **Run `run_all_checks.sql` in `biogrid-dev` and fix what fails** (order of use in `supabase/tests/README.md`; `0005` not needed there). Fixes go in a new migration `0006`, verified in `biogrid-dev` before production. Keys are never pasted in the chat or the repo.
+1. **Apply `0006` in `biogrid-dev` first**, then run `supabase/tests/run_all_checks.sql` there (order in `supabase/tests/README.md`). **Only if every check is `PASS`**, apply `0006` in the production project `biogrid`. If something fails, fix it in `0006` (still unapplied) and repeat in `biogrid-dev`. Keys are never pasted in the chat or the repo.
 2. A later migration: periodic cleanup of `cron.job_run_details` (e.g. keep 7 days).
 3. First vertical slice of the app: login and role-based routing; kitchen screen (report fill level, create request); recycler screen (offer with Realtime countdown, accept/decline, bin location, QR scan); plant screen (weighing via `receive_batch`).
 4. Team-dependent critical-path items in `docs/GAPS.md` (user interviews, lab outreach, regulatory consultation).
@@ -62,12 +60,13 @@
   - Drafted `supabase/migrations/0005_cron_jobs.sql` (idempotent `pg_cron` jobs: `process_expired_offers` every `10 seconds`, `purge_stale_recycler_locations` hourly), based on Supabase Cron docs (1–59 second schedules on Postgres 15.1.1.61+).
   - Documented the background-PWA location-staleness risk in `ADR-0001` and `docs/ARCHITECTURE.md`; updated `docs/RLS-matrix.md`, `ADR-0002` appendix, and `docs/AI-USE.md` (Claude Code).
 - **MVP — SQL Test Runner for `biogrid-dev` (2026-12-14):** Added `supabase/tests/dev_setup.sql` (5 fake users and profiles, refuses to run where BioGrid cron jobs or non-test users exist), `run_all_checks.sql` (isolated, self-rolling-back PASS/FAIL checks) and `README.md` (order of use). Not executed yet.
+- **MVP — `0006` RLS Recursion & Role-Guard Fix (2026-12-14, not applied):** Drafted `supabase/migrations/0006_fix_rls_recursion_and_role_guards.sql` (7 caller-scoped helpers, 9 policies re-created with unchanged semantics, self-check against remaining subqueries, NULL-safe guards in `accept_offer`, `decline_offer`, `get_my_active_pickup`, `create_batch_from_qr`, `receive_batch`); added checks `G01`–`G05` to `run_all_checks.sql`; documented in `docs/RLS-matrix.md` (section 4) and `ADR-0002`.
 
 ---
 
 ## In Progress
 
-- **MVP:** Migrations `0001`–`0005` live in Supabase (open sign-up disabled); SQL test runner written, pending its first run in the separate test project (`biogrid-dev`).
+- **MVP:** Migrations `0001`–`0005` live in Supabase (open sign-up disabled); `0006` (RLS recursion and role-guard fix) drafted, pending verification in `biogrid-dev` before production.
 
 ---
 
@@ -75,12 +74,13 @@
 
 1. **GSC Phase 1 results (mid-December 2026):** Determines whether we formally advance to GSC Phase 2 (BUILD); internal engineering proceeds either way.
 2. **Branch protection on GitHub:** Confirm `main` branch protection rules are enabled in repository settings before starting MVP PRs.
-3. **Open MVP design & ops items:** RLS recursion and `receive_batch` guard (suspected, see Resume here), `cron.job_run_details` retention, exhausted-queue operational notification (`GAP-002`), contamination rejection flow (`GAP-003`), frontend hosting/CI/CD, and map tile provider.
+3. **Open MVP design & ops items:** apply `0006` (verify in `biogrid-dev` first), `cron.job_run_details` retention, exhausted-queue operational notification (`GAP-002`), contamination rejection flow (`GAP-003`), frontend hosting/CI/CD, and map tile provider.
 
 ---
 
 ## Recent Decisions
 
+- **2026-12-14:** RLS policies must not query other RLS-protected tables directly; cross-table checks use caller-scoped `SECURITY DEFINER` boolean helpers (`0006`). Role guards in RPCs use `IS DISTINCT FROM` so a user without a profile is rejected.
 - **2026-12-14:** SQL checks run in a separate `biogrid-dev` project (`0001`–`0004` only) with fake users; every check rolls itself back. Fixes to applied migrations go in `0006`.
 - **2026-12-14:** Migrations `0004` and `0005` applied in Supabase without errors (Postgres 17.12; 2 `pg_cron` jobs). The immutability rule now covers `0001`–`0005`.
 - **2026-12-13:** Offer deadlines in `0004` switched from `now()` (transaction start) to `clock_timestamp()` (real time).
@@ -104,5 +104,5 @@
 
 ## Next Steps
 
-1. **Test project:** Run `supabase/tests/run_all_checks.sql` in `biogrid-dev` and fix failures in a new migration (`0006`).
+1. **Test project first:** Apply `0006` in `biogrid-dev`, run `supabase/tests/run_all_checks.sql`, and apply `0006` in production only if every check passes.
 2. **MVP:** Build the first vertical slice UI in `app/` (Auth login -> Kitchen fill report -> Recycler timed offer & QR scan -> Plant reception).
