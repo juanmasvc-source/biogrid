@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- MVP (2026-12-14): Added a SQL test runner for the separate `biogrid-dev` project: `supabase/tests/dev_setup.sql` (fake users and profiles), `supabase/tests/run_all_checks.sql` (RLS, dispatch, timer, escalation, QR and reception checks with a PASS/FAIL table), and `supabase/tests/README.md`. Existing test scripts are unchanged; the new ones have not been executed yet.
 - MVP (2026-12-13): Added `supabase/migrations/0005_cron_jobs.sql` (not applied): idempotent `pg_cron` jobs running `process_expired_offers()` every `10 seconds` and `purge_stale_recycler_locations()` hourly.
 - Foundation (Step 1): Initialized repository root and public governance files (`README.md`, `LICENSE` under Apache 2.0, `.gitignore`, `.env.example`, `CONTRIBUTING.md`, `SECURITY.md`, `CHANGELOG.md`, and `.github/pull_request_template.md`).
 - Foundation (Step 1): Added BioGrid logo asset at `docs/assets/logo.jpg`.
