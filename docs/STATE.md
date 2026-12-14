@@ -1,7 +1,36 @@
 # STATE.md — BioGrid Living Handoff State
 
+## Resume here
+
+**Real state (2026-12-13):**
+- Migrations `0001`–`0003`: **applied** in Supabase (confirmed).
+- Migrations `0004` and `0005`: **application reported, unconfirmed.** The maintainer replied "done" after receiving the instructions to apply them, but did not confirm results or errors.
+- **First step of the next session:** ask the maintainer to run `select jobname, schedule from cron.job;` in the Supabase SQL Editor (it must return **2 rows**: `biogrid-process-expired-offers` / `10 seconds` and `biogrid-purge-stale-recycler-locations` / `0 * * * *`) and confirm the output.
+
+**Next steps (in order):**
+1. Confirm `0004` / `0005` are applied (query above).
+2. The maintainer creates a second free Supabase project for testing only (`biogrid-dev`). Keys are never pasted in the chat or the repo. Load `supabase/seed.sql` and test users there, then run `supabase/tests/rls_checks.sql` and `supabase/tests/dispatch_checks.sql`.
+3. Migration `0006`: periodic cleanup of `cron.job_run_details` (e.g. keep 7 days).
+4. First vertical slice of the app: login and role-based routing; kitchen screen (report fill level, create request); recycler screen (offer with Realtime countdown, accept/decline, bin location, QR scan); plant screen (weighing via `receive_batch`).
+5. Team-dependent critical-path items in `docs/GAPS.md` (user interviews, lab outreach, regulatory consultation).
+
+**Maintainer preferences:**
+- Short answers with the important points highlighted.
+- One step at a time.
+- Repository files in English; conversation in Spanish.
+- The assistant makes the technical decisions.
+- Never ask the maintainer to paste keys in the chat.
+
+**Start-up rules:**
+- Read only `AGENTS.md` and `docs/STATE.md`.
+- Do not ask context questions already answered in the repo.
+- Work on one branch per task.
+- Never edit applied migrations (`0001`–`0003`, and `0004`/`0005` once confirmed); changes go in a new migration.
+
+---
+
 - **Last updated:** 2026-12-13
-- **Current internal engineering phase:** **MVP (Dec 2026–Jan 2027)** — `ADR-0001` accepted (`us-west-2` Oregon); minimal PWA skeleton in `app/` pushed to `origin/main`; migrations `0001`–`0003` applied in Supabase (`2026-12-13`, `seed.sql` not loaded, open sign-up disabled); `0004_dispatch_functions.sql` (review fixes applied in place) and `0005_cron_jobs.sql` drafted locally (neither applied yet); `ADR-0002` `Accepted` (2026-12-13).
+- **Current internal engineering phase:** **MVP (Dec 2026–Jan 2027)** — `ADR-0001` accepted (`us-west-2` Oregon); minimal PWA skeleton in `app/` pushed to `origin/main`; migrations `0001`–`0003` applied in Supabase (`2026-12-13`, `seed.sql` not loaded, open sign-up disabled); `0004_dispatch_functions.sql` and `0005_cron_jobs.sql` merged to `main`; their application in Supabase was **reported but not confirmed** (see Resume here); `ADR-0002` `Accepted` (2026-12-13).
 - **Competition status:** GSC **Phase 1 (IGNITE)** proposal submitted on **24 November 2026**; results expected **mid-December 2026**. In December 2026, GSC organizers communicated that teams may continue working on prototypes before results are released — **this does NOT mean advancing to GSC Phase 2; official results remain pending**. GSC **Phase 2 (BUILD, until 22 Feb 2027)** milestones are conditional on advancing; internal development, user interviews, and lab outreach continue regardless.
 
 ---
