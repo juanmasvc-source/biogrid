@@ -1,7 +1,7 @@
 # STATE.md — BioGrid Living Handoff State
 
 - **Last updated:** 2026-12-13
-- **Current internal engineering phase:** **MVP (Dec 2026–Jan 2027)** — `ADR-0001` accepted (`us-west-2` Oregon); minimal PWA skeleton in `app/` pushed to `origin/main`; initial SQL schema, RLS policies, fake seed, `docs/RLS-matrix.md`, and `ADR-0002` (`Proposed`) drafted locally (not applied to Supabase yet).
+- **Current internal engineering phase:** **MVP (Dec 2026–Jan 2027)** — `ADR-0001` accepted (`us-west-2` Oregon); minimal PWA skeleton in `app/` pushed to `origin/main`; migrations `0001`–`0003` applied without errors in the Supabase project on **2026-12-13** (`supabase/seed.sql` NOT loaded); `docs/RLS-matrix.md` and `ADR-0002` (`Status: Proposed`) documented.
 - **Competition status:** GSC **Phase 1 (IGNITE)** proposal submitted on **24 November 2026**; results expected **mid-December 2026**. In December 2026, GSC organizers communicated that teams may continue working on prototypes before results are released — **this does NOT mean advancing to GSC Phase 2; official results remain pending**. GSC **Phase 2 (BUILD, until 22 Feb 2027)** milestones are conditional on advancing; internal development, user interviews, and lab outreach continue regardless.
 
 ---
@@ -20,13 +20,14 @@
 - **Foundation — Step 5 (Local Git Initialization & First Public Push, 2026-12-12):** Passed PII/secret/coordinate audit, verified `inputs/` is ignored (`.gitignore:22`), initialized local Git repository on `main` with local GitHub noreply identity, created atomic Conventional Commits, added `origin` (`https://github.com/juanmasvc-source/biogrid.git`), and completed the first public `git push -u origin main`.
 - **MVP — `ADR-0001` Accepted & Follow-Up Docs (2026-12-12):** Accepted `docs/decisions/ADR-0001-mvp-technology-stack.md` (React + Vite + TypeScript PWA + Supabase; server-authoritative `expires_at` timer + scheduled job + idempotent client fallback; VAPID private key and proximity-privacy safeguards); updated `AGENTS.md`, `docs/ARCHITECTURE.md`, `.env.example`, `SECURITY.md`, `CONTRIBUTING.md`, and `docs/AI-USE.md`; pushed to `origin/main`.
 - **MVP — Region Correction & Minimal PWA Skeleton (2026-12-13):** Updated Supabase region in `ADR-0001`, `AGENTS.md`, `docs/ARCHITECTURE.md`, and `GAP-021` to `us-west-2` (Oregon, USA — cross-border storage covered by `GAP-021` informed consent and to be reviewed before Pilot); scaffolded `app/` (React + Vite + TypeScript, `vite-plugin-pwa`, `@supabase/supabase-js`, `react-router`, `app/.env.example`, single connection-status page); documented `npm --prefix app` commands in `AGENTS.md`; verified `typecheck`, `lint`, and `build`; pushed to `origin/main`.
-- **MVP — Initial Database Schema, RLS & Privacy Docs (2026-12-13, local only):** Drafted and hardened `supabase/migrations/0001`–`0003` (PostGIS in `extensions`, domain enums, core tables without PII beyond `display_name`, partial unique index for one active pickup request per bin, explicit `authenticated`-only table/column grants with zero `anon` access, `SECURITY DEFINER` helpers with empty `search_path`, mandatory RLS blocking client inserts on `bins`/`batches`/`events` and restricting kitchen `pickup_requests` to `p80_90` + `clean_confirmed` inserts and `pending_offer -> cancelled` updates, intentional `security_invoker = false` `recycler_nearby_bins` view, and shift-end/24 h location retention), `supabase/seed.sql` (`FAKE DATA` only, Null Island coordinates), `supabase/tests/rls_checks.sql` (manual RLS verification script), `docs/RLS-matrix.md`, and `docs/decisions/ADR-0002-rbac-and-location-privacy.md` (`Status: Proposed`, noting manual MVP profile creation and disabled open sign-ups in Supabase Auth); moved `GAP-009` to `In progress`.
+- **MVP — Initial Database Schema, RLS & Privacy Docs (2026-12-13):** Drafted and hardened `supabase/migrations/0001`–`0003` (PostGIS in `extensions`, domain enums, core tables without PII beyond `display_name`, partial unique index for one active pickup request per bin, explicit `authenticated`-only table/column grants with zero `anon` access, `SECURITY DEFINER` helpers with empty `search_path`, mandatory RLS blocking client inserts on `bins`/`batches`/`events` and restricting kitchen `pickup_requests` to `p80_90` + `clean_confirmed` inserts and `pending_offer -> cancelled` updates, intentional `security_invoker = false` `recycler_nearby_bins` view, and shift-end/24 h location retention), `supabase/seed.sql` (`FAKE DATA` only, Null Island coordinates), `supabase/tests/rls_checks.sql` (manual RLS verification script), `docs/RLS-matrix.md`, and `docs/decisions/ADR-0002-rbac-and-location-privacy.md` (`Status: Proposed`, noting manual MVP profile creation and disabled open sign-ups in Supabase Auth); moved `GAP-009` to `In progress`.
+- **MVP — Supabase Migrations Applied (2026-12-13):** Applied `supabase/migrations/0001`–`0003` without errors in the production Supabase project (`us-west-2`). `supabase/seed.sql` was **not** loaded. Open user sign-up status in Supabase Auth remains **pending maintainer confirmation**.
 
 ---
 
 ## In Progress
 
-- **MVP:** Awaiting maintainer review of `ADR-0002` (`Proposed`), `supabase/migrations/0001`–`0003`, `supabase/seed.sql`, and `docs/RLS-matrix.md` (local commits only; not pushed and not applied to Supabase). Dispatch RPCs (accept, escalate, expire) deferred to next step.
+- **MVP:** Migrations `0001`–`0003` applied in Supabase (`2026-12-13`, `seed.sql` not loaded); awaiting maintainer review of `ADR-0002` (`Proposed`) and confirmation that open sign-up is disabled in Supabase Auth. Dispatch RPCs (accept, escalate, expire) deferred to next step.
 
 ---
 
@@ -34,12 +35,13 @@
 
 1. **GSC Phase 1 results (mid-December 2026):** Determines whether we formally advance to GSC Phase 2 (BUILD); internal engineering proceeds either way.
 2. **Branch protection on GitHub:** Confirm `main` branch protection rules are enabled in repository settings before starting MVP PRs.
-3. **Open MVP design items:** Maintainer review of `ADR-0002` (`Proposed`), server-authoritative dispatch RPCs (accept, escalate, expire — `GAP-002`, `GAP-007`), contamination rejection flow (`GAP-003`), frontend hosting/CI/CD, map tile provider, and verification of sub-minute `pg_cron` support.
+3. **Open MVP design & ops items:** Maintainer review of `ADR-0002` (`Proposed`), confirmation that open user sign-up is disabled in Supabase Auth, server-authoritative dispatch RPCs (accept, escalate, expire — `GAP-002`, `GAP-007`), contamination rejection flow (`GAP-003`), frontend hosting/CI/CD, map tile provider, and verification of sub-minute `pg_cron` support.
 
 ---
 
 ## Recent Decisions
 
+- **2026-12-13:** Applied migrations `0001`–`0003` without errors in the Supabase project (`seed.sql` not loaded; open user sign-up disabled pending confirmation; `ADR-0002` remains `Proposed`).
 - **2026-12-13:** Hardened `0001`–`0002` in place (column-level `UPDATE` grants on `bins`, `pickup_requests`, `batches`; column-level `INSERT (bin_id, created_by)` on `pickup_requests`; removed client `INSERT` on `bins`, `batches`, `events`; enforced one active request per bin and `p80_90` + `clean_confirmed` on kitchen request insert; documented intentional `security_invoker = false` on `recycler_nearby_bins` and disabled open sign-up in Supabase Auth) and added `supabase/tests/rls_checks.sql` (including positive controls).
 - **2026-12-13:** Drafted `ADR-0002` (`Proposed`), `docs/RLS-matrix.md`, and `supabase/migrations/0001`–`0003` + fake `supabase/seed.sql` (explicit `authenticated`-only grants, zero `anon`, mandatory RLS, privacy-preserving `recycler_nearby_bins` view, 24 h / off-shift location cleanup); moved `GAP-009` to `In progress`.
 - **2026-12-13:** Corrected Supabase hosting region in `ADR-0001`, `AGENTS.md`, `docs/ARCHITECTURE.md`, and `GAP-021` from São Paulo to `us-west-2` (Oregon, USA), recording cross-border storage under `GAP-021` informed consent (to review before Pilot); scaffolded minimal PWA in `app/` with connection check only.
@@ -57,5 +59,5 @@
 
 ## Next Steps
 
-1. **Maintainer review of `ADR-0002` & SQL migrations:** Review/accept `ADR-0002` and confirm before any `git push` or applying migrations to Supabase.
+1. **Maintainer review & auth check:** Review/accept `ADR-0002` (`Proposed`) and confirm that open user sign-up is disabled in Supabase Auth (and run `supabase/tests/rls_checks.sql` manually if verifying against dev test users).
 2. **MVP — Next step:** Implement server-authoritative dispatch functions (accept, decline, escalate, expire) and wire the first vertical slice in `app/` (Kitchen fill report -> dispatch offer -> Recycler accept -> QR pickup).
