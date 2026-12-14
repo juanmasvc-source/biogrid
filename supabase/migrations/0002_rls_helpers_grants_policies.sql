@@ -31,18 +31,27 @@ GRANT SELECT ON public.organizations TO authenticated;
 GRANT SELECT ON public.profiles TO authenticated;
 GRANT UPDATE (display_name, on_shift, updated_at) ON public.profiles TO authenticated;
 
-GRANT SELECT, INSERT, UPDATE ON public.bins TO authenticated;
-GRANT SELECT, INSERT, UPDATE ON public.pickup_requests TO authenticated;
+-- Bins are provisioned by the maintainer via SQL or service_role (GAP-011);
+-- clients may only read and update fill status/confirmation columns.
+GRANT SELECT ON public.bins TO authenticated;
+GRANT UPDATE (fill_level, clean_confirmed, updated_at) ON public.bins TO authenticated;
+
+-- Kitchen may create pickup_requests and only cancel pending ones (status, updated_at).
+GRANT SELECT, INSERT ON public.pickup_requests TO authenticated;
+GRANT UPDATE (status, updated_at) ON public.pickup_requests TO authenticated;
 
 -- Direct table access to pickup_offers is read-only; dispatch RPCs will mutate offers.
 GRANT SELECT ON public.pickup_offers TO authenticated;
 
-GRANT SELECT, INSERT, UPDATE ON public.batches TO authenticated;
+-- Batches are created by a server-side function (QR validation + authoritative timestamps);
+-- plant operators may only update reception/weighing columns.
+GRANT SELECT ON public.batches TO authenticated;
+GRANT UPDATE (arrived_at, weight_kg, tare_kg, status, updated_at) ON public.batches TO authenticated;
+
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.recycler_locations TO authenticated;
 
--- Events is append-only (no UPDATE or DELETE granted).
-GRANT SELECT, INSERT ON public.events TO authenticated;
-GRANT USAGE, SELECT ON SEQUENCE public.events_id_seq TO authenticated;
+-- Events are written exclusively by server-side functions/triggers so `at` cannot be forged.
+GRANT SELECT ON public.events TO authenticated;
 
 -- ----------------------------------------------------------------------------
 -- 2. Security-Definer Helper Functions (Empty search_path)
@@ -165,21 +174,13 @@ CREATE POLICY bins_admin_select
   TO authenticated
   USING (public.current_user_role() = 'admin');
 
--- Kitchen sees and modifies only bins belonging to its organization.
+-- Kitchen sees and updates fill status only for bins belonging to its organization.
+-- No INSERT policy: bins are provisioned by the maintainer via SQL or service_role (GAP-011).
 CREATE POLICY bins_kitchen_select
   ON public.bins
   FOR SELECT
   TO authenticated
   USING (
-    public.current_user_role() = 'kitchen'
-    AND org_id = public.current_user_org_id()
-  );
-
-CREATE POLICY bins_kitchen_insert
-  ON public.bins
-  FOR INSERT
-  TO authenticated
-  WITH CHECK (
     public.current_user_role() = 'kitchen'
     AND org_id = public.current_user_org_id()
   );
@@ -251,15 +252,19 @@ CREATE POLICY pickup_requests_kitchen_insert
       FROM public.bins AS b
       WHERE b.id = public.pickup_requests.bin_id
         AND b.org_id = public.current_user_org_id()
+        AND b.fill_level = 'p80_90'
+        AND b.clean_confirmed = true
     )
   );
 
+-- Kitchen may only cancel its own pending_offer requests (column grant limits to status, updated_at).
 CREATE POLICY pickup_requests_kitchen_update
   ON public.pickup_requests
   FOR UPDATE
   TO authenticated
   USING (
     public.current_user_role() = 'kitchen'
+    AND status = 'pending_offer'
     AND EXISTS (
       SELECT 1
       FROM public.bins AS b
@@ -269,6 +274,7 @@ CREATE POLICY pickup_requests_kitchen_update
   )
   WITH CHECK (
     public.current_user_role() = 'kitchen'
+    AND status = 'cancelled'
     AND EXISTS (
       SELECT 1
       FROM public.bins AS b
@@ -381,7 +387,9 @@ CREATE POLICY batches_kitchen_select
     )
   );
 
--- Recycler reads and creates batches ONLY for pickup requests they accepted.
+-- Recycler reads batches ONLY for pickup requests they accepted.
+-- No INSERT policy: batches are created by a server-side function that validates
+-- the QR code and sets authoritative timestamps (next step).
 CREATE POLICY batches_recycler_select
   ON public.batches
   FOR SELECT
@@ -393,25 +401,6 @@ CREATE POLICY batches_recycler_select
       FROM public.pickup_requests AS r
       WHERE r.id = public.batches.request_id
         AND r.accepted_by = auth.uid()
-    )
-  );
-
-CREATE POLICY batches_recycler_insert
-  ON public.batches
-  FOR INSERT
-  TO authenticated
-  WITH CHECK (
-    public.current_user_role() = 'recycler'
-    AND status = 'in_transit'
-    AND weight_kg IS NULL
-    AND tare_kg IS NULL
-    AND arrived_at IS NULL
-    AND EXISTS (
-      SELECT 1
-      FROM public.pickup_requests AS r
-      WHERE r.id = public.batches.request_id
-        AND r.accepted_by = auth.uid()
-        AND r.status = 'accepted'
     )
   );
 
@@ -471,6 +460,8 @@ CREATE POLICY recycler_locations_self_delete
   );
 
 -- ==== events (GAP-024 traceability & response-time metrics) =================
+-- Read-only for authenticated clients: only server-side functions/triggers insert
+-- events so timestamps (`at`) cannot be forged by clients.
 CREATE POLICY events_admin_select
   ON public.events
   FOR SELECT
@@ -483,15 +474,6 @@ CREATE POLICY events_self_select
   TO authenticated
   USING (
     public.current_user_role() IN ('kitchen', 'recycler', 'plant')
-    AND actor_id = auth.uid()
-  );
-
-CREATE POLICY events_authenticated_insert
-  ON public.events
-  FOR INSERT
-  TO authenticated
-  WITH CHECK (
-    public.current_user_role() IN ('kitchen', 'recycler', 'plant', 'admin')
     AND actor_id = auth.uid()
   );
 

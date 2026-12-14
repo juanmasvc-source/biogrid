@@ -213,6 +213,11 @@ CREATE INDEX idx_bins_location
 CREATE INDEX idx_pickup_requests_bin_status
   ON public.pickup_requests (bin_id, status);
 
+-- Enforce at most one active pickup request per bin at any time.
+CREATE UNIQUE INDEX idx_pickup_requests_one_active_per_bin
+  ON public.pickup_requests (bin_id)
+  WHERE status IN ('pending_offer', 'accepted');
+
 CREATE INDEX idx_pickup_requests_accepted_by
   ON public.pickup_requests (accepted_by)
   WHERE accepted_by IS NOT NULL;
