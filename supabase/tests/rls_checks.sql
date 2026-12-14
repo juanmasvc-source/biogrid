@@ -5,6 +5,11 @@
 --   Verify Row Level Security (RLS) and explicit privilege boundaries after
 --   applying migrations 0001–0003 and loading FAKE DATA seed + test profiles.
 --
+-- IMPORTANT:
+--   If the test users/profiles do not exist in auth.users and public.profiles,
+--   the 0-row negative checks will pass vacuously without actually testing RLS.
+--   Always verify the POSITIVE CONTROLS (CHECK 0) return 1 row first.
+--
 -- Prerequisites:
 --   1. Migrations 0001, 0002, and 0003 applied to a dev/staging Supabase DB.
 --   2. supabase/seed.sql loaded (FAKE DATA organizations & bins).
@@ -21,6 +26,43 @@
 --   (as postgres/service_role so SET LOCAL ROLE works). Every block rolls back
 --   cleanly and leaves the database unchanged.
 -- ============================================================================
+
+-- ----------------------------------------------------------------------------
+-- CHECK 0 (POSITIVE CONTROLS): Verify test users exist and see their own data
+-- Expected result: 1 row for each query below (if 0 rows, test users are missing)
+-- ----------------------------------------------------------------------------
+BEGIN;
+  SET LOCAL ROLE authenticated;
+  SELECT set_config('request.jwt.claim.sub', '99999999-0000-4000-8000-000000000001', true);
+
+  -- Must return 1 row (Kitchen Alpha CAN see its own organization):
+  SELECT id, name
+  FROM public.organizations
+  WHERE id = '11111111-1111-4111-8111-111111111101';
+
+  -- Must return 1 row (Kitchen Alpha CAN see its own bin):
+  SELECT id, label
+  FROM public.bins
+  WHERE id = '22222222-2222-4222-8222-222222222201';
+ROLLBACK;
+
+BEGIN;
+  -- Seed a FAKE DATA location for Recycler 1 (Null Island, rolled back at end):
+  INSERT INTO public.recycler_locations (user_id, location)
+  VALUES (
+    '99999999-0000-4000-8000-000000000002',
+    extensions.ST_GeogFromText('SRID=4326;POINT(0.0020 0.0020)')
+  )
+  ON CONFLICT (user_id) DO UPDATE SET location = EXCLUDED.location;
+
+  SET LOCAL ROLE authenticated;
+  SELECT set_config('request.jwt.claim.sub', '99999999-0000-4000-8000-000000000002', true);
+
+  -- Must return 1 row (Recycler 1 CAN see their own location):
+  SELECT user_id, updated_at
+  FROM public.recycler_locations
+  WHERE user_id = '99999999-0000-4000-8000-000000000002';
+ROLLBACK;
 
 -- ----------------------------------------------------------------------------
 -- CHECK 1: `anon` cannot read any table or view
@@ -107,11 +149,10 @@ BEGIN;
   SET LOCAL ROLE authenticated;
   SELECT set_config('request.jwt.claim.sub', '99999999-0000-4000-8000-000000000001', true);
 
-  -- Must FAIL with RLS WITH CHECK violation:
-  INSERT INTO public.pickup_requests (bin_id, status, created_by)
+  -- Must FAIL with RLS WITH CHECK violation (status defaults to 'pending_offer'):
+  INSERT INTO public.pickup_requests (bin_id, created_by)
   VALUES (
     '22222222-2222-4222-8222-222222222201',
-    'pending_offer',
     '99999999-0000-4000-8000-000000000001'
   );
 ROLLBACK;
@@ -183,8 +224,12 @@ BEGIN;
 ROLLBACK;
 
 -- ----------------------------------------------------------------------------
--- CHECK 8: `distributor` (feature-flagged, GAP-005) sees 0 rows everywhere
--- Expected result: 0 rows for both queries
+-- CHECK 8: `distributor` (feature-flagged, GAP-005) sees 0 rows on operational tables
+-- Expected result:
+--   - public.batches: 0 rows
+--   - public.profiles: 0 rows under current 0002 (profiles_self_select excludes
+--     distributor); note that if a self-profile policy includes distributor,
+--     public.profiles would return 1 row for self while operational tables stay 0 rows.
 -- ----------------------------------------------------------------------------
 BEGIN;
   SET LOCAL ROLE authenticated;

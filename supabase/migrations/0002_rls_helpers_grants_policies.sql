@@ -36,8 +36,10 @@ GRANT UPDATE (display_name, on_shift, updated_at) ON public.profiles TO authenti
 GRANT SELECT ON public.bins TO authenticated;
 GRANT UPDATE (fill_level, clean_confirmed, updated_at) ON public.bins TO authenticated;
 
--- Kitchen may create pickup_requests and only cancel pending ones (status, updated_at).
-GRANT SELECT, INSERT ON public.pickup_requests TO authenticated;
+-- Kitchen may create pickup_requests (bin_id, created_by only; status defaults to pending_offer)
+-- and only cancel pending ones (status, updated_at).
+GRANT SELECT ON public.pickup_requests TO authenticated;
+GRANT INSERT (bin_id, created_by) ON public.pickup_requests TO authenticated;
 GRANT UPDATE (status, updated_at) ON public.pickup_requests TO authenticated;
 
 -- Direct table access to pickup_offers is read-only; dispatch RPCs will mutate offers.
