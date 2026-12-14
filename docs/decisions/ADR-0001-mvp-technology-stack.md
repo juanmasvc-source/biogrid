@@ -25,7 +25,7 @@ Adopt the following stack for the MVP:
   - **Supabase Auth** with **Row Level Security (RLS)** enforcing role and organization scoping on every table.
   - **Supabase Realtime** for live bin levels, dispatch offers, and batch status.
   - **Edge Functions** for dispatch logic, server-authoritative timers, and escalation.
-- **Hosting region:** São Paulo (closest Supabase region to Quito; verify availability and latency at setup).
+- **Hosting region:** `us-west-2` (Oregon, USA) — actual region of the provisioned Supabase project.
 - **Offline resilience:** a local retry queue on the client for fill updates and QR scans, synced when connectivity returns; the server remains the source of truth.
 - **Timers:** Each offer stores its deadline (`expires_at`) in the database. Escalation to the next candidate is executed by a scheduled job (`pg_cron` or equivalent; verify whether sub-minute intervals are supported, as the acceptance window is ~30 s) with an idempotent fallback call triggered by clients. The server always decides the authoritative state; clients only display countdowns.
 - **Alerts:** Web Push notifications for pickup and gas-dispatch offers.
@@ -39,7 +39,7 @@ Adopt the following stack for the MVP:
 ## Consequences
 
 - **Positive:** One TypeScript codebase for all four roles; relational, auditable data model with geospatial queries; built-in auth, RLS, and realtime reduce custom backend code; fast iteration and live demo via a URL.
-- **Negative:** PWA device capabilities are weaker than native apps (see Risks); the project depends on a single managed provider during the MVP.
+- **Negative:** PWA device capabilities are weaker than native apps (see Risks); the project depends on a single managed provider during the MVP; data are stored outside Ecuador (`us-west-2`, Oregon), which is covered by participant informed consent (`GAP-021`) for the MVP/Field test and will be reviewed under LOPDP before the Pilot.
 - **Follow-up on acceptance:** update `AGENTS.md` (stack and commands), `docs/ARCHITECTURE.md` (replace "Pending" items), and `.env.example`; open follow-up ADRs for auth/RBAC details and the location-privacy policy if needed.
 
 ## Risks and Mitigations

@@ -122,7 +122,7 @@ A local browser-only prototype (`inputs/index.html`, gitignored and excluded fro
 The core MVP stack was accepted in [ADR-0001](decisions/ADR-0001-mvp-technology-stack.md) (2026-12-12):
 
 - **Client platform:** Progressive Web App (PWA) built with **React + Vite + TypeScript** (installable from browser; **Capacitor** wrapper planned as contingency if field tests require native background GPS or custom push notification channels — `GAP-025`).
-- **Backend & API layer:** **Supabase** managed platform (**Edge Functions** for dispatch logic, escalation, and server-side secrets; **São Paulo** region — verify availability and latency at setup).
+- **Backend & API layer:** **Supabase** managed platform (**Edge Functions** for dispatch logic, escalation, and server-side secrets; **`us-west-2` (Oregon, USA)** region — data stored outside Ecuador, covered by `GAP-021` informed consent for MVP/Field test and to be reviewed before Pilot).
 - **Database & geospatial indexing:** **Supabase Postgres + PostGIS** for bins, pickup/gas requests, QR batches, weights, and proximity queries.
 - **Real-time dispatch & server-authoritative timers:** **Supabase Realtime** for live state sync; each offer stores `expires_at` in Postgres; escalation runs via a scheduled job (`pg_cron` or equivalent — verify sub-minute interval support for the ~30 s window) backed up by an idempotent client-triggered call; the server always decides authoritative state.
 - **Offline resilience:** Local client retry queue for fill updates and QR scans synced when connectivity returns; server remains source of truth (`GAP-008`).
