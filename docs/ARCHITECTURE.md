@@ -132,6 +132,6 @@ The core MVP stack was accepted in [ADR-0001](decisions/ADR-0001-mvp-technology-
 ### Still Open (Pre-Scaffold / Follow-up ADRs)
 - **Frontend hosting, CI/CD & observability:** Open (to decide at MVP scaffold).
 - **Map tile provider & geocoding:** Open (must minimize data usage and avoid leaking credentials).
-- **Detailed RBAC/RLS schema & location-privacy policy:** Follow-up ADR(s) needed (`GAP-009`, `GAP-021`).
+- **Detailed RBAC/RLS schema & location-privacy policy:** Initial schema, explicit grants, RLS policies (`docs/RLS-matrix.md`), and `ADR-0002` (`Status: Proposed`) drafted on 2026-12-13; pending maintainer review, migration deployment, and live testing (`GAP-009`, `GAP-021`).
 - **Operational edge-case designs:** Exhausted-queue fallback rules (`GAP-002`) and contamination rejection/dispute workflow (`GAP-003`).
 - **Supabase free-tier pausing mitigation:** Verify current free-tier terms and document restart/upgrade plan before field tests.
