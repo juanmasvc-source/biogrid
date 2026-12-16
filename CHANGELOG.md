@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- MVP (2026-12-15): Added `supabase/migrations/0011_location_freshness_and_server_stamp.sql` (not applied): dispatch ignores recycler locations older than 3 minutes (was 15), and the server sets `recycler_locations.updated_at` on every write. Added check `D17` and moved `D13`–`D15` to the 3-minute rule in `supabase/tests/run_all_checks.sql` (now 60 rows, 57 check ids).
 - MVP (2026-12-15): Added the recycler screen (`/recicladora`): shift switch with a privacy explanation before the location permission, location reports every 60 seconds while on shift, offer card with a countdown corrected by the server clock, accept and decline, and the accepted pickup with a link to the maps app. QR scanning and push notifications (`GAP-025`) are still pending.
 - MVP (2026-12-15): Added `supabase/migrations/0010_recycler_offer_rpcs.sql` (not applied): `server_time()`, `get_my_pending_offer()`, and `pickup_offers` in the `supabase_realtime` publication. Added checks `O01`–`O05` to `supabase/tests/run_all_checks.sql` (now 59 rows, 56 check ids).
 - MVP (2026-12-15): Added `VITE_DEV_FAKE_LOCATION` to `app/.env.example` (development only; production builds ignore it) and tests for the countdown, clock offset, answer messages, and shift state.
@@ -35,6 +36,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - MVP (2026-12-13): Added `supabase/migrations/0001`–`0003` (PostGIS in `extensions`, domain enums, minimal-PII tables, explicit `authenticated`-only grants, `SECURITY DEFINER` helpers with empty `search_path`, mandatory RLS policies, privacy-preserving `recycler_nearby_bins` view, and off-shift/24 h location retention), `supabase/seed.sql` (`FAKE DATA` only, Null Island coordinates), `docs/RLS-matrix.md`, and `docs/decisions/ADR-0002-rbac-and-location-privacy.md` (`Status: Proposed`).
 
 ### Changed
+- MVP (2026-12-15): The app no longer sends the location time, and signing out on the recycler screen first ends the shift. `server_time()` is used only for the offer countdown.
+- MVP (2026-12-15): Fixed signing in again without reloading the page: the app reused the old profile, including an outdated shift state.
+- MVP (2026-12-15): Recorded that the recycler screen is in `main` and that `0009` and `0010` are not applied in production.
 - MVP (2026-12-15): Recorded that the maintainer tried login and the kitchen screen in `biogrid-dev`.
 - MVP (2026-12-15): Applied `0007_scope_plant_helpers.sql` and `0008_cron_history_cleanup.sql` in `biogrid-dev` (`run_all_checks.sql`: all `PASS`) and in production (`biogrid`). Extended the immutability rule to `0001`–`0008` and updated the docs that listed them as pending.
 - MVP (2026-12-15): Fixed the app `typecheck` script: `tsc --noEmit` checked no files because the root `tsconfig.json` only holds project references; it now runs `tsc -b`. Adjusted theme colors for text contrast.

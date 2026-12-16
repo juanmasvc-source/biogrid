@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { supabase } from '../lib/supabase';
+import { endShift } from '../recycler/recyclerApi';
 import { AuthContext, type AuthContextValue, type AuthState } from './authContext';
+import { endShiftThenSignOut } from './endShiftThenSignOut';
 
 const NOT_CONFIGURED = 'La aplicación aún no está configurada. Contacta al administrador.';
 
@@ -45,6 +47,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Only store the id here: calling Supabase inside this callback can deadlock.
     const { data } = supabase.auth.onAuthStateChange((_event, session) => {
       setUserId(session?.user.id ?? null);
+      // The same person may sign in again: their shift must be read afresh.
+      if (!session) setLoaded(null);
     });
     return () => data.subscription.unsubscribe();
   }, []);
@@ -66,13 +70,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return error ? signInMessage(error.code, error.status) : null;
   }, []);
 
+  const recyclerId =
+    loaded?.state.status === 'ready' && loaded.state.profile.role === 'recycler'
+      ? loaded.state.profile.id
+      : null;
+
   const signOut = useCallback(async () => {
-    if (!supabase) return null;
-    const { error } = await supabase.auth.signOut({ scope: 'local' });
+    const client = supabase;
+    if (!client) return null;
+    const { error } = await endShiftThenSignOut(
+      recyclerId ? () => endShift(recyclerId) : null,
+      () => client.auth.signOut({ scope: 'local' }),
+    );
     return error
       ? 'No pudimos cerrar tu sesión. Revisa tu conexión y vuelve a intentar.'
       : null;
-  }, []);
+  }, [recyclerId]);
 
   const reloadProfile = useCallback(() => setAttempt((n) => n + 1), []);
 
