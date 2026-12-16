@@ -129,11 +129,11 @@ The core MVP stack was accepted in [ADR-0001](decisions/ADR-0001-mvp-technology-
 - **Push notifications & alerts:** **Web Push** (private VAPID key stored strictly server-side; only the public VAPID key appears in `.env.example` as an empty variable) with system/in-app sound; Capacitor fallback if insufficient on real devices (`GAP-025`).
 - **Authentication, RBAC & geolocation privacy:** **Supabase Auth** with mandatory **Row Level Security (RLS)** on every table; location captured only while on shift; proximity queries never expose a recycler's exact position to other roles (approximate distance only until acceptance, `GAP-021`).
 - **Location freshness risk:** a PWA in the background may stop reporting location. Dispatch therefore ignores recycler locations older than `public.location_max_age()` (15 min, `0004`); see the risk table in `ADR-0001`.
-- **Scheduled jobs (`0005`, applied 2026-12-14):** `pg_cron` runs `process_expired_offers()` every 10 seconds (Supabase supports 1–59 second schedules on Postgres 15.1.1.61 or later) and `purge_stale_recycler_locations()` hourly.
+- **Scheduled jobs (`0005`, applied 2026-12-14):** `pg_cron` runs `process_expired_offers()` every 10 seconds (Supabase supports 1–59 second schedules on Postgres 15.1.1.61 or later) and `purge_stale_recycler_locations()` hourly. `0008` (drafted, not applied) adds a daily job that deletes `cron.job_run_details` rows older than 7 days; it does nothing where `pg_cron` is not installed.
 
 ### Still Open (Pre-Scaffold / Follow-up ADRs)
 - **Frontend hosting, CI/CD & observability:** Open (to decide at MVP scaffold).
 - **Map tile provider & geocoding:** Open (must minimize data usage and avoid leaking credentials).
-- **Detailed RBAC/RLS schema & location-privacy policy:** Initial schema, explicit grants, RLS policies (`docs/RLS-matrix.md`), and `ADR-0002` (`Status: Accepted` on 2026-12-13); migrations `0001`–`0005` applied; `0006` (RLS recursion and role-guard fix) drafted, to be verified in `biogrid-dev` before production (`GAP-009`, `GAP-021`).
+- **Detailed RBAC/RLS schema & location-privacy policy:** Initial schema, explicit grants, RLS policies (`docs/RLS-matrix.md`), and `ADR-0002` (`Status: Accepted` on 2026-12-13); migrations `0001`–`0006` applied; `0007` (plant-only policy helpers) drafted, to be verified in `biogrid-dev` before production (`GAP-009`, `GAP-021`).
 - **Operational edge-case designs:** Exhausted-queue fallback rules (`GAP-002`) and contamination rejection/dispute workflow (`GAP-003`).
 - **Supabase free-tier pausing mitigation:** Verify current free-tier terms and document restart/upgrade plan before field tests.

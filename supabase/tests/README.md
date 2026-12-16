@@ -13,16 +13,20 @@ In the **biogrid-dev** SQL Editor, run each file in full, in this order:
 3. `supabase/migrations/0003_location_retention.sql`
 4. `supabase/migrations/0004_dispatch_functions.sql`
 5. `supabase/migrations/0006_fix_rls_recursion_and_role_guards.sql`
-6. `supabase/seed.sql`
-7. `supabase/tests/dev_setup.sql` — creates 5 fake users and profiles (safe to re-run)
-8. `supabase/tests/run_all_checks.sql` — returns one table: `id`, `descripción`, `esperado`, `resultado` (`PASS`/`FAIL`), `mensaje`
+6. `supabase/migrations/0007_scope_plant_helpers.sql`
+7. `supabase/migrations/0008_cron_history_cleanup.sql` — does nothing while `pg_cron` is not installed
+8. `supabase/seed.sql`
+9. `supabase/tests/dev_setup.sql` — creates 5 fake users and profiles (safe to re-run)
+10. `supabase/tests/run_all_checks.sql` — returns one table: `id`, `descripción`, `esperado`, `resultado` (`PASS`/`FAIL`), `mensaje`
 
-After `0006`, **every check must pass**. `0005` is **not needed**: the checks call `process_expired_offers()` directly. `dev_setup.sql` refuses to run when BioGrid cron jobs exist (a sign of production) or when the project has users outside `@example.invalid`.
+If the project is already set up, run only the migrations it is missing and then step 10.
+
+After `0007`, the table has **54 rows** (51 check ids; `R01` reports 4 rows) and **every row must be `PASS`**. `0005` is **not needed**: the checks call `process_expired_offers()` directly. Do not enable `pg_cron` in `biogrid-dev`. `dev_setup.sql` refuses to run when BioGrid cron jobs exist (a sign of production) or when the project has users outside `@example.invalid`.
 
 ## Reading the results
 
 - Every row should be `PASS`. For a `FAIL`, `mensaje` holds the SQLSTATE and error, or the values observed.
-- Id groups: `P` positive controls, `R` RLS isolation, `D` dispatch and timers, `Q` QR custody and reception, `G` role guards for a signed-in user without a profile.
+- Id groups: `P` positive controls, `R` RLS isolation, `D` dispatch and timers, `Q` QR custody and reception, `G` role guards for a signed-in user without a profile and plant-only policy helpers (`G06`).
 - Each check is rolled back, so the script can be run repeatedly. Only session-temporary objects are created; identity sequences still advance.
 - If the dashboard warns about a destructive operation or a table without RLS, it refers to the temporary results table.
 
