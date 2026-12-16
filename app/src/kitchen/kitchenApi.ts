@@ -1,4 +1,5 @@
 import type { FillLevel, RequestStatus } from '../lib/database.types';
+import { OFFLINE, requestErrorMessage } from '../lib/requestErrors';
 import { supabase } from '../lib/supabase';
 
 export interface KitchenBin {
@@ -13,13 +14,9 @@ export interface KitchenBin {
 /** Message for the user, or null on success. */
 type ActionResult = Promise<string | null>;
 
-const OFFLINE = 'No hay conexión. Revisa tu internet y vuelve a intentar.';
-
 function toMessage(error: { code?: string }, status: number, fallback: string): string {
-  if (status === 0) return OFFLINE;
-  if (status === 401) return 'Tu sesión venció. Cierra sesión y vuelve a ingresar.';
   if (error.code === '23505') return 'Este contenedor ya tiene una solicitud en curso.';
-  return fallback;
+  return requestErrorMessage(status, fallback);
 }
 
 /** Bins of one organization; null when they could not be loaded. */

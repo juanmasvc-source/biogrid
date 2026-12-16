@@ -5,6 +5,7 @@ import { MessageScreen } from './components/MessageScreen';
 import { ConnectionPage } from './pages/ConnectionPage';
 import { KitchenPage } from './pages/KitchenPage';
 import { LoginPage } from './pages/LoginPage';
+import { RecyclerPage } from './pages/RecyclerPage';
 
 export function App() {
   return (
@@ -25,7 +26,7 @@ export function App() {
             path="/recicladora"
             element={
               <RouteGuard role="recycler">
-                <MessageScreen title="Recicladora" />
+                <RecyclerPage />
               </RouteGuard>
             }
           />

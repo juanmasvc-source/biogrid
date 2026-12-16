@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- MVP (2026-12-15): Added the recycler screen (`/recicladora`): shift switch with a privacy explanation before the location permission, location reports every 60 seconds while on shift, offer card with a countdown corrected by the server clock, accept and decline, and the accepted pickup with a link to the maps app. QR scanning and push notifications (`GAP-025`) are still pending.
+- MVP (2026-12-15): Added `supabase/migrations/0010_recycler_offer_rpcs.sql` (not applied): `server_time()`, `get_my_pending_offer()`, and `pickup_offers` in the `supabase_realtime` publication. Added checks `O01`–`O05` to `supabase/tests/run_all_checks.sql` (now 59 rows, 56 check ids).
+- MVP (2026-12-15): Added `VITE_DEV_FAKE_LOCATION` to `app/.env.example` (development only; production builds ignore it) and tests for the countdown, clock offset, answer messages, and shift state.
 - MVP (2026-12-15): Added the first app slice in `app/`: typed Supabase client (`lib/database.types.ts`, written by hand from the migrations), email and password login, session and profile context, role-based routes with a guard (`/cocina`, `/recicladora`, `/planta`), and the kitchen screen in Spanish (fill level, clean confirmation, request and cancel a pickup, live status with a 15-second fallback). `/recicladora` and `/planta` are placeholders; the connection check moved to `/conexion`.
 - MVP (2026-12-15): Added `vitest` and `@testing-library/react` as dev dependencies, the `npm --prefix app test` command, and tests for role routing, the route guard, and the pickup rule.
 - MVP (2026-12-15): Added `supabase/migrations/0009_realtime_publication.sql` (not applied): idempotently adds `bins` and `pickup_requests` to the `supabase_realtime` publication.
@@ -32,6 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - MVP (2026-12-13): Added `supabase/migrations/0001`–`0003` (PostGIS in `extensions`, domain enums, minimal-PII tables, explicit `authenticated`-only grants, `SECURITY DEFINER` helpers with empty `search_path`, mandatory RLS policies, privacy-preserving `recycler_nearby_bins` view, and off-shift/24 h location retention), `supabase/seed.sql` (`FAKE DATA` only, Null Island coordinates), `docs/RLS-matrix.md`, and `docs/decisions/ADR-0002-rbac-and-location-privacy.md` (`Status: Proposed`).
 
 ### Changed
+- MVP (2026-12-15): Recorded that the maintainer tried login and the kitchen screen in `biogrid-dev`.
 - MVP (2026-12-15): Applied `0007_scope_plant_helpers.sql` and `0008_cron_history_cleanup.sql` in `biogrid-dev` (`run_all_checks.sql`: all `PASS`) and in production (`biogrid`). Extended the immutability rule to `0001`–`0008` and updated the docs that listed them as pending.
 - MVP (2026-12-15): Fixed the app `typecheck` script: `tsc --noEmit` checked no files because the root `tsconfig.json` only holds project references; it now runs `tsc -b`. Adjusted theme colors for text contrast.
 - MVP (2026-12-15): Applied `supabase/migrations/0006_fix_rls_recursion_and_role_guards.sql` without errors in `biogrid-dev` (every check in `run_all_checks.sql` passed) and then in production (`biogrid`). Extended the applied-migration immutability rule to `0001`–`0006` (`AGENTS.md`, `CONTRIBUTING.md`) and updated `docs/STATE.md`, `docs/ARCHITECTURE.md`, `docs/RLS-matrix.md`, `docs/GAPS.md` (`GAP-009` progress), and `ADR-0002`.

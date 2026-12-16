@@ -8,6 +8,7 @@ This document summarizes the PostgreSQL privileges (`GRANT`), Row Level Security
 - [supabase/migrations/0004_dispatch_functions.sql](../supabase/migrations/0004_dispatch_functions.sql) *(applied 2026-12-14)*
 - [supabase/migrations/0006_fix_rls_recursion_and_role_guards.sql](../supabase/migrations/0006_fix_rls_recursion_and_role_guards.sql) *(applied 2026-12-15; see section 4)*
 - [supabase/migrations/0007_scope_plant_helpers.sql](../supabase/migrations/0007_scope_plant_helpers.sql) *(applied 2026-12-15; see section 4)*
+- [supabase/migrations/0010_recycler_offer_rpcs.sql](../supabase/migrations/0010_recycler_offer_rpcs.sql) *(drafted, not applied)*
 - Verification scripts (manual run only): [supabase/tests/rls_checks.sql](../supabase/tests/rls_checks.sql), [supabase/tests/dispatch_checks.sql](../supabase/tests/dispatch_checks.sql), [supabase/tests/run_all_checks.sql](../supabase/tests/run_all_checks.sql) (see [supabase/tests/README.md](../supabase/tests/README.md))
 
 Related documents: [ADR-0001](decisions/ADR-0001-mvp-technology-stack.md) (`Accepted`), [ADR-0002](decisions/ADR-0002-rbac-and-location-privacy.md) (`Accepted`), `GAP-002`, `GAP-005`, `GAP-007`, `GAP-009`, `GAP-010`, `GAP-011`, `GAP-021`, `GAP-024`.
@@ -50,9 +51,9 @@ Legend: `R` = `SELECT`, `C` = `INSERT`, `C*` / `U*` = column-restricted `INSERT`
 
 ---
 
-## 3. Security-Definer Functions & `GRANT EXECUTE` Matrix (`0002`–`0004`; guards updated by `0006`)
+## 3. Security-Definer Functions & `GRANT EXECUTE` Matrix (`0002`–`0004`, `0010`; guards updated by `0006`)
 
-Every function below is defined with `SECURITY DEFINER`, `SET search_path = ''`, and `REVOKE ALL FROM PUBLIC, anon`.
+Every function below is defined with `SECURITY DEFINER` (except `server_time()`, which reads no data), `SET search_path = ''`, and `REVOKE ALL FROM PUBLIC, anon`.
 
 | Function Signature | `GRANT EXECUTE` | Enforced Caller Role Check | Purpose |
 | --- | --- | --- | --- |
@@ -75,6 +76,8 @@ Every function below is defined with `SECURITY DEFINER`, `SET search_path = ''`,
 | `public.decline_offer(p_offer_id uuid)` | `authenticated` | `role = 'recycler'` *(NULL-safe in `0006`)* & `recycler_id = auth.uid()` | Reads `request_id` without lock, locks request then offer, revalidates offer; marks offer `declined` (or `expired` if past deadline) and escalates via `dispatch_next_offer`. |
 | `public.process_expired_offers()` | `authenticated`, `service_role` | Safe idempotent sweep | Locks `pending_offer` requests that have an overdue `'offered'` row with `FOR UPDATE SKIP LOCKED`, then locks and expires that offer and escalates via `dispatch_next_offer`. Scheduled every 10 s by `0005`. |
 | `public.get_my_active_pickup()` | `authenticated` | `role = 'recycler'` *(NULL-safe in `0006`)* & `accepted_by = auth.uid()` | Returns `(bin_label, latitude, longitude, organization_name)` ONLY for pickups currently in `status = 'accepted'` by the caller. |
+| `public.get_my_pending_offer()` *(`0010`, not applied)* | `authenticated` | `role = 'recycler'` (NULL-safe) & `recycler_id = auth.uid()` | Returns at most one unexpired `'offered'` offer: `(offer_id, expires_at, approx_distance_m, zone_label)`. No coordinates, kitchen name, bin label, or `qr_code`. |
+| `public.server_time()` *(`0010`, not applied)* | `authenticated` | Any authenticated user | Returns `now()` so the app can correct its countdown (display only). |
 | `public.create_batch_from_qr(p_qr_code text)` | `authenticated` | `role = 'recycler'` *(NULL-safe in `0006`)* & `accepted_by = auth.uid()` | Validates scanned QR against caller's active `accepted` pickup, creates `in_transit` batch (`picked_up_at = now()`), marks request `collected`, and resets bin to `empty` / `clean_confirmed = false`. |
 | `public.receive_batch(p_batch_id uuid, p_weight_kg numeric, p_tare_kg numeric)` | `authenticated` | `role = 'plant'` *(NULL-safe in `0006`)* | Validates `weight_kg > 0` and `0 <= tare_kg <= weight_kg`; rejects with `SQLSTATE 55000` unless the batch is `in_transit` (no double weighing); sets authoritative `arrived_at = now()` and `status = 'weighed'`. Replaces direct table `UPDATE` on `batches`. |
 

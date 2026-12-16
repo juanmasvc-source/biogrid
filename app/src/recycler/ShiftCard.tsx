@@ -1,0 +1,77 @@
+import { useState } from 'react';
+import { canRetryLocation, shiftNotice } from './shiftRules';
+import type { useShift } from './useShift';
+
+export function ShiftCard({ shift }: { shift: ReturnType<typeof useShift> }) {
+  const { onShift, busy, error, location, changeShift, retryLocation } = shift;
+  const [explaining, setExplaining] = useState(false);
+  const notice = shiftNotice(onShift, location);
+
+  return (
+    <section className="card" aria-label="Turno" aria-busy={busy}>
+      <button
+        type="button"
+        role="switch"
+        className="switch"
+        aria-checked={onShift}
+        disabled={busy}
+        onClick={() => {
+          if (onShift) void changeShift(false);
+          else setExplaining((open) => !open);
+        }}
+      >
+        <span>Estoy en turno</span>
+        <span className="switch-track" aria-hidden="true" />
+      </button>
+
+      {(onShift || explaining) && (
+        <div className="privacy">
+          <p>Usamos tu ubicación para ofrecerte recolecciones cercanas:</p>
+          <ul>
+            <li>Solo mientras estás en turno y con la app abierta.</li>
+            <li>Se borra cuando terminas tu turno.</li>
+            <li>Las cocinas y otras recicladoras no ven tu posición exacta.</li>
+          </ul>
+        </div>
+      )}
+
+      {!onShift && explaining && (
+        <>
+          <p>Tu navegador te pedirá permiso para usar la ubicación.</p>
+          <div className="offer-actions">
+            <button
+              type="button"
+              className="btn btn-block"
+              disabled={busy}
+              onClick={() => void changeShift(true).then(() => setExplaining(false))}
+            >
+              Empezar turno
+            </button>
+            <button
+              type="button"
+              className="btn btn-block btn-outline"
+              disabled={busy}
+              onClick={() => setExplaining(false)}
+            >
+              Ahora no
+            </button>
+          </div>
+        </>
+      )}
+
+      <div role="status">
+        {notice && <p className={`notice ${notice.tone}`}>{notice.text}</p>}
+      </div>
+      {onShift && canRetryLocation(location) && (
+        <button type="button" className="btn btn-block btn-outline" onClick={retryLocation}>
+          Volver a intentar
+        </button>
+      )}
+      {error && (
+        <p role="alert" className="notice err">
+          {error}
+        </p>
+      )}
+    </section>
+  );
+}

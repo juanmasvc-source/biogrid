@@ -1,5 +1,5 @@
 /**
- * Hand-written database types, derived from supabase/migrations/0001-0008.
+ * Hand-written database types, derived from supabase/migrations/0001-0010.
  * Update this file in the same change as any migration that alters the schema.
  *
  * Insert and Update types list only the columns that `authenticated` may
@@ -222,6 +222,25 @@ export type Database = {
         Args: Record<string, never>;
         /** NULL when the user has no profile. */
         Returns: UserRole | null;
+      };
+      server_time: {
+        Args: Record<string, never>;
+        Returns: string;
+      };
+      /** At most one row. */
+      get_my_pending_offer: {
+        Args: Record<string, never>;
+        Returns: {
+          offer_id: string;
+          expires_at: string;
+          approx_distance_m: number | null;
+          zone_label: string | null;
+        }[];
+      };
+      process_expired_offers: {
+        Args: Record<string, never>;
+        /** Number of offers closed by this call. */
+        Returns: number;
       };
       accept_offer: {
         Args: { p_offer_id: string };

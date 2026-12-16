@@ -4,7 +4,9 @@ import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig({
   // Tests never see app/.env.local, so they cannot reach a Supabase project.
-  test: { env: { VITE_SUPABASE_URL: '', VITE_SUPABASE_ANON_KEY: '' } },
+  test: {
+    env: { VITE_SUPABASE_URL: '', VITE_SUPABASE_ANON_KEY: '', VITE_DEV_FAKE_LOCATION: '' },
+  },
   plugins: [
     react(),
     VitePWA({
