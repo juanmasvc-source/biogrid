@@ -1,0 +1,87 @@
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { supabase } from '../lib/supabase';
+import { AuthContext, type AuthContextValue, type AuthState } from './authContext';
+
+const NOT_CONFIGURED = 'La aplicación aún no está configurada. Contacta al administrador.';
+
+async function loadProfile(userId: string): Promise<AuthState> {
+  if (!supabase) return { status: 'signed_out' };
+
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('id, org_id, role, display_name, on_shift')
+    .eq('id', userId)
+    .maybeSingle();
+
+  if (error) return { status: 'profile_error' };
+  if (data) return { status: 'ready', profile: data };
+
+  // RLS hides the profile row from distributors, so an empty result does not
+  // prove that the profile is missing.
+  const role = await supabase.rpc('current_user_role');
+  if (role.error) return { status: 'profile_error' };
+  return { status: role.data ? 'role_unavailable' : 'no_profile' };
+}
+
+function signInMessage(code: string | undefined, status: number | undefined): string {
+  if (code === 'invalid_credentials') return 'El correo o la contraseña no son correctos.';
+  if (status === 429) return 'Demasiados intentos. Espera unos minutos y vuelve a probar.';
+  if (!status) return 'No hay conexión. Revisa tu internet y vuelve a intentar.';
+  return 'No pudimos iniciar tu sesión. Vuelve a intentar en un momento.';
+}
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  // undefined: the stored session has not been read yet. null: signed out.
+  const [userId, setUserId] = useState<string | null | undefined>(
+    supabase ? undefined : null,
+  );
+  const [attempt, setAttempt] = useState(0);
+  const [loaded, setLoaded] = useState<{ key: string; state: AuthState } | null>(null);
+
+  const key = userId ? `${userId}:${attempt}` : null;
+
+  useEffect(() => {
+    if (!supabase) return;
+    // Only store the id here: calling Supabase inside this callback can deadlock.
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUserId(session?.user.id ?? null);
+    });
+    return () => data.subscription.unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    if (!userId || !key) return;
+    let active = true;
+    void loadProfile(userId).then((state) => {
+      if (active) setLoaded({ key, state });
+    });
+    return () => {
+      active = false;
+    };
+  }, [userId, key]);
+
+  const signIn = useCallback(async (email: string, password: string) => {
+    if (!supabase) return NOT_CONFIGURED;
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    return error ? signInMessage(error.code, error.status) : null;
+  }, []);
+
+  const signOut = useCallback(async () => {
+    if (!supabase) return null;
+    const { error } = await supabase.auth.signOut({ scope: 'local' });
+    return error
+      ? 'No pudimos cerrar tu sesión. Revisa tu conexión y vuelve a intentar.'
+      : null;
+  }, []);
+
+  const reloadProfile = useCallback(() => setAttempt((n) => n + 1), []);
+
+  const value = useMemo<AuthContextValue>(() => {
+    let state: AuthState = { status: 'loading' };
+    if (userId === null) state = { status: 'signed_out' };
+    else if (loaded && loaded.key === key) state = loaded.state;
+    return { state, signIn, signOut, reloadProfile };
+  }, [userId, key, loaded, signIn, signOut, reloadProfile]);
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}

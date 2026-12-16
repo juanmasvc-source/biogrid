@@ -3,14 +3,19 @@
 ## Resume here
 
 **Real state (2026-12-15):**
-- Production project (`biogrid`): migrations `0001`–`0006` **applied** without errors (Postgres 17.12; `pg_cron` runs `process_expired_offers` every 10 s and `purge_stale_recycler_locations` hourly).
-- Test project (`biogrid-dev`): `0001`–`0004` and `0006` applied; `run_all_checks.sql` returned **all `PASS`** after `0006`. The `42P17` RLS recursion is fixed in both projects.
-- **Drafted, not applied:** `0007_scope_plant_helpers.sql` (two policy helpers answer only the `plant` role) and `0008_cron_history_cleanup.sql` (daily deletion of `pg_cron` history older than 7 days; does nothing without `pg_cron`). Neither they nor the new check `G06` have been executed yet.
+- **Database closed for now:** migrations `0001`–`0008` **applied** in production (`biogrid`); in `biogrid-dev`, all of them except `0005` (not needed there). `run_all_checks.sql` returned **all `PASS`**.
+- **App started:** `app/` has login, role-based routes and the kitchen screen (`/cocina`). `/recicladora` and `/planta` are placeholders. Typecheck, lint, build and tests pass, and the kitchen flow was tried in a browser against a local mock server. **It has not been tried against a real Supabase project yet.**
+- **Drafted, not applied:** `0009_realtime_publication.sql` (live updates for `bins` and `pickup_requests`). Without it the app still refreshes every 15 seconds.
 
 **Next steps (in order):**
-1. **Apply `0007` and `0008` in `biogrid-dev`**, then run `supabase/tests/run_all_checks.sql` there (54 rows expected). **Only if every row is `PASS`**, apply `0007` and `0008` in the production project `biogrid`. If something fails, fix the unapplied migration and repeat in `biogrid-dev`. Keys are never pasted in the chat or the repo.
-2. First vertical slice of the app: login and role-based routing; kitchen screen (report fill level, create request); recycler screen (offer with Realtime countdown, accept/decline, bin location, QR scan); plant screen (weighing via `receive_batch`).
-3. Team-dependent critical-path items in `docs/GAPS.md` (user interviews, lab outreach, regulatory consultation).
+1. **Maintainer, in `biogrid-dev` only:**
+   1. Point `app/.env.local` to `biogrid-dev` (URL and anon key; never paste them in the chat or the repo).
+   2. In Authentication, create `kitchen.dev@example.invalid`, `recycler.dev@example.invalid` and `plant.dev@example.invalid` with "Auto Confirm User".
+   3. In the SQL Editor, run `supabase/migrations/0009_realtime_publication.sql` and then `supabase/tests/dev_app_users.sql` (3 rows `OK` expected).
+   4. Run `npm --prefix app run dev`, log in as the kitchen user and try the kitchen screen. Without a recycler location, requests expire at once ("Sin recicladora disponible"); the optional block at the end of `dev_app_users.sql` fixes that for 15 minutes.
+2. If that works, apply `0009` in production (`biogrid`).
+3. Recycler screen (offer with Realtime countdown, accept/decline, bin location, QR scan), then plant screen (weighing via `receive_batch`).
+4. Team-dependent critical-path items in `docs/GAPS.md` (user interviews, lab outreach, regulatory consultation).
 
 **Maintainer preferences:**
 - Short answers with the important points highlighted.
@@ -23,12 +28,12 @@
 - Read only `AGENTS.md` and `docs/STATE.md`.
 - Do not ask context questions already answered in the repo.
 - Work on one branch per task.
-- Never edit applied migrations (`0001`–`0006`); changes go in a new migration.
+- Never edit applied migrations (`0001`–`0008`); changes go in a new migration.
 
 ---
 
 - **Last updated:** 2026-12-15
-- **Current internal engineering phase:** **MVP (Dec 2026–Jan 2027)** — `ADR-0001` accepted (`us-west-2` Oregon); minimal PWA skeleton in `app/` pushed to `origin/main`; migrations `0001`–`0003` applied in Supabase (`2026-12-13`, `seed.sql` not loaded, open sign-up disabled); `0004_dispatch_functions.sql` and `0005_cron_jobs.sql` applied in Supabase without errors (`2026-12-14`, Postgres 17.12, 2 `pg_cron` jobs); `0006` applied in `biogrid-dev` and production (`2026-12-15`); `ADR-0002` `Accepted` (2026-12-13).
+- **Current internal engineering phase:** **MVP (Dec 2026–Jan 2027)** — `ADR-0001` accepted (`us-west-2` Oregon); minimal PWA skeleton in `app/` pushed to `origin/main`; migrations `0001`–`0003` applied in Supabase (`2026-12-13`, `seed.sql` not loaded, open sign-up disabled); `0004_dispatch_functions.sql` and `0005_cron_jobs.sql` applied in Supabase without errors (`2026-12-14`, Postgres 17.12, 2 `pg_cron` jobs); `0006`–`0008` applied in `biogrid-dev` and production (`2026-12-15`); first app slice (login, role routing, kitchen screen) in `app/`; `ADR-0002` `Accepted` (2026-12-13).
 - **Competition status:** GSC **Phase 1 (IGNITE)** proposal submitted on **24 November 2026**; results expected **mid-December 2026**. In December 2026, GSC organizers communicated that teams may continue working on prototypes before results are released — **this does NOT mean advancing to GSC Phase 2; official results remain pending**. GSC **Phase 2 (BUILD, until 22 Feb 2027)** milestones are conditional on advancing; internal development, user interviews, and lab outreach continue regardless.
 
 ---
@@ -60,13 +65,14 @@
   - Documented the background-PWA location-staleness risk in `ADR-0001` and `docs/ARCHITECTURE.md`; updated `docs/RLS-matrix.md`, `ADR-0002` appendix, and `docs/AI-USE.md` (Claude Code).
 - **MVP — SQL Test Runner for `biogrid-dev` (2026-12-14):** Added `supabase/tests/dev_setup.sql` (5 fake users and profiles, refuses to run where BioGrid cron jobs or non-test users exist), `run_all_checks.sql` (isolated, self-rolling-back PASS/FAIL checks) and `README.md` (order of use). Executed in `biogrid-dev` on 2026-12-15: all `PASS` after `0006`.
 - **MVP — `0006` RLS Recursion & Role-Guard Fix (drafted 2026-12-14, applied 2026-12-15):** Applied without errors in `biogrid-dev` (all checks `PASS`) and then in production: `supabase/migrations/0006_fix_rls_recursion_and_role_guards.sql` (7 caller-scoped helpers, 9 policies re-created with unchanged semantics, self-check against remaining subqueries, NULL-safe guards in `accept_offer`, `decline_offer`, `get_my_active_pickup`, `create_batch_from_qr`, `receive_batch`); added checks `G01`–`G05` to `run_all_checks.sql`; documented in `docs/RLS-matrix.md` (section 4) and `ADR-0002`.
-- **MVP — `0007` Plant-Only Helpers & `0008` Cron History Cleanup (2026-12-15, not applied):** Drafted both migrations, added check `G06`, and corrected the helper description in `docs/RLS-matrix.md` and `ADR-0002`.
+- **MVP — `0007` Plant-Only Helpers & `0008` Cron History Cleanup (2026-12-15, applied):** Applied both in `biogrid-dev` (all checks `PASS`) and in production, added check `G06`, and corrected the helper description in `docs/RLS-matrix.md` and `ADR-0002`.
+- **MVP — App Slice 1: Login, Role Routing & Kitchen Screen (2026-12-15):** Added the typed Supabase client, session and profile context, route guard, kitchen screen, 29 tests, `0009_realtime_publication.sql` (not applied) and `supabase/tests/dev_app_users.sql`. Structure documented in `docs/ARCHITECTURE.md` (section 5).
 
 ---
 
 ## In Progress
 
-- **MVP:** Migrations `0001`–`0006` live in Supabase (open sign-up disabled); `0007` (plant-only helpers) and `0008` (cron history cleanup) drafted, pending verification in `biogrid-dev` before production.
+- **MVP:** Migrations `0001`–`0008` live in Supabase (open sign-up disabled). Kitchen screen built; first trial against `biogrid-dev` pending (with `0009`).
 
 ---
 
@@ -74,12 +80,13 @@
 
 1. **GSC Phase 1 results (mid-December 2026):** Determines whether we formally advance to GSC Phase 2 (BUILD); internal engineering proceeds either way.
 2. **Branch protection on GitHub:** Confirm `main` branch protection rules are enabled in repository settings before starting MVP PRs.
-3. **Open MVP design & ops items:** apply `0007` and `0008` (verify in `biogrid-dev` first), exhausted-queue operational notification (`GAP-002`), contamination rejection flow (`GAP-003`), frontend hosting/CI/CD, and map tile provider.
+3. **Open MVP design & ops items:** apply `0009` (`biogrid-dev` first), DOM environment for component tests (`@testing-library/react` is installed but needs `jsdom` or similar, not approved yet), exhausted-queue operational notification (`GAP-002`), contamination rejection flow (`GAP-003`), frontend hosting/CI/CD, and map tile provider.
 
 ---
 
 ## Recent Decisions
 
+- **2026-12-15:** `0007` and `0008` applied in both projects; the database is closed for now and work moves to the app. In the kitchen screen, changing the fill level clears the clean confirmation, and both are locked while a request is active.
 - **2026-12-15:** `0006` applied in `biogrid-dev` (all checks `PASS`) and production. Helpers callable by clients must check the caller themselves, not rely on the policy that uses them (`0007`). `pg_cron` history is kept for 7 days (`0008`).
 - **2026-12-14:** RLS policies must not query other RLS-protected tables directly; cross-table checks use caller-scoped `SECURITY DEFINER` boolean helpers (`0006`). Role guards in RPCs use `IS DISTINCT FROM` so a user without a profile is rejected.
 - **2026-12-14:** SQL checks run in a separate `biogrid-dev` project (`0001`–`0004` only) with fake users; every check rolls itself back. Fixes to applied migrations go in `0006`.
@@ -105,5 +112,5 @@
 
 ## Next Steps
 
-1. **Test project first:** Apply `0007` and `0008` in `biogrid-dev`, run `supabase/tests/run_all_checks.sql`, and apply both in production only if every check passes.
-2. **MVP:** Build the first vertical slice UI in `app/` (Auth login -> Kitchen fill report -> Recycler timed offer & QR scan -> Plant reception).
+1. **Try the kitchen screen in `biogrid-dev`** (steps in "Resume here").
+2. **MVP:** Continue the vertical slice in `app/` (Recycler timed offer & QR scan -> Plant reception).

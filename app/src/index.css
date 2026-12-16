@@ -6,10 +6,12 @@
   --ink: light-dark(#0f1a14, #e8f1eb);
   --mute: light-dark(#5b6b62, #93a69b);
   --green: light-dark(#0f8a4c, #38d684);
+  --green-ink: light-dark(#0b6b3a, #38d684);
+  --on-green: light-dark(#ffffff, #06210f);
   --green-soft: light-dark(#dff3e7, #173726);
-  --amber: light-dark(#b37400, #ffb938);
+  --amber: light-dark(#855400, #ffb938);
   --amber-soft: light-dark(#fff1d6, #3a2a08);
-  --red: light-dark(#c0392b, #ff6b5e);
+  --red: light-dark(#b03024, #ff6b5e);
   --red-soft: light-dark(#fde4e1, #3b1512);
 }
 
@@ -98,7 +100,7 @@ code {
 
 .badge.ok {
   background: var(--green-soft);
-  color: var(--green);
+  color: var(--green-ink);
 }
 
 .badge.warn {
@@ -123,7 +125,7 @@ code {
   border-radius: 12px;
   border: 1px solid var(--green);
   background: var(--green);
-  color: #ffffff;
+  color: var(--on-green);
   font: inherit;
   font-weight: 600;
   cursor: pointer;
@@ -132,4 +134,181 @@ code {
 .btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+h1 {
+  margin: 0 0 6px;
+  font-size: 1.6rem;
+}
+
+:focus-visible {
+  outline: 3px solid var(--green);
+  outline-offset: 2px;
+}
+
+/* The logo has a black background, so its bar is black in both themes. */
+.app-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  background: #000000;
+}
+
+.app-header img {
+  display: block;
+}
+
+.app-header-center {
+  justify-content: center;
+  padding: 24px 16px;
+}
+
+.btn-header {
+  border-color: #93a69b;
+  background: transparent;
+  color: #ffffff;
+}
+
+.app-header :focus-visible {
+  outline-color: #38d684;
+}
+
+.btn-block {
+  width: 100%;
+  min-height: 52px;
+}
+
+.btn-outline {
+  background: transparent;
+  color: var(--green-ink);
+}
+
+.form {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.form label {
+  margin-top: 8px;
+  font-weight: 600;
+}
+
+.form input {
+  min-height: 48px;
+  padding: 0 12px;
+  border: 1px solid var(--mute);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+}
+
+.form .btn {
+  margin-top: 12px;
+}
+
+.field-label {
+  margin: 0 0 8px;
+  font-weight: 600;
+}
+
+.notice {
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--line);
+}
+
+.notice p {
+  margin: 0 0 10px;
+}
+
+.notice.ok {
+  background: var(--green-soft);
+  color: var(--green-ink);
+}
+
+.notice.warn {
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+
+.notice.err {
+  background: var(--red-soft);
+  color: var(--red);
+}
+
+.notice.err .btn-outline {
+  border-color: currentColor;
+  color: inherit;
+}
+
+.notice-bar {
+  margin: 0;
+  border-radius: 0;
+}
+
+.fill-options {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+@media (min-width: 480px) {
+  .fill-options {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+.fill-option {
+  min-height: 52px;
+  border: 1px solid var(--mute);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.fill-option[aria-pressed='true'] {
+  border-color: var(--green);
+  background: var(--green);
+  color: var(--on-green);
+}
+
+.fill-option:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.check {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 14px 0;
+  padding: 8px 0;
+  cursor: pointer;
+}
+
+.check input {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  margin: 0;
+  accent-color: var(--green);
+}
+
+.check small {
+  display: block;
+  color: var(--mute);
+}
+
+.hint {
+  margin: 8px 0 0;
+  color: var(--mute);
+  font-size: 0.92rem;
 }

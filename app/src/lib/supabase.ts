@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import type { Database } from './database.types';
 
 const rawUrl =
   typeof import.meta.env.VITE_SUPABASE_URL === 'string'
@@ -27,8 +28,8 @@ export const envStatus = {
   isConfigured: isHttpUrl(rawUrl) && rawAnonKey.length > 0,
 } as const;
 
-export const supabase: SupabaseClient | null = envStatus.isConfigured
-  ? createClient(rawUrl, rawAnonKey)
+export const supabase: SupabaseClient<Database> | null = envStatus.isConfigured
+  ? createClient<Database>(rawUrl, rawAnonKey)
   : null;
 
 export type ReachabilityResult =
