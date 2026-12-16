@@ -3,10 +3,11 @@
 -- ============================================================================
 -- BioGrid automated SQL checks (RLS, dispatch, custody, reception).
 --
--- Prerequisites: migrations 0001-0004 and 0006, supabase/seed.sql,
--- dev_setup.sql (0005 is not needed).
+-- Prerequisites: migrations 0001-0004, 0006 and 0007, supabase/seed.sql,
+-- dev_setup.sql (0005 is not needed; 0008 does nothing without pg_cron).
 --
--- EXPECTED: after 0006 is applied, EVERY check must PASS. Without 0006, RLS
+-- EXPECTED: 54 rows (51 check ids; R01 reports 4 rows, R01a-R01d). After 0006
+-- and 0007, EVERY row must PASS. Without 0007, G06 fails. Without 0006, RLS
 -- checks fail with 42P17 (infinite recursion in policy) and the G checks and
 -- Q08 fail because a user without a profile passes the 0004 role guards.
 -- Usage: paste the whole file into the Supabase SQL Editor and run it once.
@@ -22,7 +23,8 @@
 --
 -- Id groups: P = positive controls, R = RLS isolation, D = dispatch,
 --            Q = QR custody and plant reception, G = role guards for an
---            authenticated user without a profile (0006).
+--            authenticated user without a profile (0006), and plant-only
+--            policy helpers (0007).
 --
 -- Limitation: one session cannot test true concurrency. D03-D06 cover the
 -- "two recyclers" rule sequentially and through the unique index.
@@ -1356,8 +1358,9 @@ END;
 $t$;
 
 -- ============================================================================
--- 6. G: role guards reject an authenticated user without a profile (0006)
---    Each expects the guard's own 42501 "... role required" error, not a
+-- 6. G: role guards reject an authenticated user without a profile (0006),
+--    and plant-only helpers reveal nothing to other callers (0007, G06)
+--    G01-G05 each expect the guard's own 42501 "... role required" error, not a
 --    foreign key error or an "offer not found" error from later code.
 -- ============================================================================
 
@@ -1485,6 +1488,66 @@ BEGIN
     WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
   END;
   PERFORM pg_temp.bg_report('G05', 'user without a profile cannot call receive_batch', 'ERROR 42501 role required', v_ok, v_msg);
+END;
+$t$;
+
+-- G06: the bin and the request really have a batch, so only the role decides.
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text; v_batch uuid; v_req uuid; v_bin uuid;
+  v_r_bin boolean; v_r_req boolean;
+  v_n_bin boolean; v_n_req boolean;
+  v_p_bin boolean; v_p_req boolean;
+  v_p_bin_none boolean; v_p_req_none boolean;
+BEGIN
+  BEGIN
+    v_batch := pg_temp.bg_new_batch();
+    SELECT r.id, r.bin_id INTO v_req, v_bin
+    FROM public.batches AS b
+    JOIN public.pickup_requests AS r ON r.id = b.request_id
+    WHERE b.id = v_batch;
+
+    -- Recycler 1 (who collected this batch) calls both helpers directly.
+    PERFORM pg_temp.bg_claims('99999999-0000-4000-8000-000000000002');
+    SET LOCAL ROLE authenticated;
+    v_r_bin := public.bin_arriving_for_plant(v_bin);
+    v_r_req := public.request_has_batch(v_req);
+    RESET ROLE;
+
+    -- Authenticated user that has no row in public.profiles.
+    PERFORM pg_temp.bg_claims('99999999-0000-4000-8000-0000000000ff');
+    SET LOCAL ROLE authenticated;
+    v_n_bin := public.bin_arriving_for_plant(v_bin);
+    v_n_req := public.request_has_batch(v_req);
+    RESET ROLE;
+
+    -- Plant gets the real value: true here, false for unknown ids.
+    PERFORM pg_temp.bg_claims('99999999-0000-4000-8000-000000000004');
+    SET LOCAL ROLE authenticated;
+    v_p_bin := public.bin_arriving_for_plant(v_bin);
+    v_p_req := public.request_has_batch(v_req);
+    v_p_bin_none := public.bin_arriving_for_plant(gen_random_uuid());
+    v_p_req_none := public.request_has_batch(gen_random_uuid());
+    RESET ROLE;
+
+    -- IS FALSE / IS TRUE: a NULL result is a failure.
+    v_ok := v_r_bin IS FALSE AND v_r_req IS FALSE
+      AND v_n_bin IS FALSE AND v_n_req IS FALSE
+      AND v_p_bin IS TRUE AND v_p_req IS TRUE
+      AND v_p_bin_none IS FALSE AND v_p_req_none IS FALSE;
+    v_msg := format(
+      'recycler %s/%s; no profile %s/%s; plant %s/%s; plant unknown id %s/%s',
+      COALESCE(v_r_bin::text, 'NULL'), COALESCE(v_r_req::text, 'NULL'),
+      COALESCE(v_n_bin::text, 'NULL'), COALESCE(v_n_req::text, 'NULL'),
+      COALESCE(v_p_bin::text, 'NULL'), COALESCE(v_p_req::text, 'NULL'),
+      COALESCE(v_p_bin_none::text, 'NULL'), COALESCE(v_p_req_none::text, 'NULL')
+    );
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('G06', 'plant-only helpers answer only the plant', 'recycler and no profile false; plant real value', v_ok, v_msg);
 END;
 $t$;
 

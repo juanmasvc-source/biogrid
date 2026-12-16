@@ -6,7 +6,8 @@ This document summarizes the PostgreSQL privileges (`GRANT`), Row Level Security
 - [supabase/migrations/0002_rls_helpers_grants_policies.sql](../supabase/migrations/0002_rls_helpers_grants_policies.sql)
 - [supabase/migrations/0003_location_retention.sql](../supabase/migrations/0003_location_retention.sql)
 - [supabase/migrations/0004_dispatch_functions.sql](../supabase/migrations/0004_dispatch_functions.sql) *(applied 2026-12-14)*
-- [supabase/migrations/0006_fix_rls_recursion_and_role_guards.sql](../supabase/migrations/0006_fix_rls_recursion_and_role_guards.sql) *(drafted, not applied; see section 4)*
+- [supabase/migrations/0006_fix_rls_recursion_and_role_guards.sql](../supabase/migrations/0006_fix_rls_recursion_and_role_guards.sql) *(applied 2026-12-15; see section 4)*
+- [supabase/migrations/0007_scope_plant_helpers.sql](../supabase/migrations/0007_scope_plant_helpers.sql) *(drafted, not applied; see section 4)*
 - Verification scripts (manual run only): [supabase/tests/rls_checks.sql](../supabase/tests/rls_checks.sql), [supabase/tests/dispatch_checks.sql](../supabase/tests/dispatch_checks.sql), [supabase/tests/run_all_checks.sql](../supabase/tests/run_all_checks.sql) (see [supabase/tests/README.md](../supabase/tests/README.md))
 
 Related documents: [ADR-0001](decisions/ADR-0001-mvp-technology-stack.md) (`Accepted`), [ADR-0002](decisions/ADR-0002-rbac-and-location-privacy.md) (`Accepted`), `GAP-002`, `GAP-005`, `GAP-007`, `GAP-009`, `GAP-010`, `GAP-011`, `GAP-021`, `GAP-024`.
@@ -79,19 +80,21 @@ Every function below is defined with `SECURITY DEFINER`, `SET search_path = ''`,
 
 ---
 
-## 4. RLS Recursion Fix & Policy Helpers (`0006`, not applied yet)
+## 4. RLS Recursion Fix & Policy Helpers (`0006`, applied; `0007`, not applied yet)
 
 **Cause.** Nine `0002` policies used `EXISTS` subqueries on other RLS-protected tables. Those subqueries run with the caller's RLS, so the other table's policies run too, and some query back (for example `bins` → `pickup_requests` → `bins`, or `pickup_requests` → `pickup_offers` → `pickup_requests`). Postgres raises `42P17 infinite recursion detected in policy` (observed in `biogrid-dev`).
 
-**Fix.** Each cross-table lookup moves into a caller-scoped helper (`STABLE`, `SECURITY DEFINER`, `SET search_path = ''`, `REVOKE ALL FROM PUBLIC, anon`, `GRANT EXECUTE` to `authenticated` only). Helpers run as the table owner, so no policy runs inside them, and they return a single `boolean` about the caller (never rows, ids, or coordinates). Policy names, commands, roles, and semantics are unchanged. A self-check at the end of `0006` fails the migration if any `public` policy still contains a subquery or if a helper would run under RLS.
+**Fix.** Each cross-table lookup moves into a `boolean` helper (`STABLE`, `SECURITY DEFINER`, `SET search_path = ''`, `REVOKE ALL FROM PUBLIC, anon`, `GRANT EXECUTE` to `authenticated` only). Helpers run as the table owner, so no policy runs inside them, and they never return rows, ids, or coordinates. Policy names, commands, roles, and semantics are unchanged. A self-check at the end of `0006` fails the migration if any `public` policy still contains a subquery or if a helper would run under RLS.
+
+**Plant helpers (`0007`).** In `0006`, five helpers depend on the caller's identity or organization, but `bin_arriving_for_plant` and `request_has_batch` do not check the caller: any signed-in user who knows an id can call them via RPC and learn whether that bin or request has a batch. `0007` makes both return the real value only to the `plant` role and `false` to every other role or to a user without a profile. **Until `0007` is applied, this exposure remains.** The two policies that use them already require the `plant` role, so table access does not change.
 
 | Helper (`boolean`) | True when |
 | --- | --- |
 | `bin_in_my_org(bin_id)` | The bin belongs to the caller's organization. |
 | `bin_ready_for_request(bin_id)` | The bin belongs to the caller's organization, `fill_level = 'p80_90'` and `clean_confirmed = true`. |
-| `bin_arriving_for_plant(bin_id)` | The bin has a pickup request with a batch. |
+| `bin_arriving_for_plant(bin_id)` | The bin has a pickup request with a batch, and (from `0007`) the caller is `plant`. |
 | `request_has_offer_for_me(request_id)` | The caller holds an offer for the request. |
-| `request_has_batch(request_id)` | The request has a batch. |
+| `request_has_batch(request_id)` | The request has a batch, and (from `0007`) the caller is `plant`. |
 | `request_in_my_org(request_id)` | The request's bin belongs to the caller's organization. |
 | `request_accepted_by_me(request_id)` | The caller accepted the request. |
 
