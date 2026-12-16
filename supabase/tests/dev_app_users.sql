@@ -62,7 +62,7 @@ $users$;
 -- OPTIONAL: a pickup request expires at once ("Sin recicladora disponible")
 -- when no on-shift recycler has a recent location. To see "Buscando
 -- recicladora" and try the cancel button, run this block just before
--- requesting a pickup (the location is valid for 15 minutes; FAKE coordinates
+-- requesting a pickup (the location is valid for 3 minutes after 0011; FAKE coordinates
 -- near Null Island, next to Bin Alpha):
 --
 -- INSERT INTO public.recycler_locations (user_id, location, updated_at)

@@ -5,6 +5,8 @@
 --   Verify server-authoritative dispatch, timer expiry, mutual exclusion,
 --   location privacy, QR pickup, plant reception (single weighing), cancellation
 --   closure, and 15-minute location freshness after applying 0001–0004.
+--   OUTDATED after 0011: CHECK 7 no longer works, because the server stamps
+--   updated_at. Use run_all_checks.sql (D13-D15, D17) instead.
 --
 -- IMPORTANT:
 --   If the test users/profiles do not exist in auth.users and public.profiles,

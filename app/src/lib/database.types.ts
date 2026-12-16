@@ -1,5 +1,5 @@
 /**
- * Hand-written database types, derived from supabase/migrations/0001-0010.
+ * Hand-written database types, derived from supabase/migrations/0001-0011.
  * Update this file in the same change as any migration that alters the schema.
  *
  * Insert and Update types list only the columns that `authenticated` may
@@ -180,11 +180,10 @@ export type Database = {
           user_id: string;
           /** EWKT, e.g. `SRID=4326;POINT(lng lat)`. */
           location: string;
-          updated_at?: string;
         };
+        /** The server always sets updated_at (trigger in 0011). */
         Update: {
           location?: string;
-          updated_at?: string;
         };
         Relationships: [];
       };

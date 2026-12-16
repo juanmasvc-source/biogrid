@@ -19,11 +19,12 @@ In the **biogrid-dev** SQL Editor, run each file in full, in this order:
 9. `supabase/tests/dev_setup.sql` — creates 5 fake users and profiles (safe to re-run)
 10. `supabase/migrations/0009_realtime_publication.sql` — live updates for the app; the checks do not need it
 11. `supabase/migrations/0010_recycler_offer_rpcs.sql` — recycler offer lookup and server clock
-12. `supabase/tests/run_all_checks.sql` — returns one table: `id`, `descripción`, `esperado`, `resultado` (`PASS`/`FAIL`), `mensaje`
+12. `supabase/migrations/0011_location_freshness_and_server_stamp.sql` — 3-minute location limit, time set by the server
+13. `supabase/tests/run_all_checks.sql` — returns one table: `id`, `descripción`, `esperado`, `resultado` (`PASS`/`FAIL`), `mensaje`
 
-If the project is already set up, run only the migrations it is missing and then step 12.
+If the project is already set up, run only the migrations it is missing and then step 13.
 
-After `0010`, the table has **59 rows** (56 check ids; `R01` reports 4 rows) and **every row must be `PASS`**. `0005` is **not needed**: the checks call `process_expired_offers()` directly. Do not enable `pg_cron` in `biogrid-dev`. `dev_setup.sql` refuses to run when BioGrid cron jobs exist (a sign of production) or when the project has users outside `@example.invalid`.
+After `0011`, the table has **60 rows** (57 check ids; `R01` reports 4 rows) and **every row must be `PASS`**. `0005` is **not needed**: the checks call `process_expired_offers()` directly. Do not enable `pg_cron` in `biogrid-dev`. `dev_setup.sql` refuses to run when BioGrid cron jobs exist (a sign of production) or when the project has users outside `@example.invalid`.
 
 ## Users for the app
 
@@ -48,9 +49,9 @@ WHERE bin_id = '22222222-2222-4222-8222-222222222201'
 ## Limits
 
 - One SQL session cannot test real concurrency. The "two recyclers" rule is checked sequentially and through the unique index; a true race needs two sessions.
-- Elapsed time is simulated by moving `offered_at` and `expires_at` into the past.
+- Elapsed time is simulated by moving `offered_at` and `expires_at` into the past. To age a location, the fixture briefly disables the `0011` stamp trigger inside the check, which is rolled back.
 - The `dev_setup.sql` users have no password and cannot log in. Because they are inserted with minimal columns, the Auth dashboard may not list them correctly. Give any other account in this project an `@example.invalid` address.
 
 ## Other files
 
-`rls_checks.sql` and `dispatch_checks.sql` are the earlier block-by-block manual scripts, kept for reference. `run_all_checks.sql` covers their checks.
+`rls_checks.sql` and `dispatch_checks.sql` are the earlier block-by-block manual scripts, kept for reference. `run_all_checks.sql` covers their checks. CHECK 7 of `dispatch_checks.sql` is outdated after `0011`.

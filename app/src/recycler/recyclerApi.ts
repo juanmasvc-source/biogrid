@@ -1,6 +1,6 @@
 import type { Database } from '../lib/database.types';
 import { OFFLINE, requestErrorMessage } from '../lib/requestErrors';
-import { serverNow, syncServerClock } from '../lib/serverClock';
+import { syncServerClock } from '../lib/serverClock';
 import { supabase } from '../lib/supabase';
 import type { OfferAnswer } from './offerRules';
 import type { Position } from './position';
@@ -27,16 +27,26 @@ export async function updateShift(userId: string, onShift: boolean): Promise<str
   return data.length === 0 ? failed : null;
 }
 
-/** Replaces the caller's own location row. RLS rejects it when off shift. */
+/** Ends the caller's shift if it is on. Best effort, used when signing out. */
+export async function endShift(userId: string): Promise<void> {
+  await supabase
+    ?.from('profiles')
+    .update({ on_shift: false, updated_at: new Date().toISOString() })
+    .eq('id', userId)
+    .eq('on_shift', true)
+    // Do not keep someone waiting to sign out on a stalled connection.
+    .abortSignal(AbortSignal.timeout(5_000));
+}
+
+/**
+ * Replaces the caller's own location row. The server stamps its time (0011),
+ * and RLS rejects the row when off shift.
+ */
 export async function sendLocation(userId: string, position: Position): Promise<boolean> {
   if (!supabase) return false;
-  // Dispatch ignores locations older than 15 minutes, so a wrong device clock
-  // must not reach updated_at.
-  await syncServerClock();
   const { error } = await supabase.from('recycler_locations').upsert({
     user_id: userId,
     location: `SRID=4326;POINT(${position.longitude} ${position.latitude})`,
-    updated_at: new Date(serverNow()).toISOString(),
   });
   return !error;
 }

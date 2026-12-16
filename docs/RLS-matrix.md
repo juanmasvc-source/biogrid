@@ -9,6 +9,7 @@ This document summarizes the PostgreSQL privileges (`GRANT`), Row Level Security
 - [supabase/migrations/0006_fix_rls_recursion_and_role_guards.sql](../supabase/migrations/0006_fix_rls_recursion_and_role_guards.sql) *(applied 2026-12-15; see section 4)*
 - [supabase/migrations/0007_scope_plant_helpers.sql](../supabase/migrations/0007_scope_plant_helpers.sql) *(applied 2026-12-15; see section 4)*
 - [supabase/migrations/0010_recycler_offer_rpcs.sql](../supabase/migrations/0010_recycler_offer_rpcs.sql) *(drafted, not applied)*
+- [supabase/migrations/0011_location_freshness_and_server_stamp.sql](../supabase/migrations/0011_location_freshness_and_server_stamp.sql) *(drafted, not applied)*
 - Verification scripts (manual run only): [supabase/tests/rls_checks.sql](../supabase/tests/rls_checks.sql), [supabase/tests/dispatch_checks.sql](../supabase/tests/dispatch_checks.sql), [supabase/tests/run_all_checks.sql](../supabase/tests/run_all_checks.sql) (see [supabase/tests/README.md](../supabase/tests/README.md))
 
 Related documents: [ADR-0001](decisions/ADR-0001-mvp-technology-stack.md) (`Accepted`), [ADR-0002](decisions/ADR-0002-rbac-and-location-privacy.md) (`Accepted`), `GAP-002`, `GAP-005`, `GAP-007`, `GAP-009`, `GAP-010`, `GAP-011`, `GAP-021`, `GAP-024`.
@@ -46,14 +47,14 @@ Legend: `R` = `SELECT`, `C` = `INSERT`, `C*` / `U*` = column-restricted `INSERT`
 | `pickup_requests` | — | `R, C*, U*` (own org's bins) | `R` (offered or accepted by self) | `R` (requests with batches) | — | `R` (all) | Partial unique index allows **at most one active request** (`pending_offer` or `accepted`) per bin. `C*` restricted to `(bin_id, created_by)` when bin is `p80_90` + `clean_confirmed = true`; `AFTER INSERT` trigger auto-calls `dispatch_next_offer`. `U*` restricted to `(status, updated_at)` for `pending_offer -> cancelled`. |
 | `pickup_offers` | — | `R` (own org, `accepted` only) | `R` (own offers only) | — | — | `R` (all) | Partial unique index allows **at most one `'offered'` row per request**. Direct table access is read-only; mutations run via `accept_offer`, `decline_offer`, and `process_expired_offers`. |
 | `batches` | — | `R` (own org's bins) | `R` (own accepted requests) | `R` (all batches) | — | `R` (all) | **Read-only on direct table access** (column `UPDATE` from `0002`, any `INSERT`/`UPDATE`/`DELETE`, and `batches_plant_update` revoked in `0004`). Created exclusively via `create_batch_from_qr` (`recycler`) and updated exclusively via `receive_batch` (`plant`). |
-| `recycler_locations` | — | — | `R, C, U, D` (self only; `C/U` only while `on_shift = true`) | — | — | `R` (all) | **Strict location privacy (`GAP-021`):** No recycler sees another recycler's coordinates; kitchen has **zero access**. Auto-deleted on shift end and purged after 24 h. |
+| `recycler_locations` | — | — | `R, C, U, D` (self only; `C/U` only while `on_shift = true`) | — | — | `R` (all) | **Strict location privacy (`GAP-021`):** No recycler sees another recycler's coordinates; kitchen has **zero access**. Auto-deleted on shift end and purged after 24 h. From `0011` (not applied) the server sets `updated_at` on every write and ignores the client value. |
 | `events` | — | `R` (own actor) | `R` (own actor) | `R` (own actor) | — | `R` (all) | **Read-only for clients.** Populated exclusively by server functions and triggers using `now()` (`GAP-024`). `actor_id` is `NULL` for system-originated events (offer creation, expiry, escalation exhaustion, cancellation closure). |
 
 ---
 
 ## 3. Security-Definer Functions & `GRANT EXECUTE` Matrix (`0002`–`0004`, `0010`; guards updated by `0006`)
 
-Every function below is defined with `SECURITY DEFINER` (except `server_time()`, which reads no data), `SET search_path = ''`, and `REVOKE ALL FROM PUBLIC, anon`.
+Every function below is defined with `SECURITY DEFINER` (except `server_time()` and `trg_fn_recycler_locations_stamp()`, which read no tables), `SET search_path = ''`, and `REVOKE ALL FROM PUBLIC, anon`.
 
 | Function Signature | `GRANT EXECUTE` | Enforced Caller Role Check | Purpose |
 | --- | --- | --- | --- |
@@ -61,10 +62,11 @@ Every function below is defined with `SECURITY DEFINER` (except `server_time()`,
 | `public.current_user_org_id()` | `authenticated` | Any authenticated user | Returns `public.profiles.org_id` for `auth.uid()`. |
 | `public.is_user_on_shift()` | `authenticated` | Any authenticated user | Returns `COALESCE(public.profiles.on_shift, false)` for `auth.uid()`. |
 | `public.cleanup_location_on_shift_end()` | None (trigger only) | Fired by `profiles` trigger | Deletes `recycler_locations` row when `on_shift` becomes `false`. |
+| `public.trg_fn_recycler_locations_stamp()` *(`0011`, not applied)* | None (trigger only) | Fired `BEFORE INSERT OR UPDATE` on `recycler_locations` | Sets `updated_at = now()`, replacing any client value. |
 | `public.purge_stale_recycler_locations()` | None (`service_role` / `postgres`) | Server maintenance / `pg_cron` | Deletes `recycler_locations` for off-shift users or older than 24 h (`0003`; scheduled hourly by `0005`). |
 | `public.offer_window()` | `authenticated`, `service_role` | Read-only constant | Returns acceptance timer duration (`interval '30 seconds'`). |
 | `public.max_offers_per_request()` | `authenticated`, `service_role` | Read-only constant | Returns max sequential offers per request (`5`). |
-| `public.location_max_age()` | `authenticated`, `service_role` | Read-only constant | Returns maximum recycler location age for dispatch eligibility (`interval '15 minutes'`). |
+| `public.location_max_age()` | `authenticated`, `service_role` | Read-only constant | Returns maximum recycler location age for dispatch eligibility (`interval '15 minutes'`; `interval '3 minutes'` from `0011`, not applied). |
 | `public.dispatch_next_offer(p_request_id uuid)` | `service_role` *(internal)* | Internal / server only | Locks request (then any pending offer), selects nearest on-shift recycler within 5 km with location `updated_at >= now() - location_max_age()` not yet offered, creates `offered` row (`offered_at = clock_timestamp()`, `expires_at = clock_timestamp() + offer_window()`; `offer_created` event with `actor_id = NULL`), or marks request `expired`. |
 | `public.trg_fn_bins_fill_level_event()` | None (trigger only) | Fired by `bins` trigger | Logs `fill_level_changed:<level>` in `public.events`. |
 | `public.trg_fn_pickup_requests_after_insert()` | None (trigger only) | Fired by `pickup_requests` trigger | Logs `request_created` in `public.events` and calls `dispatch_next_offer(NEW.id)`. |

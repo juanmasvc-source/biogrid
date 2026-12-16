@@ -3,13 +3,15 @@
 -- ============================================================================
 -- BioGrid automated SQL checks (RLS, dispatch, custody, reception).
 --
--- Prerequisites: migrations 0001-0004, 0006, 0007 and 0010, supabase/seed.sql,
--- dev_setup.sql (0005 is not needed; 0008 does nothing without pg_cron).
+-- Prerequisites: migrations 0001-0004, 0006, 0007, 0010 and 0011,
+-- supabase/seed.sql, dev_setup.sql (0005 is not needed; 0008 does nothing
+-- without pg_cron).
 --
--- EXPECTED: 59 rows (56 check ids; R01 reports 4 rows, R01a-R01d). EVERY row
--- must PASS. Without 0010, O01-O05 fail. Without 0007, G06 fails. Without 0006, RLS
--- checks fail with 42P17 (infinite recursion in policy) and the G checks and
--- Q08 fail because a user without a profile passes the 0004 role guards.
+-- EXPECTED: 60 rows (57 check ids; R01 reports 4 rows, R01a-R01d). EVERY row
+-- must PASS. Without 0011, D13-D15 and D17 fail. Without 0010, O01-O05 fail.
+-- Without 0007, G06 fails. Without 0006, RLS checks fail with 42P17 (infinite
+-- recursion in policy) and the G checks and Q08 fail because a user without a
+-- profile passes the 0004 role guards.
 -- Usage: paste the whole file into the Supabase SQL Editor and run it once.
 -- The last statement returns one table: id, descripción, esperado, resultado,
 -- mensaje.
@@ -119,8 +121,17 @@ BEGIN
   -- FAKE DATA near Null Island: R1 ~157 m and R2 ~471 m from Bin Alpha.
   INSERT INTO public.recycler_locations (user_id, location, updated_at)
   VALUES
-    (c_r1, extensions.ST_GeogFromText('SRID=4326;POINT(0.0020 0.0020)'), now() - p_r1_age),
-    (c_r2, extensions.ST_GeogFromText('SRID=4326;POINT(0.0040 0.0040)'), now() - p_r2_age);
+    (c_r1, extensions.ST_GeogFromText('SRID=4326;POINT(0.0020 0.0020)'), now()),
+    (c_r2, extensions.ST_GeogFromText('SRID=4326;POINT(0.0040 0.0040)'), now());
+
+  -- The 0011 trigger stamps every write with now(), so it is switched off only
+  -- while ageing the rows. Each check rolls this back with everything else.
+  IF p_r1_age <> interval '0' OR p_r2_age <> interval '0' THEN
+    ALTER TABLE public.recycler_locations DISABLE TRIGGER trg_recycler_locations_stamp;
+    UPDATE public.recycler_locations SET updated_at = now() - p_r1_age WHERE user_id = c_r1;
+    UPDATE public.recycler_locations SET updated_at = now() - p_r2_age WHERE user_id = c_r2;
+    ALTER TABLE public.recycler_locations ENABLE TRIGGER trg_recycler_locations_stamp;
+  END IF;
 
   UPDATE public.bins
   SET fill_level = 'p80_90', clean_confirmed = true
@@ -1028,7 +1039,7 @@ DECLARE
   v_ok boolean := false; v_msg text; v_req uuid; v_status text; v_offers text; v_events integer;
 BEGIN
   BEGIN
-    PERFORM pg_temp.bg_fixture(interval '16 minutes', interval '16 minutes');
+    PERFORM pg_temp.bg_fixture(interval '5 minutes', interval '5 minutes');
     v_req := pg_temp.bg_new_request();
     SELECT status::text INTO v_status FROM public.pickup_requests WHERE id = v_req;
     v_offers := pg_temp.bg_offers(v_req);
@@ -1041,7 +1052,7 @@ BEGIN
     WHEN SQLSTATE 'BG001' THEN NULL;
     WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
   END;
-  PERFORM pg_temp.bg_report('D13', 'locations older than 15 min receive no offer', 'no offers, request expired', v_ok, v_msg);
+  PERFORM pg_temp.bg_report('D13', 'a 5 min old location receives no offer (limit 3 min)', 'no offers, request expired', v_ok, v_msg);
 END;
 $t$;
 
@@ -1050,7 +1061,7 @@ DECLARE
   v_ok boolean := false; v_msg text; v_req uuid; v_offers text;
 BEGIN
   BEGIN
-    PERFORM pg_temp.bg_fixture(interval '16 minutes', interval '0');
+    PERFORM pg_temp.bg_fixture(interval '5 minutes', interval '0');
     v_req := pg_temp.bg_new_request();
     v_offers := pg_temp.bg_offers(v_req);
     v_ok := v_offers = '1:R2:offered';
@@ -1069,7 +1080,7 @@ DECLARE
   v_ok boolean := false; v_msg text; v_req uuid; v_offers text;
 BEGIN
   BEGIN
-    PERFORM pg_temp.bg_fixture(interval '14 minutes', interval '14 minutes');
+    PERFORM pg_temp.bg_fixture(interval '1 minute', interval '1 minute');
     v_req := pg_temp.bg_new_request();
     v_offers := pg_temp.bg_offers(v_req);
     v_ok := v_offers = '1:R1:offered';
@@ -1079,7 +1090,46 @@ BEGIN
     WHEN SQLSTATE 'BG001' THEN NULL;
     WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
   END;
-  PERFORM pg_temp.bg_report('D15', 'a 14 min old location still receives offers', '1:R1:offered', v_ok, v_msg);
+  PERFORM pg_temp.bg_report('D15', 'a 1 min old location still receives offers', '1:R1:offered', v_ok, v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  c_r1 constant uuid := '99999999-0000-4000-8000-000000000002';
+  v_ok boolean := false; v_msg text; v_updated timestamptz; v_inserted timestamptz;
+BEGIN
+  BEGIN
+    PERFORM pg_temp.bg_fixture();
+    PERFORM pg_temp.bg_claims(c_r1);
+    SET LOCAL ROLE authenticated;
+
+    -- Forged future time on an existing row, then forged past time on a new one.
+    UPDATE public.recycler_locations
+    SET updated_at = now() + interval '1 day'
+    WHERE user_id = c_r1
+    RETURNING updated_at INTO v_updated;
+
+    DELETE FROM public.recycler_locations WHERE user_id = c_r1;
+    INSERT INTO public.recycler_locations (user_id, location, updated_at)
+    VALUES (
+      c_r1,
+      extensions.ST_GeogFromText('SRID=4326;POINT(0.0020 0.0020)'),
+      now() - interval '1 day'
+    )
+    RETURNING updated_at INTO v_inserted;
+    RESET ROLE;
+
+    v_ok := COALESCE(v_updated = now() AND v_inserted = now(), false);
+    v_msg := format('after update: now()%s; after insert: now()%s',
+      CASE WHEN v_updated = now() THEN '' ELSE ' + ' || (v_updated - now())::text END,
+      CASE WHEN v_inserted = now() THEN '' ELSE ' + ' || (v_inserted - now())::text END);
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('D17', 'the server replaces a client updated_at on locations', 'now() on insert and update', v_ok, v_msg);
 END;
 $t$;
 
