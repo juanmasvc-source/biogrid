@@ -9,7 +9,7 @@ This is the master engineering and context reference for all AI agents and contr
 ## 1. Purpose & Current Phase
 
 - **Mission:** Build the **BioGrid App**, a geolocation-based dispatch and QR batch-traceability platform connecting commercial/campus kitchens, base recyclers, a co-located anaerobic digestion and purification plant, and clean-gas buyers/distributors.
-- **Current phase:** **MVP (Dec 2026–Jan 2027)** — `ADR-0001` accepted; database closed at `0008`; first app slice in `app/` (login, role routing, kitchen screen).
+- **Current phase:** **MVP (Dec 2026–Jan 2027)** — `ADR-0001` accepted; app in `app/` with login, role routing, kitchen screen, and recycler screen (shift, offers, accepted pickup).
 - **Discipline:** Advance one approved vertical slice at a time; never create external accounts or push without explicit maintainer confirmation.
 
 ---

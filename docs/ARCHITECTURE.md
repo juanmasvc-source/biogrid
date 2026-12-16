@@ -142,13 +142,19 @@ app/src/
   kitchen/         Kitchen feature: rules, Supabase calls, data hook, bin card
   lib/             Supabase client and hand-written database types
   pages/           One component per full screen
+  recycler/        Recycler feature: shift and location, offers, accepted pickups
 ```
 
 - **One folder per role feature.** Screens call Supabase only through their feature's API module (`kitchen/kitchenApi.ts`), which turns errors into plain Spanish messages. Business rules (`kitchen/pickupRules.ts`) are pure functions with tests next to them (`*.test.ts`).
 - **Types:** `lib/database.types.ts` is written by hand from the migrations and lists only the columns clients may write. Update it with every schema change.
 - **Route guards are navigation only.** RLS and the RPC role guards enforce access on the server.
-- **Live updates:** `0009` (drafted, not applied) publishes `bins` and `pickup_requests` to Realtime. The app treats an event only as a signal to re-read the columns it shows, and also re-reads every 15 seconds, so it works without `0009`.
+- **Live updates:** `0009` publishes `bins` and `pickup_requests` to Realtime, and `0010` (drafted, not applied) adds `pickup_offers`. The app treats an event only as a signal to re-read the columns it shows. It also polls: every 15 seconds on the kitchen screen and every 5 seconds on the recycler screen while on shift.
 - **Clean confirmation:** reporting a different fill level clears `clean_confirmed`, and both controls are locked while a request is active. This is an app rule; the database does not enforce it.
+- **Shift and location (`recycler/useShift.ts`):** the recycler reads why the location is used before the browser asks for permission. While on shift with the app open, the position is sent every 60 seconds and when the app becomes visible again. Ending the shift stops the reports, and the `0003` trigger deletes the row. Signing out or closing the app does **not** end the shift: the last position stays eligible for dispatch for up to 15 minutes and is purged after 24 hours. Coordinates are never logged or shown.
+- **Development location:** `VITE_DEV_FAKE_LOCATION` replaces the GPS only when `import.meta.env.DEV` is true. Production builds drop that code and do not contain the value.
+- **Offers (`recycler/useRecyclerWork.ts`):** `get_my_pending_offer()` returns only the deadline, rounded distance, and zone. The countdown corrects the device clock with `server_time()` and is display only; `accept_offer` and `decline_offer` decide. One second after an offer runs out, the app calls `process_expired_offers()` as a fallback for the cron job.
+- **Map link:** after acceptance, "Abrir en el mapa" opens Google Maps in a new tab with the bin coordinates in the URL. There is no embedded map and no API key, but Google receives the bin location (not the recycler's).
+- **No alerts outside the app (`GAP-025`, pending):** offers appear only while the recycler screen is open. There is no Web Push, sound, or vibration yet, so a recycler with the phone locked or in another app will miss the 30-second offer.
 
 ### Still Open (Pre-Scaffold / Follow-up ADRs)
 - **Frontend hosting, CI/CD & observability:** Open (to decide at MVP scaffold).

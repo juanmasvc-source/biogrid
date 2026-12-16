@@ -1,0 +1,97 @@
+import type { Database } from '../lib/database.types';
+import { OFFLINE, requestErrorMessage } from '../lib/requestErrors';
+import { serverNow, syncServerClock } from '../lib/serverClock';
+import { supabase } from '../lib/supabase';
+import type { OfferAnswer } from './offerRules';
+import type { Position } from './position';
+
+type Functions = Database['public']['Functions'];
+export type PendingOffer = Functions['get_my_pending_offer']['Returns'][number];
+export type ActivePickup = Functions['get_my_active_pickup']['Returns'][number];
+
+export interface RecyclerWork {
+  offer: PendingOffer | null;
+  pickups: ActivePickup[];
+}
+
+/** Message for the user, or null on success. */
+export async function updateShift(userId: string, onShift: boolean): Promise<string | null> {
+  if (!supabase) return OFFLINE;
+  const failed = 'No pudimos cambiar tu turno. Vuelve a intentar.';
+  const { data, error, status } = await supabase
+    .from('profiles')
+    .update({ on_shift: onShift, updated_at: new Date().toISOString() })
+    .eq('id', userId)
+    .select('id');
+  if (error) return requestErrorMessage(status, failed);
+  return data.length === 0 ? failed : null;
+}
+
+/** Replaces the caller's own location row. RLS rejects it when off shift. */
+export async function sendLocation(userId: string, position: Position): Promise<boolean> {
+  if (!supabase) return false;
+  // Dispatch ignores locations older than 15 minutes, so a wrong device clock
+  // must not reach updated_at.
+  await syncServerClock();
+  const { error } = await supabase.from('recycler_locations').upsert({
+    user_id: userId,
+    location: `SRID=4326;POINT(${position.longitude} ${position.latitude})`,
+    updated_at: new Date(serverNow()).toISOString(),
+  });
+  return !error;
+}
+
+/** Current offer and accepted pickups; null when they could not be loaded. */
+export async function fetchRecyclerWork(): Promise<RecyclerWork | null> {
+  if (!supabase) return null;
+  const [offer, pickups] = await Promise.all([
+    supabase.rpc('get_my_pending_offer'),
+    supabase.rpc('get_my_active_pickup'),
+  ]);
+  if (offer.error || pickups.error) return null;
+  // The countdown needs the server clock before the offer is shown.
+  if (offer.data.length > 0) await syncServerClock();
+  return { offer: offer.data[0] ?? null, pickups: pickups.data };
+}
+
+export async function answerOffer(
+  offerId: string,
+  action: 'accept' | 'decline',
+): Promise<{ answer: OfferAnswer } | { error: string }> {
+  if (!supabase) return { error: OFFLINE };
+  const { data, error, status } = await supabase.rpc(
+    action === 'accept' ? 'accept_offer' : 'decline_offer',
+    { p_offer_id: offerId },
+  );
+  if (error) {
+    return {
+      error: requestErrorMessage(status, 'No pudimos enviar tu respuesta. Vuelve a intentar.'),
+    };
+  }
+  return { answer: data };
+}
+
+/** Fallback for the server job: closes overdue offers and escalates them. */
+export async function processExpiredOffers(): Promise<void> {
+  await supabase?.rpc('process_expired_offers');
+}
+
+/** Calls `onChange` when an offer addressed to the caller changes. */
+export function subscribeToOffers(userId: string, onChange: () => void): () => void {
+  const client = supabase;
+  if (!client) return () => {};
+  const channel = client
+    .channel(`recycler:${userId}`)
+    .on(
+      'postgres_changes',
+      {
+        event: '*',
+        schema: 'public',
+        table: 'pickup_offers',
+        filter: `recycler_id=eq.${userId}`,
+      },
+      onChange,
+    )
+    .subscribe();
+  return () => void client.removeChannel(channel);
+}

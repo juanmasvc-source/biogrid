@@ -3,11 +3,11 @@
 -- ============================================================================
 -- BioGrid automated SQL checks (RLS, dispatch, custody, reception).
 --
--- Prerequisites: migrations 0001-0004, 0006 and 0007, supabase/seed.sql,
+-- Prerequisites: migrations 0001-0004, 0006, 0007 and 0010, supabase/seed.sql,
 -- dev_setup.sql (0005 is not needed; 0008 does nothing without pg_cron).
 --
--- EXPECTED: 54 rows (51 check ids; R01 reports 4 rows, R01a-R01d). After 0006
--- and 0007, EVERY row must PASS. Without 0007, G06 fails. Without 0006, RLS
+-- EXPECTED: 59 rows (56 check ids; R01 reports 4 rows, R01a-R01d). EVERY row
+-- must PASS. Without 0010, O01-O05 fail. Without 0007, G06 fails. Without 0006, RLS
 -- checks fail with 42P17 (infinite recursion in policy) and the G checks and
 -- Q08 fail because a user without a profile passes the 0004 role guards.
 -- Usage: paste the whole file into the Supabase SQL Editor and run it once.
@@ -24,7 +24,7 @@
 -- Id groups: P = positive controls, R = RLS isolation, D = dispatch,
 --            Q = QR custody and plant reception, G = role guards for an
 --            authenticated user without a profile (0006), and plant-only
---            policy helpers (0007).
+--            policy helpers (0007), O = recycler offer RPCs (0010).
 --
 -- Limitation: one session cannot test true concurrency. D03-D06 cover the
 -- "two recyclers" rule sequentially and through the unique index.
@@ -1552,7 +1552,171 @@ END;
 $t$;
 
 -- ============================================================================
--- 7. Result table (must stay the last statement)
+-- 7. O: recycler offer lookup and server clock (0010)
+-- ============================================================================
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text; v_req uuid; v_row record; v_keys text;
+  v_offer uuid; v_expires timestamptz; v_dist integer; v_zone text;
+  v_n integer; v_other integer;
+BEGIN
+  BEGIN
+    PERFORM pg_temp.bg_fixture();
+    v_req := pg_temp.bg_new_request();
+    SELECT o.id, o.expires_at, o.approx_distance_m
+    INTO v_offer, v_expires, v_dist
+    FROM public.pickup_offers AS o
+    WHERE o.request_id = v_req AND o.rank = 1;
+    SELECT org.zone_label INTO v_zone
+    FROM public.organizations AS org
+    WHERE org.id = '11111111-1111-4111-8111-111111111101';
+
+    PERFORM pg_temp.bg_claims('99999999-0000-4000-8000-000000000002');
+    SET LOCAL ROLE authenticated;
+    SELECT count(*) INTO v_n FROM public.get_my_pending_offer();
+    SELECT * INTO v_row FROM public.get_my_pending_offer();
+    RESET ROLE;
+
+    PERFORM pg_temp.bg_claims('99999999-0000-4000-8000-000000000003');
+    SET LOCAL ROLE authenticated;
+    SELECT count(*) INTO v_other FROM public.get_my_pending_offer();
+    RESET ROLE;
+
+    -- The exact column list proves that nothing else is exposed.
+    SELECT string_agg(k, ',' ORDER BY k) INTO v_keys
+    FROM jsonb_object_keys(to_jsonb(v_row)) AS k;
+
+    v_ok := v_n = 1 AND v_other = 0
+      AND v_row.offer_id = v_offer AND v_row.expires_at = v_expires
+      AND v_row.approx_distance_m = v_dist AND v_row.zone_label = v_zone
+      AND v_keys = 'approx_distance_m,expires_at,offer_id,zone_label';
+    v_msg := format('R1 rows=%s, R2 rows=%s, distance=%s, zone=%s, columns=%s',
+      v_n, v_other, v_row.approx_distance_m, v_row.zone_label, v_keys);
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('O01', 'only the addressed recycler sees their pending offer', '1 row for R1, 0 for R2, 4 safe columns', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text; v_req uuid; v_before integer; v_after integer;
+BEGIN
+  BEGIN
+    PERFORM pg_temp.bg_fixture();
+    v_req := pg_temp.bg_new_request();
+
+    PERFORM pg_temp.bg_claims('99999999-0000-4000-8000-000000000002');
+    SET LOCAL ROLE authenticated;
+    SELECT count(*) INTO v_before FROM public.get_my_pending_offer();
+    RESET ROLE;
+
+    -- Past its deadline, but not yet closed by process_expired_offers().
+    PERFORM pg_temp.bg_age_offers(v_req, interval '31 seconds');
+
+    SET LOCAL ROLE authenticated;
+    SELECT count(*) INTO v_after FROM public.get_my_pending_offer();
+    RESET ROLE;
+
+    v_ok := v_before = 1 AND v_after = 0;
+    v_msg := format('before=%s, after deadline=%s', v_before, v_after);
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('O02', 'recycler does not see an offer past its deadline', '1 row before, 0 after', v_ok, v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text; v_state text; v_n integer;
+BEGIN
+  BEGIN
+    -- Kitchen user.
+    PERFORM pg_temp.bg_claims('99999999-0000-4000-8000-000000000001');
+    SET LOCAL ROLE authenticated;
+    BEGIN
+      SELECT count(*) INTO v_n FROM public.get_my_pending_offer();
+      v_msg := 'call was allowed';
+    EXCEPTION WHEN OTHERS THEN
+      v_state := SQLSTATE;
+      v_msg := SQLSTATE || ': ' || SQLERRM;
+    END;
+    v_ok := COALESCE(v_state = '42501', false) AND v_msg LIKE '%role required%';
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('O03', 'kitchen cannot call get_my_pending_offer', 'ERROR 42501 role required', v_ok, v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text; v_state text; v_n integer;
+BEGIN
+  BEGIN
+    -- Authenticated user that has no row in public.profiles.
+    PERFORM pg_temp.bg_claims('99999999-0000-4000-8000-0000000000ff');
+    SET LOCAL ROLE authenticated;
+    BEGIN
+      SELECT count(*) INTO v_n FROM public.get_my_pending_offer();
+      v_msg := 'call was allowed';
+    EXCEPTION WHEN OTHERS THEN
+      v_state := SQLSTATE;
+      v_msg := SQLSTATE || ': ' || SQLERRM;
+    END;
+    v_ok := COALESCE(v_state = '42501', false) AND v_msg LIKE '%role required%';
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('O04', 'user without a profile cannot call get_my_pending_offer', 'ERROR 42501 role required', v_ok, v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text; v_state text; v_time timestamptz;
+BEGIN
+  BEGIN
+    PERFORM pg_temp.bg_claims('99999999-0000-4000-8000-000000000002');
+    SET LOCAL ROLE authenticated;
+    v_time := public.server_time();
+    RESET ROLE;
+
+    PERFORM set_config('request.jwt.claims', '{"role":"anon"}', true);
+    PERFORM set_config('request.jwt.claim.sub', '', true);
+    SET LOCAL ROLE anon;
+    BEGIN
+      PERFORM public.server_time();
+      v_state := 'allowed';
+    EXCEPTION WHEN OTHERS THEN
+      v_state := SQLSTATE;
+    END;
+    RESET ROLE;
+
+    v_ok := COALESCE(v_time = now(), false) AND v_state = '42501';
+    v_msg := format('authenticated matches now()=%s, anon=%s', v_time = now(), v_state);
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('O05', 'server_time is for signed-in users only', 'now() for authenticated; anon 42501', v_ok, v_msg);
+END;
+$t$;
+
+-- ============================================================================
+-- 8. Result table (must stay the last statement)
 -- ============================================================================
 SELECT
   r.id,

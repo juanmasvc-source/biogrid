@@ -18,20 +18,30 @@ In the **biogrid-dev** SQL Editor, run each file in full, in this order:
 8. `supabase/seed.sql`
 9. `supabase/tests/dev_setup.sql` — creates 5 fake users and profiles (safe to re-run)
 10. `supabase/migrations/0009_realtime_publication.sql` — live updates for the app; the checks do not need it
-11. `supabase/tests/run_all_checks.sql` — returns one table: `id`, `descripción`, `esperado`, `resultado` (`PASS`/`FAIL`), `mensaje`
+11. `supabase/migrations/0010_recycler_offer_rpcs.sql` — recycler offer lookup and server clock
+12. `supabase/tests/run_all_checks.sql` — returns one table: `id`, `descripción`, `esperado`, `resultado` (`PASS`/`FAIL`), `mensaje`
 
-If the project is already set up, run only the migrations it is missing and then step 11.
+If the project is already set up, run only the migrations it is missing and then step 12.
 
-After `0007`, the table has **54 rows** (51 check ids; `R01` reports 4 rows) and **every row must be `PASS`**. `0005` is **not needed**: the checks call `process_expired_offers()` directly. Do not enable `pg_cron` in `biogrid-dev`. `dev_setup.sql` refuses to run when BioGrid cron jobs exist (a sign of production) or when the project has users outside `@example.invalid`.
+After `0010`, the table has **59 rows** (56 check ids; `R01` reports 4 rows) and **every row must be `PASS`**. `0005` is **not needed**: the checks call `process_expired_offers()` directly. Do not enable `pg_cron` in `biogrid-dev`. `dev_setup.sql` refuses to run when BioGrid cron jobs exist (a sign of production) or when the project has users outside `@example.invalid`.
 
 ## Users for the app
 
-`dev_app_users.sql` creates the profiles of three fake users that can log in to the app. First create `kitchen.dev@example.invalid`, `recycler.dev@example.invalid` and `plant.dev@example.invalid` in the **biogrid-dev** dashboard (Authentication, with "Auto Confirm User") with passwords of your choice. Never store those passwords in the repository. The file ends with an optional block that gives the recycler a fake location; without it every pickup request expires at once.
+`dev_app_users.sql` creates the profiles of three fake users that can log in to the app. First create `kitchen.dev@example.invalid`, `recycler.dev@example.invalid` and `plant.dev@example.invalid` in the **biogrid-dev** dashboard (Authentication, with "Auto Confirm User") with passwords of your choice. Never store those passwords in the repository. A pickup request expires at once when no recycler on shift has a recent location: keep the recycler screen open with `VITE_DEV_FAKE_LOCATION` set (see `app/.env.example`), or run the optional block at the end of the file.
+
+An accepted pickup stays active until the QR scan exists in the app, and the bin stays locked meanwhile. To repeat the test, run this in **biogrid-dev**:
+
+```sql
+UPDATE public.pickup_requests
+SET status = 'cancelled', updated_at = now()
+WHERE bin_id = '22222222-2222-4222-8222-222222222201'
+  AND status IN ('pending_offer', 'accepted');
+```
 
 ## Reading the results
 
 - Every row should be `PASS`. For a `FAIL`, `mensaje` holds the SQLSTATE and error, or the values observed.
-- Id groups: `P` positive controls, `R` RLS isolation, `D` dispatch and timers, `Q` QR custody and reception, `G` role guards for a signed-in user without a profile and plant-only policy helpers (`G06`).
+- Id groups: `P` positive controls, `R` RLS isolation, `D` dispatch and timers, `Q` QR custody and reception, `G` role guards for a signed-in user without a profile and plant-only policy helpers (`G06`), `O` recycler offer lookup and server clock.
 - Each check is rolled back, so the script can be run repeatedly. Only session-temporary objects are created; identity sequences still advance.
 - If the dashboard warns about a destructive operation or a table without RLS, it refers to the temporary results table.
 

@@ -1,0 +1,40 @@
+import { describe, expect, it } from 'vitest';
+import { parseLatLon } from './position';
+import { canRetryLocation, shiftNotice } from './shiftRules';
+
+describe('shiftNotice', () => {
+  it('says nothing off shift, whatever the location status', () => {
+    expect(shiftNotice(false, 'shared')).toBeNull();
+    expect(shiftNotice(false, 'denied')).toBeNull();
+  });
+
+  it('confirms an active location', () => {
+    expect(shiftNotice(true, 'shared')?.tone).toBe('ok');
+    expect(canRetryLocation('shared')).toBe(false);
+  });
+
+  it('does not offer a retry while locating', () => {
+    expect(shiftNotice(true, 'locating')?.tone).toBe('neutral');
+    expect(canRetryLocation('locating')).toBe(false);
+  });
+
+  it.each(['denied', 'unavailable', 'send_failed'] as const)(
+    'warns that no offers will arrive when the location is %s',
+    (status) => {
+      const notice = shiftNotice(true, status);
+      expect(notice?.tone).toBe('err');
+      expect(notice?.text).toContain('no recibirás ofertas');
+      expect(canRetryLocation(status)).toBe(true);
+    },
+  );
+});
+
+describe('parseLatLon', () => {
+  it('reads latitude first', () => {
+    expect(parseLatLon('0.0020, 0.0030')).toEqual({ latitude: 0.002, longitude: 0.003 });
+  });
+
+  it.each([undefined, '', '1', '1,', 'a,b', '1,2,3', '91,0', '0,181'])('rejects %s', (raw) => {
+    expect(parseLatLon(raw)).toBeNull();
+  });
+});

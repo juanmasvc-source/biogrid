@@ -312,3 +312,112 @@ h1 {
   color: var(--mute);
   font-size: 0.92rem;
 }
+
+.switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 1.1rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.switch-track {
+  position: relative;
+  flex: none;
+  width: 60px;
+  height: 34px;
+  border-radius: 999px;
+  background: var(--mute);
+}
+
+.switch-track::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--bg);
+  transition: translate 0.15s;
+}
+
+.switch[aria-checked='true'] .switch-track {
+  background: var(--green);
+}
+
+.switch[aria-checked='true'] .switch-track::after {
+  translate: 26px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .switch-track::after {
+    transition: none;
+  }
+}
+
+.privacy {
+  margin: 8px 0 14px;
+  color: var(--mute);
+  font-size: 0.95rem;
+}
+
+.privacy p,
+.privacy ul {
+  margin: 0;
+}
+
+.privacy ul {
+  padding-left: 20px;
+}
+
+.offer {
+  border: 2px solid var(--green);
+}
+
+.offer-facts {
+  display: grid;
+  margin: 0;
+}
+
+.offer-facts strong {
+  font-size: 1.3rem;
+}
+
+.countdown {
+  margin: 12px 0;
+}
+
+.countdown strong {
+  font-size: 2.4rem;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.offer-actions {
+  display: grid;
+  gap: 10px;
+}
+
+.facts {
+  margin: 0 0 14px;
+}
+
+.facts dt {
+  color: var(--mute);
+  font-size: 0.92rem;
+}
+
+.facts dd {
+  margin: 0 0 8px;
+  font-weight: 600;
+}
