@@ -1,0 +1,41 @@
+import type { FillLevel, RequestStatus } from '../lib/database.types';
+
+export const FILL_OPTIONS: readonly { value: FillLevel; label: string }[] = [
+  { value: 'empty', label: 'Vacío' },
+  { value: 'p50', label: '50 %' },
+  { value: 'p75', label: '75 %' },
+  { value: 'p80_90', label: '80-90 %' },
+];
+
+export const REQUEST_STATUS: Record<
+  RequestStatus,
+  { text: string; tone: 'ok' | 'warn' | 'err' | 'neutral' }
+> = {
+  pending_offer: { text: 'Buscando recicladora', tone: 'warn' },
+  accepted: { text: 'Aceptada. Una recicladora pasará a recoger.', tone: 'ok' },
+  collected: { text: 'Recogida', tone: 'ok' },
+  expired: { text: 'Sin recicladora disponible. Puedes volver a solicitar.', tone: 'err' },
+  rejected_contaminated: {
+    text: 'No se recogió: había materiales no permitidos.',
+    tone: 'err',
+  },
+  cancelled: { text: 'Cancelada', tone: 'neutral' },
+};
+
+/** Same statuses as the one-active-request-per-bin index in migration 0001. */
+export function isActiveRequest(status: RequestStatus | null): boolean {
+  return status === 'pending_offer' || status === 'accepted';
+}
+
+/** Mirrors the server rules: the RLS insert policy and the one-active index. */
+export function canRequestPickup(bin: {
+  fill_level: FillLevel;
+  clean_confirmed: boolean;
+  requestStatus: RequestStatus | null;
+}): boolean {
+  return (
+    bin.fill_level === 'p80_90' &&
+    bin.clean_confirmed &&
+    !isActiveRequest(bin.requestStatus)
+  );
+}

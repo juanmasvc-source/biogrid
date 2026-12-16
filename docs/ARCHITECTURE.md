@@ -129,11 +129,30 @@ The core MVP stack was accepted in [ADR-0001](decisions/ADR-0001-mvp-technology-
 - **Push notifications & alerts:** **Web Push** (private VAPID key stored strictly server-side; only the public VAPID key appears in `.env.example` as an empty variable) with system/in-app sound; Capacitor fallback if insufficient on real devices (`GAP-025`).
 - **Authentication, RBAC & geolocation privacy:** **Supabase Auth** with mandatory **Row Level Security (RLS)** on every table; location captured only while on shift; proximity queries never expose a recycler's exact position to other roles (approximate distance only until acceptance, `GAP-021`).
 - **Location freshness risk:** a PWA in the background may stop reporting location. Dispatch therefore ignores recycler locations older than `public.location_max_age()` (15 min, `0004`); see the risk table in `ADR-0001`.
-- **Scheduled jobs (`0005`, applied 2026-12-14):** `pg_cron` runs `process_expired_offers()` every 10 seconds (Supabase supports 1–59 second schedules on Postgres 15.1.1.61 or later) and `purge_stale_recycler_locations()` hourly. `0008` (drafted, not applied) adds a daily job that deletes `cron.job_run_details` rows older than 7 days; it does nothing where `pg_cron` is not installed.
+- **Scheduled jobs (`0005`, applied 2026-12-14):** `pg_cron` runs `process_expired_offers()` every 10 seconds (Supabase supports 1–59 second schedules on Postgres 15.1.1.61 or later) and `purge_stale_recycler_locations()` hourly. `0008` (applied 2026-12-15) adds a daily job that deletes `cron.job_run_details` rows older than 7 days; it does nothing where `pg_cron` is not installed.
+
+### App Structure (`app/`)
+
+```text
+app/src/
+  App.tsx          Routes: /login, /cocina, /recicladora, /planta, /conexion (diagnostics)
+  assets/          App-size copy of the logo
+  auth/            Session and profile context, role -> route mapping, route guard
+  components/      Shared UI (brand bar with sign-out, message screen)
+  kitchen/         Kitchen feature: rules, Supabase calls, data hook, bin card
+  lib/             Supabase client and hand-written database types
+  pages/           One component per full screen
+```
+
+- **One folder per role feature.** Screens call Supabase only through their feature's API module (`kitchen/kitchenApi.ts`), which turns errors into plain Spanish messages. Business rules (`kitchen/pickupRules.ts`) are pure functions with tests next to them (`*.test.ts`).
+- **Types:** `lib/database.types.ts` is written by hand from the migrations and lists only the columns clients may write. Update it with every schema change.
+- **Route guards are navigation only.** RLS and the RPC role guards enforce access on the server.
+- **Live updates:** `0009` (drafted, not applied) publishes `bins` and `pickup_requests` to Realtime. The app treats an event only as a signal to re-read the columns it shows, and also re-reads every 15 seconds, so it works without `0009`.
+- **Clean confirmation:** reporting a different fill level clears `clean_confirmed`, and both controls are locked while a request is active. This is an app rule; the database does not enforce it.
 
 ### Still Open (Pre-Scaffold / Follow-up ADRs)
 - **Frontend hosting, CI/CD & observability:** Open (to decide at MVP scaffold).
 - **Map tile provider & geocoding:** Open (must minimize data usage and avoid leaking credentials).
-- **Detailed RBAC/RLS schema & location-privacy policy:** Initial schema, explicit grants, RLS policies (`docs/RLS-matrix.md`), and `ADR-0002` (`Status: Accepted` on 2026-12-13); migrations `0001`–`0006` applied; `0007` (plant-only policy helpers) drafted, to be verified in `biogrid-dev` before production (`GAP-009`, `GAP-021`).
+- **Detailed RBAC/RLS schema & location-privacy policy:** Initial schema, explicit grants, RLS policies (`docs/RLS-matrix.md`), and `ADR-0002` (`Status: Accepted` on 2026-12-13); migrations `0001`–`0008` applied (`GAP-009`, `GAP-021`).
 - **Operational edge-case designs:** Exhausted-queue fallback rules (`GAP-002`) and contamination rejection/dispute workflow (`GAP-003`).
 - **Supabase free-tier pausing mitigation:** Verify current free-tier terms and document restart/upgrade plan before field tests.

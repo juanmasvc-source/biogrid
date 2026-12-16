@@ -1,0 +1,263 @@
+/**
+ * Hand-written database types, derived from supabase/migrations/0001-0008.
+ * Update this file in the same change as any migration that alters the schema.
+ *
+ * Insert and Update types list only the columns that `authenticated` may
+ * write (column GRANTs). `never` means clients cannot perform that operation.
+ * PostGIS `geography` columns are typed `unknown`: clients must not read them.
+ */
+
+export type UserRole = 'kitchen' | 'recycler' | 'plant' | 'distributor' | 'admin';
+export type FillLevel = 'empty' | 'p50' | 'p75' | 'p80_90';
+export type RequestStatus =
+  | 'pending_offer'
+  | 'accepted'
+  | 'collected'
+  | 'expired'
+  | 'rejected_contaminated'
+  | 'cancelled';
+export type OfferStatus = 'offered' | 'accepted' | 'declined' | 'expired';
+export type BatchStatus =
+  | 'in_transit'
+  | 'arrived'
+  | 'weighed'
+  | 'fed_to_digester'
+  | 'disputed_contaminated';
+
+export type Database = {
+  public: {
+    Tables: {
+      organizations: {
+        Row: {
+          id: string;
+          name: string;
+          kind: 'kitchen' | 'plant' | 'recycler_assoc' | 'distributor' | 'admin';
+          zone_label: string | null;
+          location: unknown;
+          created_at: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      profiles: {
+        Row: {
+          id: string;
+          org_id: string | null;
+          role: UserRole;
+          display_name: string;
+          on_shift: boolean;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: never;
+        Update: {
+          display_name?: string;
+          on_shift?: boolean;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'profiles_org_id_fkey';
+            columns: ['org_id'];
+            isOneToOne: false;
+            referencedRelation: 'organizations';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      bins: {
+        Row: {
+          id: string;
+          org_id: string;
+          label: string;
+          qr_code: string;
+          fill_level: FillLevel;
+          clean_confirmed: boolean;
+          location: unknown;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: never;
+        Update: {
+          fill_level?: FillLevel;
+          clean_confirmed?: boolean;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'bins_org_id_fkey';
+            columns: ['org_id'];
+            isOneToOne: false;
+            referencedRelation: 'organizations';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      pickup_requests: {
+        Row: {
+          id: string;
+          bin_id: string;
+          status: RequestStatus;
+          created_by: string | null;
+          accepted_by: string | null;
+          accepted_at: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          bin_id: string;
+          created_by: string;
+        };
+        Update: {
+          status?: RequestStatus;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'pickup_requests_bin_id_fkey';
+            columns: ['bin_id'];
+            isOneToOne: false;
+            referencedRelation: 'bins';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      pickup_offers: {
+        Row: {
+          id: string;
+          request_id: string;
+          recycler_id: string;
+          rank: number;
+          approx_distance_m: number | null;
+          offered_at: string;
+          expires_at: string;
+          status: OfferStatus;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [
+          {
+            foreignKeyName: 'pickup_offers_request_id_fkey';
+            columns: ['request_id'];
+            isOneToOne: false;
+            referencedRelation: 'pickup_requests';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      batches: {
+        Row: {
+          id: string;
+          request_id: string;
+          qr_code: string;
+          picked_up_at: string;
+          arrived_at: string | null;
+          weight_kg: number | null;
+          tare_kg: number | null;
+          status: BatchStatus;
+          updated_at: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [
+          {
+            foreignKeyName: 'batches_request_id_fkey';
+            columns: ['request_id'];
+            isOneToOne: true;
+            referencedRelation: 'pickup_requests';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      recycler_locations: {
+        Row: {
+          user_id: string;
+          location: unknown;
+          updated_at: string;
+        };
+        Insert: {
+          user_id: string;
+          /** EWKT, e.g. `SRID=4326;POINT(lng lat)`. */
+          location: string;
+          updated_at?: string;
+        };
+        Update: {
+          location?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      events: {
+        Row: {
+          id: number;
+          entity: 'bin' | 'pickup_request' | 'pickup_offer' | 'batch';
+          entity_id: string;
+          type: string;
+          actor_id: string | null;
+          at: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+    };
+    Views: {
+      recycler_nearby_bins: {
+        Row: {
+          bin_id: string;
+          organization_name: string;
+          zone_label: string | null;
+          bin_label: string;
+          fill_level: FillLevel;
+          clean_confirmed: boolean;
+          approx_distance_m: number;
+          updated_at: string;
+        };
+        Relationships: [];
+      };
+    };
+    Functions: {
+      current_user_role: {
+        Args: Record<string, never>;
+        /** NULL when the user has no profile. */
+        Returns: UserRole | null;
+      };
+      accept_offer: {
+        Args: { p_offer_id: string };
+        Returns: 'accepted' | 'expired' | 'already_taken';
+      };
+      decline_offer: {
+        Args: { p_offer_id: string };
+        Returns: 'declined' | 'expired' | 'already_taken';
+      };
+      get_my_active_pickup: {
+        Args: Record<string, never>;
+        Returns: {
+          bin_label: string;
+          latitude: number | null;
+          longitude: number | null;
+          organization_name: string;
+        }[];
+      };
+      create_batch_from_qr: {
+        Args: { p_qr_code: string };
+        /** Id of the new batch. */
+        Returns: string;
+      };
+      receive_batch: {
+        Args: { p_batch_id: string; p_weight_kg: number; p_tare_kg?: number | null };
+        /** Id of the received batch. */
+        Returns: string;
+      };
+    };
+    Enums: {
+      user_role: UserRole;
+      fill_level: FillLevel;
+      request_status: RequestStatus;
+      offer_status: OfferStatus;
+      batch_status: BatchStatus;
+    };
+    CompositeTypes: Record<string, never>;
+  };
+};
