@@ -4,6 +4,7 @@ import { syncServerClock } from '../lib/serverClock';
 import { supabase } from '../lib/supabase';
 import type { OfferAnswer } from './offerRules';
 import type { Position } from './position';
+import { collectFailure, type CollectFailure } from './qrRules';
 
 type Functions = Database['public']['Functions'];
 export type PendingOffer = Functions['get_my_pending_offer']['Returns'][number];
@@ -79,6 +80,21 @@ export async function answerOffer(
     };
   }
   return { answer: data };
+}
+
+/**
+ * Sends the text read from the bin's QR (or typed by hand) as is. The server
+ * decides whether it matches an accepted pickup and records the batch.
+ */
+export async function collectBatch(
+  qrText: string,
+): Promise<{ batchId: string } | { failure: CollectFailure }> {
+  if (!supabase) return { failure: 'offline' };
+  const { data, error, status } = await supabase.rpc('create_batch_from_qr', {
+    p_qr_code: qrText,
+  });
+  if (error) return { failure: collectFailure(error.code, status) };
+  return { batchId: data };
 }
 
 /** Fallback for the server job: closes overdue offers and escalates them. */
