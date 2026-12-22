@@ -2,24 +2,15 @@
 
 ## Resume here
 
-**Real state (2026-12-15):**
-- **Database:** migrations `0001`–`0008` **applied** in production (`biogrid`); in `biogrid-dev`, all of them except `0005` (not needed there).
-- **Not applied in production:** `0009_realtime_publication.sql`, `0010_recycler_offer_rpcs.sql` and `0011_location_freshness_and_server_stamp.sql`. The recycler screen **needs `0010` and `0011`**. Checks `O01`–`O05`, `D17` and the new `D13`–`D15` have not been executed yet.
-- **App (in `main`):** login and the kitchen screen (`/cocina`) **tried by the maintainer in `biogrid-dev`**. The recycler screen (`/recicladora`: shift, location, offers, accepted pickup) was tried only against a local mock server. `/planta` is still a placeholder.
+**Real state (2026-12-22):**
+- **Database:** migrations `0001`–`0011` **applied** in production (`biogrid`) and in `biogrid-dev` (except `0005`, not needed there). **Confirmed by the maintainer (2026-12-22):** `run_all_checks.sql` returned 60 rows, all `PASS`, in `biogrid-dev`; then `0009`–`0011` were applied in production.
+- **App (in `main`):** login, the kitchen screen (`/cocina`) and the recycler screen (`/recicladora`: shift, location, offers, accepted pickup) **tried by the maintainer in `biogrid-dev`**; the two-browser trial (kitchen + recycler) worked (confirmed by the maintainer, 2026-12-22). `/planta` is still a placeholder.
 
 **Next steps (in order):**
-1. **Maintainer, in `biogrid-dev` only:**
-   1. In the SQL Editor, run `0009`, `0010` and `0011` in that order (all three are safe to run again), then `supabase/tests/run_all_checks.sql` (60 rows, all `PASS` expected).
-   2. Add `VITE_DEV_FAKE_LOCATION="0.0020,0.0020"` to `app/.env.local` and restart `npm --prefix app run dev`.
-   3. Open two different browsers (or one normal and one private window; tabs of the same browser share the session): kitchen user in one, recycler user in the other.
-   4. Recycler: turn on "Estoy en turno" if it is off and wait for "Ubicación activa".
-   5. Kitchen: report 80-90 %, confirm it is clean and request a pickup. The offer appears on the recycler screen with 30 seconds to answer.
-   6. Recycler: sign out, sign in again and check that the shift is off.
-   7. To repeat after accepting, use the reset query in `supabase/tests/README.md`.
-2. **Only if everything passes**, apply `0009`, `0010` and `0011` in production (`biogrid`), in that order.
-3. QR scan on the recycler screen (`create_batch_from_qr`), then the plant screen (weighing via `receive_batch`).
-4. Alerts outside the app (Web Push, sound) for recyclers (`GAP-025`): pending. Offers are only seen with the screen open.
-5. Team-dependent critical-path items in `docs/GAPS.md` (user interviews, lab outreach, regulatory consultation).
+1. QR scan on the recycler screen (`create_batch_from_qr`): needs maintainer confirmation before writing app code.
+2. Plant screen (weighing via `receive_batch`).
+3. Alerts outside the app (Web Push, sound) for recyclers (`GAP-025`): pending. Offers are only seen with the screen open.
+4. Team-dependent critical-path items in `docs/GAPS.md` (user interviews, lab outreach, regulatory consultation).
 
 **Known pending:** closing the tab without signing out leaves the shift on. The recycler can still be sent offers for up to 3 minutes after the last location report (with `0011`).
 
@@ -34,12 +25,12 @@
 - Read only `AGENTS.md` and `docs/STATE.md`.
 - Do not ask context questions already answered in the repo.
 - Work on one branch per task.
-- Never edit applied migrations (`0001`–`0008`); changes go in a new migration.
+- Never edit applied migrations (`0001`–`0011`); changes go in a new migration.
 
 ---
 
-- **Last updated:** 2026-12-15
-- **Current internal engineering phase:** **MVP (Dec 2026–Jan 2027)** — `ADR-0001` accepted (`us-west-2` Oregon); minimal PWA skeleton in `app/` pushed to `origin/main`; migrations `0001`–`0003` applied in Supabase (`2026-12-13`, `seed.sql` not loaded, open sign-up disabled); `0004_dispatch_functions.sql` and `0005_cron_jobs.sql` applied in Supabase without errors (`2026-12-14`, Postgres 17.12, 2 `pg_cron` jobs); `0006`–`0008` applied in `biogrid-dev` and production (`2026-12-15`); login, role routing, kitchen and recycler screens in `app/`; `ADR-0002` `Accepted` (2026-12-13).
+- **Last updated:** 2026-12-22
+- **Current internal engineering phase:** **MVP (Dec 2026–Jan 2027)** — `ADR-0001` accepted (`us-west-2` Oregon); minimal PWA skeleton in `app/` pushed to `origin/main`; migrations `0001`–`0003` applied in Supabase (`2026-12-13`, `seed.sql` not loaded, open sign-up disabled); `0004_dispatch_functions.sql` and `0005_cron_jobs.sql` applied in Supabase without errors (`2026-12-14`, Postgres 17.12, 2 `pg_cron` jobs); `0006`–`0008` applied in `biogrid-dev` and production (`2026-12-15`); `0009`–`0011` applied in both (`2026-12-22`); login, role routing, kitchen and recycler screens in `app/`; `ADR-0002` `Accepted` (2026-12-13).
 - **Competition status:** GSC **Phase 1 (IGNITE)** proposal submitted on **24 November 2026**; results expected **mid-December 2026**. In December 2026, GSC organizers communicated that teams may continue working on prototypes before results are released — **this does NOT mean advancing to GSC Phase 2; official results remain pending**. GSC **Phase 2 (BUILD, until 22 Feb 2027)** milestones are conditional on advancing; internal development, user interviews, and lab outreach continue regardless.
 
 ---
@@ -72,15 +63,16 @@
 - **MVP — SQL Test Runner for `biogrid-dev` (2026-12-14):** Added `supabase/tests/dev_setup.sql` (5 fake users and profiles, refuses to run where BioGrid cron jobs or non-test users exist), `run_all_checks.sql` (isolated, self-rolling-back PASS/FAIL checks) and `README.md` (order of use). Executed in `biogrid-dev` on 2026-12-15: all `PASS` after `0006`.
 - **MVP — `0006` RLS Recursion & Role-Guard Fix (drafted 2026-12-14, applied 2026-12-15):** Applied without errors in `biogrid-dev` (all checks `PASS`) and then in production: `supabase/migrations/0006_fix_rls_recursion_and_role_guards.sql` (7 caller-scoped helpers, 9 policies re-created with unchanged semantics, self-check against remaining subqueries, NULL-safe guards in `accept_offer`, `decline_offer`, `get_my_active_pickup`, `create_batch_from_qr`, `receive_batch`); added checks `G01`–`G05` to `run_all_checks.sql`; documented in `docs/RLS-matrix.md` (section 4) and `ADR-0002`.
 - **MVP — `0007` Plant-Only Helpers & `0008` Cron History Cleanup (2026-12-15, applied):** Applied both in `biogrid-dev` (all checks `PASS`) and in production, added check `G06`, and corrected the helper description in `docs/RLS-matrix.md` and `ADR-0002`.
-- **MVP — App Slice 1: Login, Role Routing & Kitchen Screen (2026-12-15):** Added the typed Supabase client, session and profile context, route guard, kitchen screen, 29 tests, `0009_realtime_publication.sql` (not applied) and `supabase/tests/dev_app_users.sql`. Structure documented in `docs/ARCHITECTURE.md` (section 5).
-- **MVP — App Slice 2: Recycler Shift & Offers (2026-12-15):** Added the recycler screen, `0010_recycler_offer_rpcs.sql` (not applied), checks `O01`–`O05`, and tests (58 in total). Documented in `docs/ARCHITECTURE.md` (section 5).
-- **MVP — Location Freshness & Server Stamp (2026-12-15):** Drafted `0011` (not applied), stopped sending the location time from the app, ended the shift on sign-out, and updated checks `D13`–`D15` and `D17`.
+- **MVP — App Slice 1: Login, Role Routing & Kitchen Screen (2026-12-15):** Added the typed Supabase client, session and profile context, route guard, kitchen screen, 29 tests, `0009_realtime_publication.sql` (applied 2026-12-22) and `supabase/tests/dev_app_users.sql`. Structure documented in `docs/ARCHITECTURE.md` (section 5).
+- **MVP — App Slice 2: Recycler Shift & Offers (2026-12-15):** Added the recycler screen, `0010_recycler_offer_rpcs.sql` (applied 2026-12-22), checks `O01`–`O05`, and tests (58 in total). Documented in `docs/ARCHITECTURE.md` (section 5).
+- **MVP — Location Freshness & Server Stamp (2026-12-15):** Drafted `0011`, stopped sending the location time from the app, ended the shift on sign-out, and updated checks `D13`–`D15` and `D17`.
+- **MVP — `0009`–`0011` Applied (2026-12-22):** Confirmed by the maintainer: `run_all_checks.sql` gave 60 `PASS` in `biogrid-dev`, the two-browser recycler trial (kitchen + recycler) worked there, and `0009`–`0011` were applied in production. Docs no longer mark them as not applied.
 
 ---
 
 ## In Progress
 
-- **MVP:** Migrations `0001`–`0008` live in Supabase (open sign-up disabled). Login and kitchen screen tried in `biogrid-dev`. Recycler screen built; its first trial in `biogrid-dev` needs `0010` and `0011`.
+- **MVP:** Migrations `0001`–`0011` live in Supabase (open sign-up disabled). Login, kitchen and recycler screens tried in `biogrid-dev`. Next slice: QR scan (`create_batch_from_qr`).
 
 ---
 
@@ -88,12 +80,13 @@
 
 1. **GSC Phase 1 results (mid-December 2026):** Determines whether we formally advance to GSC Phase 2 (BUILD); internal engineering proceeds either way.
 2. **Branch protection on GitHub:** Confirm `main` branch protection rules are enabled in repository settings before starting MVP PRs.
-3. **Open MVP design & ops items:** apply `0009`–`0011` (`biogrid-dev` first), shift left on when the tab is closed without signing out, push and sound alerts (`GAP-025`), DOM environment for component tests (`@testing-library/react` is installed but needs `jsdom` or similar, not approved yet), exhausted-queue operational notification (`GAP-002`), contamination rejection flow (`GAP-003`), frontend hosting/CI/CD, and map tile provider.
+3. **Open MVP design & ops items:** shift left on when the tab is closed without signing out, push and sound alerts (`GAP-025`), DOM environment for component tests (`@testing-library/react` is installed but needs `jsdom` or similar, not approved yet), exhausted-queue operational notification (`GAP-002`), contamination rejection flow (`GAP-003`), frontend hosting/CI/CD, and map tile provider.
 
 ---
 
 ## Recent Decisions
 
+- **2026-12-22:** `0009`–`0011` applied in `biogrid-dev` (60 checks `PASS`) and then in production. The immutability rule now covers `0001`–`0011`.
 - **2026-12-15:** Location freshness for dispatch drops from 15 to 3 minutes, location time is set only by the server (`0011`), and signing out ends the shift first.
 - **2026-12-15:** Before acceptance a recycler sees only distance, zone, and deadline. Countdowns use the server clock for display, and the server decides. The bin location opens in Google Maps through a plain link, without keys or embedded maps.
 - **2026-12-15:** `0007` and `0008` applied in both projects; the database is closed for now and work moves to the app. In the kitchen screen, changing the fill level clears the clean confirmation, and both are locked while a request is active.
