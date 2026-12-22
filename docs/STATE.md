@@ -3,8 +3,8 @@
 ## Resume here
 
 **Real state (2026-12-22):**
-- **Database:** migrations `0001`–`0011` **applied** in production (`biogrid`) and in `biogrid-dev` (except `0005`, not needed there). In `biogrid-dev`, `run_all_checks.sql` returned 60 rows, all `PASS` (maintainer report, 2026-12-22).
-- **App (in `main`):** login, the kitchen screen (`/cocina`) and the recycler screen (`/recicladora`: shift, location, offers, accepted pickup) **tried by the maintainer in `biogrid-dev`**. `/planta` is still a placeholder.
+- **Database:** migrations `0001`–`0011` **applied** in production (`biogrid`) and in `biogrid-dev` (except `0005`, not needed there). **Confirmed by the maintainer (2026-12-22):** `run_all_checks.sql` returned 60 rows, all `PASS`, in `biogrid-dev`; then `0009`–`0011` were applied in production.
+- **App (in `main`):** login, the kitchen screen (`/cocina`) and the recycler screen (`/recicladora`: shift, location, offers, accepted pickup) **tried by the maintainer in `biogrid-dev`**; the two-browser trial (kitchen + recycler) worked (confirmed by the maintainer, 2026-12-22). `/planta` is still a placeholder.
 
 **Next steps (in order):**
 1. QR scan on the recycler screen (`create_batch_from_qr`): needs maintainer confirmation before writing app code.
@@ -63,10 +63,10 @@
 - **MVP — SQL Test Runner for `biogrid-dev` (2026-12-14):** Added `supabase/tests/dev_setup.sql` (5 fake users and profiles, refuses to run where BioGrid cron jobs or non-test users exist), `run_all_checks.sql` (isolated, self-rolling-back PASS/FAIL checks) and `README.md` (order of use). Executed in `biogrid-dev` on 2026-12-15: all `PASS` after `0006`.
 - **MVP — `0006` RLS Recursion & Role-Guard Fix (drafted 2026-12-14, applied 2026-12-15):** Applied without errors in `biogrid-dev` (all checks `PASS`) and then in production: `supabase/migrations/0006_fix_rls_recursion_and_role_guards.sql` (7 caller-scoped helpers, 9 policies re-created with unchanged semantics, self-check against remaining subqueries, NULL-safe guards in `accept_offer`, `decline_offer`, `get_my_active_pickup`, `create_batch_from_qr`, `receive_batch`); added checks `G01`–`G05` to `run_all_checks.sql`; documented in `docs/RLS-matrix.md` (section 4) and `ADR-0002`.
 - **MVP — `0007` Plant-Only Helpers & `0008` Cron History Cleanup (2026-12-15, applied):** Applied both in `biogrid-dev` (all checks `PASS`) and in production, added check `G06`, and corrected the helper description in `docs/RLS-matrix.md` and `ADR-0002`.
-- **MVP — App Slice 1: Login, Role Routing & Kitchen Screen (2026-12-15):** Added the typed Supabase client, session and profile context, route guard, kitchen screen, 29 tests, `0009_realtime_publication.sql` (not applied) and `supabase/tests/dev_app_users.sql`. Structure documented in `docs/ARCHITECTURE.md` (section 5).
-- **MVP — App Slice 2: Recycler Shift & Offers (2026-12-15):** Added the recycler screen, `0010_recycler_offer_rpcs.sql` (not applied), checks `O01`–`O05`, and tests (58 in total). Documented in `docs/ARCHITECTURE.md` (section 5).
+- **MVP — App Slice 1: Login, Role Routing & Kitchen Screen (2026-12-15):** Added the typed Supabase client, session and profile context, route guard, kitchen screen, 29 tests, `0009_realtime_publication.sql` (applied 2026-12-22) and `supabase/tests/dev_app_users.sql`. Structure documented in `docs/ARCHITECTURE.md` (section 5).
+- **MVP — App Slice 2: Recycler Shift & Offers (2026-12-15):** Added the recycler screen, `0010_recycler_offer_rpcs.sql` (applied 2026-12-22), checks `O01`–`O05`, and tests (58 in total). Documented in `docs/ARCHITECTURE.md` (section 5).
 - **MVP — Location Freshness & Server Stamp (2026-12-15):** Drafted `0011`, stopped sending the location time from the app, ended the shift on sign-out, and updated checks `D13`–`D15` and `D17`.
-- **MVP — `0009`–`0011` Applied (2026-12-22):** Applied in `biogrid-dev` (60 checks, all `PASS`), recycler flow tried there by the maintainer, then applied in production. Docs no longer mark them as not applied.
+- **MVP — `0009`–`0011` Applied (2026-12-22):** Confirmed by the maintainer: `run_all_checks.sql` gave 60 `PASS` in `biogrid-dev`, the two-browser recycler trial (kitchen + recycler) worked there, and `0009`–`0011` were applied in production. Docs no longer mark them as not applied.
 
 ---
 
