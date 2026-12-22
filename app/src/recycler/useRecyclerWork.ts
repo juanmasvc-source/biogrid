@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { serverNow } from '../lib/serverClock';
 import { ANSWER_NOTICE, CLOSED_NOTICE, type Notice } from './offerRules';
-import { canSubmitCode, collectNotice, COLLECTED_NOTICE, singleFlight } from './qrRules';
+import { singleFlight } from '../lib/singleFlight';
+import { canSubmitCode, collectNotice, COLLECTED_NOTICE } from './qrRules';
 import {
   answerOffer,
   collectBatch,
