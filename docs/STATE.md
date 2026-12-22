@@ -2,12 +2,12 @@
 
 ## Resume here
 
-**Real state (2026-12-22):**
+**Real state (2026-12-22, after `feat/qr-scan`):**
 - **Database:** migrations `0001`–`0011` **applied** in production (`biogrid`) and in `biogrid-dev` (except `0005`, not needed there). **Confirmed by the maintainer (2026-12-22):** `run_all_checks.sql` returned 60 rows, all `PASS`, in `biogrid-dev`; then `0009`–`0011` were applied in production.
-- **App (in `main`):** login, the kitchen screen (`/cocina`) and the recycler screen (`/recicladora`: shift, location, offers, accepted pickup) **tried by the maintainer in `biogrid-dev`**; the two-browser trial (kitchen + recycler) worked (confirmed by the maintainer, 2026-12-22). `/planta` is still a placeholder.
+- **App (in `main`):** login, the kitchen screen (`/cocina`) and the recycler screen (`/recicladora`: shift, location, offers, accepted pickup) **tried by the maintainer in `biogrid-dev`**; the two-browser trial (kitchen + recycler) worked (confirmed by the maintainer, 2026-12-22). **QR collection** on the recycler screen (`create_batch_from_qr`, camera with `qr-scanner` plus a manual field) is built and passes the automated checks, but **has not been tried in `biogrid-dev` yet**. `/planta` is still a placeholder. No new migration was needed.
 
 **Next steps (in order):**
-1. QR scan on the recycler screen (`create_batch_from_qr`): needs maintainer confirmation before writing app code.
+1. **Maintainer, in `biogrid-dev`:** try QR collection. Accept a pickup as before, then on the recycler screen type the bin's `qr_code` in "¿No puedes escanear? Escribe el código" (or scan a QR that holds it, on `localhost` or HTTPS). Expect "Recolección registrada", the pickup card gone and the kitchen bin back to empty. Also try a wrong code (expect "no corresponde a tu recolección") and sending the same code again after success (expect "ya no está vigente").
 2. Plant screen (weighing via `receive_batch`).
 3. Alerts outside the app (Web Push, sound) for recyclers (`GAP-025`): pending. Offers are only seen with the screen open.
 4. Team-dependent critical-path items in `docs/GAPS.md` (user interviews, lab outreach, regulatory consultation).
@@ -67,12 +67,13 @@
 - **MVP — App Slice 2: Recycler Shift & Offers (2026-12-15):** Added the recycler screen, `0010_recycler_offer_rpcs.sql` (applied 2026-12-22), checks `O01`–`O05`, and tests (58 in total). Documented in `docs/ARCHITECTURE.md` (section 5).
 - **MVP — Location Freshness & Server Stamp (2026-12-15):** Drafted `0011`, stopped sending the location time from the app, ended the shift on sign-out, and updated checks `D13`–`D15` and `D17`.
 - **MVP — `0009`–`0011` Applied (2026-12-22):** Confirmed by the maintainer: `run_all_checks.sql` gave 60 `PASS` in `biogrid-dev`, the two-browser recycler trial (kitchen + recycler) worked there, and `0009`–`0011` were applied in production. Docs no longer mark them as not applied.
+- **MVP — App Slice 3: QR Collection (2026-12-22):** Added the "Recoger con QR" card on the recycler screen (camera through `qr-scanner` after a Spanish explanation, plus a manual field), `collectBatch` calling `create_batch_from_qr`, Spanish messages for a wrong code, a pickup no longer active, and connection or session errors, and a single-request guard against double scans and clicks. 14 new tests (77 in total). No migration needed.
 
 ---
 
 ## In Progress
 
-- **MVP:** Migrations `0001`–`0011` live in Supabase (open sign-up disabled). Login, kitchen and recycler screens tried in `biogrid-dev`. Next slice: QR scan (`create_batch_from_qr`).
+- **MVP:** Migrations `0001`–`0011` live in Supabase (open sign-up disabled). Login, kitchen and recycler screens tried in `biogrid-dev`. QR collection built, waiting for the maintainer's trial in `biogrid-dev`. Next slice: plant screen (`receive_batch`).
 
 ---
 
@@ -86,6 +87,7 @@
 
 ## Recent Decisions
 
+- **2026-12-22:** QR collection: the app never judges the code; it sends the text as read to `create_batch_from_qr` and only re-reads the accepted pickups to word the server's `P0002` answer. `qr-scanner` (approved by the maintainer) is loaded on demand, and the camera is off unless the recycler is scanning. No offline queue for scans yet.
 - **2026-12-22:** `0009`–`0011` applied in `biogrid-dev` (60 checks `PASS`) and then in production. The immutability rule now covers `0001`–`0011`.
 - **2026-12-15:** Location freshness for dispatch drops from 15 to 3 minutes, location time is set only by the server (`0011`), and signing out ends the shift first.
 - **2026-12-15:** Before acceptance a recycler sees only distance, zone, and deadline. Countdowns use the server clock for display, and the server decides. The bin location opens in Google Maps through a plain link, without keys or embedded maps.

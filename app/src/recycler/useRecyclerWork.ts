@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { serverNow } from '../lib/serverClock';
 import { ANSWER_NOTICE, CLOSED_NOTICE, type Notice } from './offerRules';
+import { canSubmitCode, collectNotice, COLLECTED_NOTICE, singleFlight } from './qrRules';
 import {
   answerOffer,
+  collectBatch,
   fetchRecyclerWork,
   processExpiredOffers,
   subscribeToOffers,
@@ -19,19 +21,21 @@ export function useRecyclerWork(userId: string, onShift: boolean) {
   const [failed, setFailed] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [answering, setAnswering] = useState(false);
+  const [collecting, setCollecting] = useState(false);
 
   const lastCall = useRef(0);
   const shownOffer = useRef<string | null>(null);
   const isAnswering = useRef(false);
   const expiryTimers = useRef(new Map<string, number>());
 
-  const refresh = useCallback(async () => {
+  /** Latest work, null when it could not be loaded, undefined when superseded. */
+  const refresh = useCallback(async (): Promise<RecyclerWork | null | undefined> => {
     const call = ++lastCall.current;
     const next = await fetchRecyclerWork();
     // Ignore answers that arrive after a newer refresh started.
-    if (call !== lastCall.current) return;
+    if (call !== lastCall.current) return undefined;
     setFailed(next === null);
-    if (!next) return;
+    if (!next) return null;
 
     const nextOffer = next.offer?.offer_id ?? null;
     if (nextOffer !== shownOffer.current && !isAnswering.current) {
@@ -39,6 +43,7 @@ export function useRecyclerWork(userId: string, onShift: boolean) {
     }
     shownOffer.current = nextOffer;
     setWork(next);
+    return next;
   }, []);
 
   useEffect(() => {
@@ -97,6 +102,31 @@ export function useRecyclerWork(userId: string, onShift: boolean) {
     [refresh],
   );
 
+  // One collection at a time: a second scan or click while one is being sent
+  // is ignored. Resolves to true when the pickup was recorded.
+  const collect = useMemo(
+    () =>
+      singleFlight(async (qrText: string): Promise<boolean> => {
+        if (!canSubmitCode(qrText)) return false;
+        setCollecting(true);
+        setNotice(null);
+        try {
+          const result = await collectBatch(qrText);
+          const next = await refresh();
+          if ('batchId' in result) {
+            setNotice(COLLECTED_NOTICE);
+            return true;
+          }
+          const stillHasPickup = next ? next.pickups.length > 0 : null;
+          setNotice(collectNotice(result.failure, stillHasPickup));
+          return false;
+        } finally {
+          setCollecting(false);
+        }
+      }),
+    [refresh],
+  );
+
   return {
     offer: onShift ? offer : null,
     pickups: work?.pickups ?? [],
@@ -104,6 +134,8 @@ export function useRecyclerWork(userId: string, onShift: boolean) {
     notice,
     answering,
     answer,
+    collecting,
+    collect: async (qrText: string) => (await collect(qrText)) === true,
     refresh,
   };
 }

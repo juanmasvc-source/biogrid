@@ -421,3 +421,21 @@ h1 {
   margin: 0 0 8px;
   font-weight: 600;
 }
+
+.qr-video {
+  margin: 12px 0;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #000;
+}
+
+.qr-video[hidden] {
+  display: none;
+}
+
+.qr-video video {
+  display: block;
+  width: 100%;
+  max-height: 60vh;
+  object-fit: cover;
+}

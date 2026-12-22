@@ -125,7 +125,7 @@ The core MVP stack was accepted in [ADR-0001](decisions/ADR-0001-mvp-technology-
 - **Backend & API layer:** **Supabase** managed platform (**Edge Functions** for dispatch logic, escalation, and server-side secrets; **`us-west-2` (Oregon, USA)** region — data stored outside Ecuador, covered by `GAP-021` informed consent for MVP/Field test and to be reviewed before Pilot).
 - **Database & geospatial indexing:** **Supabase Postgres + PostGIS** for bins, pickup/gas requests, QR batches, weights, and proximity queries.
 - **Real-time dispatch & server-authoritative timers:** **Supabase Realtime** for live state sync; each offer stores `expires_at` in Postgres; escalation runs via a scheduled `pg_cron` job every 10 s (`0005`) backed up by an idempotent client-triggered call; the server always decides authoritative state.
-- **Offline resilience:** Local client retry queue for fill updates and QR scans synced when connectivity returns; server remains source of truth (`GAP-008`).
+- **Offline resilience:** Local client retry queue for fill updates and QR scans synced when connectivity returns (not built yet: a failed QR scan shows a connection message and the recycler retries); server remains source of truth (`GAP-008`).
 - **Push notifications & alerts:** **Web Push** (private VAPID key stored strictly server-side; only the public VAPID key appears in `.env.example` as an empty variable) with system/in-app sound; Capacitor fallback if insufficient on real devices (`GAP-025`).
 - **Authentication, RBAC & geolocation privacy:** **Supabase Auth** with mandatory **Row Level Security (RLS)** on every table; location captured only while on shift; proximity queries never expose a recycler's exact position to other roles (approximate distance only until acceptance, `GAP-021`).
 - **Location freshness risk:** a PWA in the background may stop reporting location. Dispatch therefore ignores recycler locations older than `public.location_max_age()` (15 min in `0004`; 3 min from `0011`); see the risk table in `ADR-0001`.
@@ -142,7 +142,7 @@ app/src/
   kitchen/         Kitchen feature: rules, Supabase calls, data hook, bin card
   lib/             Supabase client and hand-written database types
   pages/           One component per full screen
-  recycler/        Recycler feature: shift and location, offers, accepted pickups
+  recycler/        Recycler feature: shift and location, offers, accepted pickups, QR collection
 ```
 
 - **One folder per role feature.** Screens call Supabase only through their feature's API module (`kitchen/kitchenApi.ts`), which turns errors into plain Spanish messages. Business rules (`kitchen/pickupRules.ts`) are pure functions with tests next to them (`*.test.ts`).
@@ -154,6 +154,7 @@ app/src/
 - **Development location:** `VITE_DEV_FAKE_LOCATION` replaces the GPS only when `import.meta.env.DEV` is true. Production builds drop that code and do not contain the value.
 - **Offers (`recycler/useRecyclerWork.ts`):** `get_my_pending_offer()` returns only the deadline, rounded distance, and zone. The countdown corrects the device clock with `server_time()` and is display only; `accept_offer` and `decline_offer` decide. One second after an offer runs out, the app calls `process_expired_offers()` as a fallback for the cron job.
 - **Map link:** after acceptance, "Abrir en el mapa" opens Google Maps in a new tab with the bin coordinates in the URL. There is no embedded map and no API key, but Google receives the bin location (not the recycler's).
+- **QR collection (`recycler/QrPickupCard.tsx`, `recycler/qrRules.ts`):** the "Recoger con QR" card appears only while the recycler has an accepted pickup. Before the browser asks for the camera, the recycler reads what it is used for. `qr-scanner` is loaded only when the camera opens, decodes frames in memory and stores no images; the camera is switched off after the first read, on cancel, when the app goes to the background, and when the card leaves the screen. A manual field accepts the code typed by hand. The app does not check the code: it sends the text as read to `create_batch_from_qr`, which matches it against the caller's accepted pickups. The server gives the same `P0002` answer to a wrong code and to a pickup that is no longer active, so the app re-reads the accepted pickups to choose the message. Only one request runs at a time (`singleFlight`), so a double scan or double click sends it once. After success the app shows "Recolección registrada" and returns to the normal shift view. **Not covered yet:** the offline retry queue for scans (`GAP-008`); the camera needs HTTPS or `localhost`.
 - **No alerts outside the app (`GAP-025`, pending):** offers appear only while the recycler screen is open. There is no Web Push, sound, or vibration yet, so a recycler with the phone locked or in another app will miss the 30-second offer.
 
 ### Still Open (Pre-Scaffold / Follow-up ADRs)

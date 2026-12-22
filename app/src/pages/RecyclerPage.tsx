@@ -2,6 +2,7 @@ import { useAuth, type Profile } from '../auth/authContext';
 import { AppHeader } from '../components/AppHeader';
 import { OfferCard } from '../recycler/OfferCard';
 import { PickupCard } from '../recycler/PickupCard';
+import { QrPickupCard } from '../recycler/QrPickupCard';
 import { ShiftCard } from '../recycler/ShiftCard';
 import { useRecyclerWork } from '../recycler/useRecyclerWork';
 import { useShift } from '../recycler/useShift';
@@ -14,10 +15,8 @@ export function RecyclerPage() {
 
 function RecyclerHome({ profile }: { profile: Profile }) {
   const shift = useShift(profile.id, profile.on_shift);
-  const { offer, pickups, failed, notice, answering, answer, refresh } = useRecyclerWork(
-    profile.id,
-    shift.onShift,
-  );
+  const { offer, pickups, failed, notice, answering, answer, collecting, collect, refresh } =
+    useRecyclerWork(profile.id, shift.onShift);
 
   return (
     <>
@@ -51,6 +50,9 @@ function RecyclerHome({ profile }: { profile: Profile }) {
         {pickups.map((pickup, index) => (
           <PickupCard key={`${pickup.bin_label}-${index}`} pickup={pickup} />
         ))}
+
+        {/* Only with an accepted pickup: the server matches the QR to it. */}
+        {pickups.length > 0 && <QrPickupCard busy={collecting} onCollect={collect} />}
 
         <ShiftCard shift={shift} />
 
