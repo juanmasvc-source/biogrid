@@ -1,10 +1,10 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { AuthProvider } from './auth/AuthProvider';
 import { RouteGuard } from './auth/RouteGuard';
-import { MessageScreen } from './components/MessageScreen';
 import { ConnectionPage } from './pages/ConnectionPage';
 import { KitchenPage } from './pages/KitchenPage';
 import { LoginPage } from './pages/LoginPage';
+import { PlantPage } from './pages/PlantPage';
 import { RecyclerPage } from './pages/RecyclerPage';
 
 export function App() {
@@ -34,7 +34,7 @@ export function App() {
             path="/planta"
             element={
               <RouteGuard role="plant">
-                <MessageScreen title="Planta" />
+                <PlantPage />
               </RouteGuard>
             }
           />
