@@ -5,7 +5,15 @@ import type { Notice } from './offerRules';
  * Why `create_batch_from_qr` failed. The app never checks the code itself: the
  * server compares it with the recycler's accepted pickups.
  */
-export type CollectFailure = 'no_match' | 'offline' | 'session' | 'forbidden' | 'empty' | 'failed';
+export type CollectFailure =
+  | 'no_match'
+  /** The pickup deadline passed (0012). */
+  | 'overdue'
+  | 'offline'
+  | 'session'
+  | 'forbidden'
+  | 'empty'
+  | 'failed';
 
 /** Only a blank text is held back; any other text goes to the server as read. */
 export function canSubmitCode(text: string): boolean {
@@ -17,6 +25,7 @@ export function collectFailure(code: string | undefined, status: number): Collec
   if (status === 0) return 'offline';
   if (status === 401) return 'session';
   if (code === 'P0002') return 'no_match';
+  if (code === '55000') return 'overdue';
   if (code === '42501') return 'forbidden';
   if (code === '22023') return 'empty';
   return 'failed';
@@ -30,6 +39,13 @@ export const COLLECTED_NOTICE: Notice = { text: 'Recolección registrada.', tone
  * the server right after) tells them apart; null when it could not be read.
  */
 export function collectNotice(failure: CollectFailure, stillHasPickup: boolean | null): Notice {
+  // Also when the reply was lost: the server may have recorded the pickup.
+  if (stillHasPickup === false && ['no_match', 'offline', 'failed'].includes(failure)) {
+    return {
+      text: 'Esta recolección ya no está vigente. Si acabas de escanearla, puede que ya esté registrada.',
+      tone: 'warn',
+    };
+  }
   switch (failure) {
     case 'no_match':
       if (stillHasPickup === true) {
@@ -38,14 +54,13 @@ export function collectNotice(failure: CollectFailure, stillHasPickup: boolean |
           tone: 'err',
         };
       }
-      if (stillHasPickup === false) {
-        return {
-          text: 'Esta recolección ya no está vigente. Si acabas de escanearla, puede que ya esté registrada.',
-          tone: 'warn',
-        };
-      }
       return {
         text: 'El código no corresponde a una recolección vigente. Revisa el contenedor y vuelve a intentar.',
+        tone: 'err',
+      };
+    case 'overdue':
+      return {
+        text: 'Se acabó el plazo para recoger y el código ya no se puede registrar. Buscamos otra recicladora.',
         tone: 'err',
       };
     case 'offline':

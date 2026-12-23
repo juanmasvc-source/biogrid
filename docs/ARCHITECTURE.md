@@ -61,17 +61,27 @@ stateDiagram-v2
 
 ```mermaid
 stateDiagram-v2
-    state "Expired (terminal until design, GAP-002)" as Expired
-    state "Cancelled_or_Reassigned (open design, GAP-003)" as Cancelled_or_Reassigned
+    state "Expired (kitchen may ask again)" as Expired
+    state "Rejected at pickup (open design, GAP-003)" as Rejected
 
-    [*] --> Pending_Offer: Ranked by proximity to bin
-    Pending_Offer --> Accepted: Current recycler accepts before timer expires
-    Pending_Offer --> Escalated: Recycler declines or timer expires
-    Escalated --> Pending_Offer: Next closest available recycler exists
-    Escalated --> Expired: Candidate queue exhausted
-    Accepted --> Collected: QR scanned at kitchen
-    Accepted --> Cancelled_or_Reassigned: Failure or rejection at pickup
+    [*] --> Offered: Nearest free recycler (30 s)
+    [*] --> Waiting: Every eligible recycler is busy
+    [*] --> Expired: Nobody eligible
+    Offered --> Accepted: Recycler accepts in time (2 h to collect)
+    Offered --> Offered: Declined, timed out, or shift ended
+    Offered --> Waiting: Nobody else is free
+    Offered --> Expired: Nobody else eligible, or 5 offers in the round
+    Waiting --> Offered: A recycler becomes free
+    Waiting --> Expired: 10 minutes, or nobody eligible
+    Accepted --> Collected: QR scanned before the deadline
+    Accepted --> Offered: Released or overdue (new round, other recycler)
+    Accepted --> Waiting: Released or overdue, everyone busy
+    Accepted --> Rejected: Contamination
+    Offered --> Cancelled: Kitchen cancels
+    Waiting --> Cancelled: Kitchen cancels
 ```
+
+`Offered` and `Waiting` are both `pending_offer` in the database; `Waiting` has no pending offer and `wait_started_at` set. The waiting queue, the deadline, and the release come from `0012` (`ADR-0003`, `Proposed`, **not applied yet**). Every case is listed in [TEST-MATRIX.md](TEST-MATRIX.md).
 
 ### 3.3 Waste Batch / QR Traceability Lifecycle (Stages 4–6)
 
@@ -153,15 +163,17 @@ app/src/
 - **Clean confirmation:** reporting a different fill level clears `clean_confirmed`, and both controls are locked while a request is active. This is an app rule; the database does not enforce it.
 - **Shift and location (`recycler/useShift.ts`):** the recycler reads why the location is used before the browser asks for permission. While on shift with the app open, the position is sent every 60 seconds and when the app becomes visible again. Ending the shift stops the reports, and the `0003` trigger deletes the row. The app does not send a time: from `0011` the server stamps `updated_at`, so the app needs `0011` to keep a location fresh. Signing out first tries to end the shift (up to 5 seconds) and then signs out even if that fails. **Known gap:** closing the tab without signing out leaves `on_shift` on; the recycler stays eligible for offers for up to 3 minutes after the last report, and the last position is purged after 24 hours. Coordinates are never logged or shown.
 - **Development location:** `VITE_DEV_FAKE_LOCATION` replaces the GPS only when `import.meta.env.DEV` is true. Production builds drop that code and do not contain the value.
-- **Offers (`recycler/useRecyclerWork.ts`):** `get_my_pending_offer()` returns only the deadline, rounded distance, and zone. The countdown corrects the device clock with `server_time()` and is display only; `accept_offer` and `decline_offer` decide. One second after an offer runs out, the app calls `process_expired_offers()` as a fallback for the cron job.
+- **Offers (`recycler/useRecyclerWork.ts`):** `get_my_pending_offer()` returns only the deadline, rounded distance, and zone. The countdown corrects the device clock with `server_time()` and is display only; `accept_offer` and `decline_offer` decide. One second after an offer runs out, the app calls `process_expired_offers()` as a fallback for the cron job. A new offer plays a sound and vibrates (`recycler/offerAlert.ts`); browsers allow sound only after a tap, so it is enabled when the shift is turned on, or by the first tap after a reload.
+- **Sweep from the app (`lib/dispatchSweep.ts`):** the kitchen screen with an active request, and the recycler screen on shift or with a pickup, call `process_expired_offers()` at once and every 10 seconds. `biogrid-dev` depends on this because it has no cron job; in production it only backs up the job.
+- **Accepted pickup (`0012`):** the recycler sees the time limit and a warning in the last 30 minutes, and can release it with "No puedo recoger". Ending the shift or signing out with a pickup asks whether to keep or release it (`recycler/leaveShift.ts`): the shift ends first, then the release, then the sign-out, and a failed release stops the sign-out. A kept pickup is still followed and can be collected off shift. `0012` and `0013` must be applied before this app version is used.
 - **Map link:** after acceptance, "Abrir en el mapa" opens Google Maps in a new tab with the bin coordinates in the URL. There is no embedded map and no API key, but Google receives the bin location (not the recycler's).
 - **QR collection (`recycler/QrPickupCard.tsx`, `recycler/qrRules.ts`):** the "Recoger con QR" card appears only while the recycler has an accepted pickup. Before the browser asks for the camera, the recycler reads what it is used for. `qr-scanner` is loaded only when the camera opens, decodes frames in memory and stores no images; the camera is switched off after the first read, on cancel, when the app goes to the background, and when the card leaves the screen. A manual field accepts the code typed by hand. The app does not check the code: it sends the text as read to `create_batch_from_qr`, which matches it against the caller's accepted pickups. The server gives the same `P0002` answer to a wrong code and to a pickup that is no longer active, so the app re-reads the accepted pickups to choose the message. Only one request runs at a time (`singleFlight`), so a double scan or double click sends it once. After success the app shows "Recolección registrada" and returns to the normal shift view. **Not covered yet:** the offline retry queue for scans (`GAP-008`); the camera needs HTTPS or `localhost`.
 - **Plant weighing (`plant/`, `/planta`):** the plant reads `in_transit` batches (oldest pickup first) and those with `arrived_at` since the device's local midnight ("Pesados hoy"). It shows only what `batches_plant_select`, `pickup_requests_plant_select` and `bins_plant_arriving_select` allow: bin label, batch QR code, pickup time and, after weighing, the net weight. The kitchen's organization name is **not** shown: the plant may read only its own organization. Each batch has a form for gross and tare weight in kg (comma or dot; at most 2 decimals; blank tare is sent as `NULL`, so net = gross). The pure rules in `plant/weighingRules.ts` check gross > 0 and 0 <= tare <= gross and show the net weight; a confirmation step ("Confirmar peso: X kg neto") comes before sending, because weighing cannot be repeated. The app only calls `receive_batch` and shows its answer: `55000` already weighed, `22023`/`22003` invalid values, `P0002` batch not found, `42501` no permission, plus offline and expired-session messages. `singleFlight` (`lib/singleFlight.ts`, shared with QR collection) sends one weighing at a time. On success the batch moves to "Pesados hoy" at once and the list is re-read. **Updates:** every 15 seconds, plus Realtime on `pickup_requests` as a signal: `batches` is not in the Realtime publication, but a request turns `collected` in the same transaction that creates its batch. Weights and ids are never logged.
-- **No alerts outside the app (`GAP-025`, pending):** offers appear only while the recycler screen is open. There is no Web Push, sound, or vibration yet, so a recycler with the phone locked or in another app will miss the 30-second offer.
+- **No alerts outside the app (`GAP-025`, pending):** offers appear, sound, and vibrate only while the recycler screen is open. There is no Web Push yet, so a recycler with the phone locked or in another app will miss the 30-second offer. iPhones do not support vibration from web apps.
 
 ### Still Open (Pre-Scaffold / Follow-up ADRs)
 - **Frontend hosting, CI/CD & observability:** Open (to decide at MVP scaffold).
 - **Map tile provider & geocoding:** Open (must minimize data usage and avoid leaking credentials).
 - **Detailed RBAC/RLS schema & location-privacy policy:** Initial schema, explicit grants, RLS policies (`docs/RLS-matrix.md`), and `ADR-0002` (`Status: Accepted` on 2026-12-13); migrations `0001`–`0011` applied (`GAP-009`, `GAP-021`).
-- **Operational edge-case designs:** Exhausted-queue fallback rules (`GAP-002`) and contamination rejection/dispute workflow (`GAP-003`).
+- **Operational edge-case designs:** Operator alert when nobody accepts (`GAP-002`; waiting, retry, and release rules are in `ADR-0003`, `Proposed`) and contamination rejection/dispute workflow (`GAP-003`).
 - **Supabase free-tier pausing mitigation:** Verify current free-tier terms and document restart/upgrade plan before field tests.

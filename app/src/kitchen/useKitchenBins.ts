@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useDispatchSweep } from '../lib/dispatchSweep';
+import { syncServerClock } from '../lib/serverClock';
 import { fetchKitchenBins, subscribeToKitchenChanges, type KitchenBin } from './kitchenApi';
+import { isActiveRequest } from './pickupRules';
 
 const REFRESH_MS = 15_000;
 
@@ -11,7 +14,7 @@ export function useKitchenBins(orgId: string) {
 
   const refresh = useCallback(async () => {
     const call = ++lastCall.current;
-    const next = await fetchKitchenBins(orgId);
+    const [next] = await Promise.all([fetchKitchenBins(orgId), syncServerClock()]);
     // Ignore answers that arrive after a newer refresh started.
     if (call !== lastCall.current) return;
     setFailed(next === null);
@@ -27,6 +30,10 @@ export function useKitchenBins(orgId: string) {
       window.clearInterval(timer);
     };
   }, [orgId, refresh]);
+
+  const hasActiveRequest =
+    bins?.some((bin) => isActiveRequest(bin.request?.status ?? null)) ?? false;
+  useDispatchSweep(hasActiveRequest, () => void refresh());
 
   return { bins, failed, refresh };
 }

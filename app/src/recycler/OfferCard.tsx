@@ -1,15 +1,16 @@
 import { useEffect, useState } from 'react';
 import { serverNow } from '../lib/serverClock';
 import { formatDistance, secondsLeft } from './offerRules';
-import type { PendingOffer } from './recyclerApi';
+import type { PendingOffer, WaitingNotice } from './recyclerApi';
 
 interface OfferCardProps {
   offer: PendingOffer;
+  waiting: WaitingNotice | null;
   busy: boolean;
   onAnswer: (action: 'accept' | 'decline') => void;
 }
 
-export function OfferCard({ offer, busy, onAnswer }: OfferCardProps) {
+export function OfferCard({ offer, waiting, busy, onAnswer }: OfferCardProps) {
   const [seconds, setSeconds] = useState(() => secondsLeft(offer.expires_at, serverNow()));
 
   useEffect(() => {
@@ -58,6 +59,12 @@ export function OfferCard({ offer, busy, onAnswer }: OfferCardProps) {
           Rechazar
         </button>
       </div>
+      {waiting && (
+        <p className="hint">
+          Otra solicitud en espera · {formatDistance(waiting.approx_distance_m)} ·{' '}
+          {waiting.zone_label ?? 'zona sin registrar'}
+        </p>
+      )}
     </section>
   );
 }

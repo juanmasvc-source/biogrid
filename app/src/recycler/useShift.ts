@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { enableOfferAlert } from './offerAlert';
 import { getPosition } from './position';
 import { sendLocation, updateShift } from './recyclerApi';
 import type { LocationStatus } from './shiftRules';
@@ -13,8 +14,11 @@ export function useShift(userId: string, initialOnShift: boolean) {
   const [location, setLocation] = useState<LocationStatus>('locating');
   const [attempt, setAttempt] = useState(0);
 
+  /** Resolves to a message for the user, or null on success. */
   const changeShift = useCallback(
-    async (next: boolean) => {
+    async (next: boolean): Promise<string | null> => {
+      // Must run inside the tap, before any await.
+      if (next) enableOfferAlert();
       setBusy(true);
       const message = await updateShift(userId, next);
       setError(message);
@@ -23,6 +27,7 @@ export function useShift(userId: string, initialOnShift: boolean) {
         setOnShift(next);
       }
       setBusy(false);
+      return message;
     },
     [userId],
   );
@@ -31,6 +36,13 @@ export function useShift(userId: string, initialOnShift: boolean) {
     setLocation('locating');
     setAttempt((n) => n + 1);
   }, []);
+
+  // After a reload the shift is already on, so the next tap enables the sound.
+  useEffect(() => {
+    if (!onShift) return;
+    document.addEventListener('click', enableOfferAlert);
+    return () => document.removeEventListener('click', enableOfferAlert);
+  }, [onShift]);
 
   useEffect(() => {
     if (!onShift) return;

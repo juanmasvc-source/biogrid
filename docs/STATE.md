@@ -2,17 +2,26 @@
 
 ## Resume here
 
-**Real state (2026-12-22, after `feat/plant-screen`):**
-- **Database:** migrations `0001`–`0011` **applied** in production (`biogrid`) and in `biogrid-dev` (except `0005`, not needed there). **Confirmed by the maintainer (2026-12-22):** `run_all_checks.sql` returned 60 rows, all `PASS`, in `biogrid-dev`; then `0009`–`0011` were applied in production.
-- **App (in `main`):** login, the kitchen screen (`/cocina`) and the recycler screen (`/recicladora`: shift, location, offers, accepted pickup) **tried by the maintainer in `biogrid-dev`**; the two-browser trial (kitchen + recycler) worked (confirmed by the maintainer, 2026-12-22). **QR collection** on the recycler screen (`create_batch_from_qr`, camera with `qr-scanner` plus a manual field) is built and passes the automated checks, but **has not been tried in `biogrid-dev` yet**. The **plant screen** (`/planta`: arriving batches, weighing with `receive_batch` after a confirmation step, "Pesados hoy") is built and passes the automated checks, but **has not been tried in `biogrid-dev` yet**. Neither slice needed a new migration.
+**Real state (2026-12-23, branch `fix/dispatch-hardening`, not merged):**
+- **Database:** `0001`–`0011` applied in production (`biogrid`) and in `biogrid-dev` (except `0005`, not needed there). **`0012` and `0013` are written but NOT applied and NOT executed anywhere**, not even for syntax.
+- **App in `main`:** login, kitchen, recycler (with QR collection) and plant screens. **Confirmed by the maintainer (2026-12-23):** QR collection (typed code) and the plant screen work in `biogrid-dev`. The camera scan has not been reported as tried.
+- **App in this branch:** needs `0012` and `0013`. With the older database the kitchen list and the pickup deadline do not work.
+- **Extra fake users in `biogrid-dev`** (created by the maintainer): `kitchen2.dev`, `recycler2.dev`, `recycler3.dev` (`@example.invalid`).
+
+**Failures found in the maintainer's trials, addressed in this branch (`ADR-0003`, `Proposed`):**
+1. Two nearly simultaneous requests reached the same recycler; the second was hidden while its time ran out.
+2. An accepted pickup had no deadline; the kitchen stayed blocked in "Aceptada".
+3. Signing out or ending the shift left an unanswered offer hanging.
+4. In `biogrid-dev` (no cron) nobody closed the offers of a recycler who left.
 
 **Next steps (in order):**
-1. **Maintainer, in `biogrid-dev`:** try QR collection. Accept a pickup as before, then on the recycler screen type the bin's `qr_code` in "¿No puedes escanear? Escribe el código" (or scan a QR that holds it, on `localhost` or HTTPS). Expect "Recolección registrada", the pickup card gone and the kitchen bin back to empty. Also try a wrong code (expect "no corresponde a tu recolección") and sending the same code again after success (expect "ya no está vigente").
-2. **Maintainer, in `biogrid-dev`:** try the plant screen with `plant.dev@example.invalid` right after a successful QR collection. The batch should appear under "En camino" within 15 seconds. Type a gross weight with a comma (for example `12,5`) and a tare (`1,2`), check "Peso neto: 11,3 kg", press "Revisar pesaje", then "Confirmar peso: 11,3 kg neto". Expect "Pesaje registrado." and the batch under "Pesados hoy" with 11,3 kg neto. Also try tare greater than gross (expect the form to refuse it).
-3. Alerts outside the app (Web Push, sound) for recyclers (`GAP-025`): pending. Offers are only seen with the screen open.
-4. Team-dependent critical-path items in `docs/GAPS.md` (user interviews, lab outreach, regulatory consultation).
+1. **Maintainer, in `biogrid-dev`:** run `0012`, then `0013`, then `run_all_checks.sql`. Expect **86 rows, all `PASS`**. Send any `FAIL` row or SQL error.
+2. **Maintainer:** the 8 manual trials in `docs/TEST-MATRIX.md`, section 6, with this branch.
+3. If all is well: accept `ADR-0003`, merge, and apply `0012` and `0013` in production **before** using the new app version there.
+4. Alerts with the app closed (Web Push, `GAP-025`): pending. This branch adds sound and vibration only while the app is open.
+5. Team-dependent critical-path items in `docs/GAPS.md` (user interviews, lab outreach, regulatory consultation).
 
-**Known pending:** closing the tab without signing out leaves the shift on. The recycler can still be sent offers for up to 3 minutes after the last location report (with `0011`).
+**Known pending:** closing the tab without signing out leaves the shift on; offers stop 3 minutes after the last location report. Other known limits are in `docs/TEST-MATRIX.md`, section 7.
 
 **Maintainer preferences:**
 - Short answers with the important points highlighted.
@@ -29,7 +38,7 @@
 
 ---
 
-- **Last updated:** 2026-12-22
+- **Last updated:** 2026-12-23
 - **Current internal engineering phase:** **MVP (Dec 2026–Jan 2027)** — `ADR-0001` accepted (`us-west-2` Oregon); minimal PWA skeleton in `app/` pushed to `origin/main`; migrations `0001`–`0003` applied in Supabase (`2026-12-13`, `seed.sql` not loaded, open sign-up disabled); `0004_dispatch_functions.sql` and `0005_cron_jobs.sql` applied in Supabase without errors (`2026-12-14`, Postgres 17.12, 2 `pg_cron` jobs); `0006`–`0008` applied in `biogrid-dev` and production (`2026-12-15`); `0009`–`0011` applied in both (`2026-12-22`); login, role routing, kitchen and recycler screens in `app/`; `ADR-0002` `Accepted` (2026-12-13).
 - **Competition status:** GSC **Phase 1 (IGNITE)** proposal submitted on **24 November 2026**; results expected **mid-December 2026**. In December 2026, GSC organizers communicated that teams may continue working on prototypes before results are released — **this does NOT mean advancing to GSC Phase 2; official results remain pending**. GSC **Phase 2 (BUILD, until 22 Feb 2027)** milestones are conditional on advancing; internal development, user interviews, and lab outreach continue regardless.
 
@@ -69,12 +78,13 @@
 - **MVP — `0009`–`0011` Applied (2026-12-22):** Confirmed by the maintainer: `run_all_checks.sql` gave 60 `PASS` in `biogrid-dev`, the two-browser recycler trial (kitchen + recycler) worked there, and `0009`–`0011` were applied in production. Docs no longer mark them as not applied.
 - **MVP — App Slice 3: QR Collection (2026-12-22):** Added the "Recoger con QR" card on the recycler screen (camera through `qr-scanner` after a Spanish explanation, plus a manual field), `collectBatch` calling `create_batch_from_qr`, Spanish messages for a wrong code, a pickup no longer active, and connection or session errors, and a single-request guard against double scans and clicks. 14 new tests (77 in total). No migration needed.
 - **MVP — App Slice 4: Plant Screen (2026-12-22):** Replaced the `/planta` placeholder with arriving batches (`in_transit`), a gross/tare form per batch (comma or dot decimals, net weight shown), a confirmation step, `receive_batch` with Spanish messages (already weighed `55000`, invalid values, offline, expired session, no permission), single-request protection, and a "Pesados hoy" list. Moved `singleFlight` to `lib/`. 18 new tests (95 in total). No migration needed.
+- **MVP — QR Collection and Plant Screen Tried (2026-12-23):** Confirmed by the maintainer in `biogrid-dev`: collection with the typed QR code and the plant screen work.
 
 ---
 
 ## In Progress
 
-- **MVP:** Migrations `0001`–`0011` live in Supabase (open sign-up disabled). Login, kitchen and recycler screens tried in `biogrid-dev`. QR collection built, waiting for the maintainer's trial in `biogrid-dev`. Plant screen built, waiting for the maintainer's trial. Next: alerts outside the app (`GAP-025`).
+- **MVP — Dispatch Hardening (branch `fix/dispatch-hardening`):** one offer per recycler, waiting queue, 2-hour pickup deadline, release, shift-end decline, waiting notice, offer sound and vibration, and client sweeps. Code, 26 new SQL checks and `docs/TEST-MATRIX.md` written; app tests pass (143). **SQL not executed; not tried in a browser.** Waiting for the maintainer's run in `biogrid-dev`.
 
 ---
 
@@ -82,12 +92,13 @@
 
 1. **GSC Phase 1 results (mid-December 2026):** Determines whether we formally advance to GSC Phase 2 (BUILD); internal engineering proceeds either way.
 2. **Branch protection on GitHub:** Confirm `main` branch protection rules are enabled in repository settings before starting MVP PRs.
-3. **Open MVP design & ops items:** shift left on when the tab is closed without signing out, push and sound alerts (`GAP-025`), DOM environment for component tests (`@testing-library/react` is installed but needs `jsdom` or similar, not approved yet), exhausted-queue operational notification (`GAP-002`), contamination rejection flow (`GAP-003`), frontend hosting/CI/CD, and map tile provider.
+3. **Open MVP design & ops items:** shift left on when the tab is closed without signing out, push alerts with the app closed (`GAP-025`), DOM environment for component tests (`@testing-library/react` is installed but needs `jsdom` or similar, not approved yet), exhausted-queue operational notification (`GAP-002`), contamination rejection flow (`GAP-003`), frontend hosting/CI/CD, and map tile provider.
 
 ---
 
 ## Recent Decisions
 
+- **2026-12-23:** Dispatch rules of `ADR-0003` (`Proposed`): limits requested by the maintainer (2 h to collect, 10 min waiting). Agent choices to confirm: recyclers who only declined may be asked again after a release, the warning appears when 30 minutes are left, and the open apps also call the sweep in production.
 - **2026-12-22:** Plant screen: the app checks the form only to help (gross > 0, 0 <= tare <= gross, at most 2 decimals) and asks for confirmation; `receive_batch` decides. A blank tare is sent as `NULL` (no tare recorded, `GAP-010`). Live updates use Realtime on `pickup_requests` plus 15-second polling, because `batches` is not published; no migration was added. The kitchen's organization name is not shown to the plant, because RLS does not allow it.
 - **2026-12-22:** QR collection: the app never judges the code; it sends the text as read to `create_batch_from_qr` and only re-reads the accepted pickups to word the server's `P0002` answer. `qr-scanner` (approved by the maintainer) is loaded on demand, and the camera is off unless the recycler is scanning. No offline queue for scans yet.
 - **2026-12-22:** `0009`–`0011` applied in `biogrid-dev` (60 checks `PASS`) and then in production. The immutability rule now covers `0001`–`0011`.
@@ -119,5 +130,5 @@
 
 ## Next Steps
 
-1. **Try the recycler screen in `biogrid-dev`** (steps in "Resume here").
-2. **MVP:** Continue the vertical slice in `app/` (QR scan -> Plant reception).
+1. **Run `0012`, `0013` and the checks in `biogrid-dev`** (steps in "Resume here").
+2. **MVP:** alerts with the app closed (`GAP-025`).

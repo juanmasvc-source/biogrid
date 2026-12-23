@@ -10,6 +10,8 @@ This document summarizes the PostgreSQL privileges (`GRANT`), Row Level Security
 - [supabase/migrations/0007_scope_plant_helpers.sql](../supabase/migrations/0007_scope_plant_helpers.sql) *(applied 2026-12-15; see section 4)*
 - [supabase/migrations/0010_recycler_offer_rpcs.sql](../supabase/migrations/0010_recycler_offer_rpcs.sql)
 - [supabase/migrations/0011_location_freshness_and_server_stamp.sql](../supabase/migrations/0011_location_freshness_and_server_stamp.sql)
+- [supabase/migrations/0012_dispatch_waiting_and_deadlines.sql](../supabase/migrations/0012_dispatch_waiting_and_deadlines.sql) *(**not applied**; see section 5)*
+- [supabase/migrations/0013_waiting_notice_and_request_privacy.sql](../supabase/migrations/0013_waiting_notice_and_request_privacy.sql) *(**not applied**; see section 5)*
 - Verification scripts (manual run only): [supabase/tests/rls_checks.sql](../supabase/tests/rls_checks.sql), [supabase/tests/dispatch_checks.sql](../supabase/tests/dispatch_checks.sql), [supabase/tests/run_all_checks.sql](../supabase/tests/run_all_checks.sql) (see [supabase/tests/README.md](../supabase/tests/README.md))
 
 Related documents: [ADR-0001](decisions/ADR-0001-mvp-technology-stack.md) (`Accepted`), [ADR-0002](decisions/ADR-0002-rbac-and-location-privacy.md) (`Accepted`), `GAP-002`, `GAP-005`, `GAP-007`, `GAP-009`, `GAP-010`, `GAP-011`, `GAP-021`, `GAP-024`.
@@ -117,3 +119,35 @@ Every function below is defined with `SECURITY DEFINER` (except `server_time()` 
 
 **NULL-safe role guards.** For a signed-in user without a profile, `current_user_role()` is `NULL` and `NULL <> 'recycler'` is not true, so the `0004` guards of `accept_offer`, `decline_offer`, `get_my_active_pickup`, `create_batch_from_qr`, and `receive_batch` let that user through. `0006` re-creates them with `IS DISTINCT FROM` (bodies otherwise unchanged) and re-applies their grants. Role comparisons in policies and in `recycler_nearby_bins` fail closed on `NULL` and need no change.
 
+---
+
+## 5. Changes in `0012` and `0013` (`ADR-0003`, **not applied, not executed**)
+
+Until both are applied, sections 2 to 4 describe the database. Afterwards, this section replaces what differs.
+
+### Tables
+
+| Object | Change |
+| --- | --- |
+| `pickup_requests` | New read-only columns `dispatch_round`, `wait_started_at`, `pickup_deadline` (no client `INSERT` or `UPDATE` grant). `CHECK`: an `accepted` request always has a deadline. |
+| `pickup_requests` (recycler `SELECT`) | Policy `pickup_requests_recycler_select` is now `accepted_by = auth.uid()` only. Holding an offer no longer gives access: the row revealed the `bin_id` (and through `recycler_nearby_bins` the kitchen name) before acceptance, and later who accepted it. |
+| `pickup_offers` | New columns `dispatch_round`, `released_at`. At most one `offered` row per **recycler** (as well as per request). One offer per recycler, request, and round. |
+
+### Functions
+
+All use `SET search_path = ''` and `SECURITY DEFINER`, with `REVOKE ALL FROM PUBLIC, anon`.
+
+| Function | `GRANT EXECUTE` | Caller check | Purpose |
+| --- | --- | --- | --- |
+| `pickup_window()`, `max_recycler_wait()` | `authenticated`, `service_role` | Constants | 2 hours to collect; 10 minutes of waiting per round. |
+| `release_pickup(p_request_id)` | `authenticated` | `recycler` & `accepted_by = auth.uid()` | Gives up an accepted pickup. `not_active` for any other id, without saying why. |
+| `get_my_waiting_notice()` | `authenticated` | `recycler` with an unexpired offer | At most one row: rounded distance and zone of the nearest waiting request. No ids, names, coordinates, or QR code. |
+| `get_my_active_pickup()` | `authenticated` | Unchanged | Also returns `request_id` and `pickup_deadline`. Returns nothing after the deadline, so the exact location is no longer shared. |
+| `accept_offer`, `decline_offer` | `authenticated` | Unchanged | Accepting sets the deadline. Declining also offers the caller the nearest waiting request. |
+| `create_batch_from_qr` | `authenticated` | Unchanged; the shift is not required | `55000` after the deadline. |
+| `process_expired_offers()` | `authenticated`, `service_role` | Unchanged | Closes overdue offers, pickups, and waits; retries waiting requests. |
+| `dispatch_next_offer(uuid)` | `service_role` | Internal | Nearest **free** recycler, else wait, else expire. |
+| `eligible_recyclers`, `recycler_is_busy`, `try_offer_to_recycler`, `dispatch_to_recycler`, `reopen_accepted_request` | None | Internal | Building blocks of dispatch. |
+| `trg_fn_profiles_decline_offer_off_shift()` | None (trigger) | `profiles.on_shift` becomes `false` | Declines the pending offer and dispatches the request again. |
+
+New events: `waiting_for_recycler`, `pickup_deadline_passed` (no actor), `pickup_released`, and `offer_closed:shift_ended` (the recycler). A request that returns to `pending_offer` is logged without an actor.

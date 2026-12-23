@@ -1,10 +1,11 @@
 import { useId, useState } from 'react';
+import { serverNow } from '../lib/serverClock';
 import { cancelRequest, requestPickup, updateBin, type KitchenBin } from './kitchenApi';
 import {
   FILL_OPTIONS,
-  REQUEST_STATUS,
   canRequestPickup,
   isActiveRequest,
+  requestNotice,
 } from './pickupRules';
 
 interface BinCardProps {
@@ -20,6 +21,7 @@ export function BinCard({ bin, userId, onChanged }: BinCardProps) {
 
   const { request } = bin;
   const requestStatus = request?.status ?? null;
+  const notice = request && requestNotice(request, serverNow());
   const active = isActiveRequest(requestStatus);
   const canRequest = canRequestPickup({ ...bin, requestStatus });
 
@@ -77,10 +79,10 @@ export function BinCard({ bin, userId, onChanged }: BinCardProps) {
       </label>
 
       <div role="status">
-        {requestStatus && (
-          <p className={`notice ${REQUEST_STATUS[requestStatus].tone}`}>
+        {notice && (
+          <p className={`notice ${notice.tone}`}>
             <strong>{active ? 'Solicitud:' : 'Última solicitud:'}</strong>{' '}
-            {REQUEST_STATUS[requestStatus].text}
+            {notice.text}
           </p>
         )}
       </div>
