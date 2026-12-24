@@ -56,7 +56,7 @@ This is the master engineering and context reference for all AI agents and contr
 4. **Git Discipline:** `main` is protected. Use short-lived branches (`feat/`, `fix/`, `docs/`, `chore/`), small focused changes, Pull Requests, and English Conventional Commits. Use a GitHub noreply email for commits, never a personal email.
 5. **Architecture Decisions:** Record significant stack, data, or security choices as ADRs in `docs/decisions/`.
 6. **AI Transparency:** Log any new AI tool or workflow category in [docs/AI-USE.md](docs/AI-USE.md).
-7. **Applied Migrations Are Immutable:** Supabase migrations already applied to the project (`0001`–`0011`) are **never edited**; any change to them goes in a new migration. A migration that has not been applied yet may be corrected in place.
+7. **Applied Migrations Are Immutable:** Supabase migrations already applied to the project (`0001`–`0013`) are **never edited**; any change to them goes in a new migration. A migration that has not been applied yet may be corrected in place.
 
 ---
 
@@ -76,7 +76,7 @@ This is the master engineering and context reference for all AI agents and contr
 - **NEVER** commit secrets, credentials, `.env` files, or personally identifiable information (PII).
 - **NEVER** run `git push`, create a remote repository, or publish anything without explicit user confirmation.
 - **NEVER** create external accounts, install dependencies, scaffold, or write application code without explicit maintainer confirmation.
-- **NEVER** edit a Supabase migration that has already been applied (`0001`–`0011`); write a new migration instead.
+- **NEVER** edit a Supabase migration that has already been applied (`0001`–`0013`); write a new migration instead.
 - **NEVER** duplicate this file's contents in `CLAUDE.md` (import via `@AGENTS.md` instead).
 - **NEVER** mark a task done while `docs/STATE.md` or `CHANGELOG.md` is stale.
 

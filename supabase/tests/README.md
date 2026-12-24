@@ -20,8 +20,8 @@ In the **biogrid-dev** SQL Editor, run each file in full, in this order:
 10. `supabase/migrations/0009_realtime_publication.sql` — live updates for the app; the checks do not need it
 11. `supabase/migrations/0010_recycler_offer_rpcs.sql` — recycler offer lookup and server clock
 12. `supabase/migrations/0011_location_freshness_and_server_stamp.sql` — 3-minute location limit, time set by the server
-13. `supabase/migrations/0012_dispatch_waiting_and_deadlines.sql` — one offer per recycler, waiting queue, pickup deadline (**not applied yet**)
-14. `supabase/migrations/0013_waiting_notice_and_request_privacy.sql` — waiting notice, narrower recycler access (**not applied yet**)
+13. `supabase/migrations/0012_dispatch_waiting_and_deadlines.sql` — one offer per recycler, waiting queue, pickup deadline
+14. `supabase/migrations/0013_waiting_notice_and_request_privacy.sql` — waiting notice, narrower recycler access
 15. `supabase/tests/run_all_checks.sql` — returns one table: `id`, `descripción`, `esperado`, `resultado` (`PASS`/`FAIL`), `mensaje`
 
 If the project is already set up, run only the migrations it is missing and then step 15.

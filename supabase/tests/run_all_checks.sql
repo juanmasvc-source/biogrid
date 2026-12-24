@@ -8,8 +8,8 @@
 -- without pg_cron).
 --
 -- EXPECTED: 86 rows (83 check ids; R01 reports 4 rows, R01a-R01d). EVERY row
--- must PASS. The W, L and S checks, R12, G07, G08 and D18 need 0012 and 0013
--- and have NOT been executed yet. Without 0011, D13-D15 and D17 fail. Without 0010, O01-O05 fail.
+-- must PASS. The W, L and S checks, R12, G07, G08 and D18 need 0012
+-- and 0013. Without 0011, D13-D15 and D17 fail. Without 0010, O01-O05 fail.
 -- Without 0007, G06 fails. Without 0006, RLS checks fail with 42P17 (infinite
 -- recursion in policy) and the G checks and Q08 fail because a user without a
 -- profile passes the 0004 role guards.

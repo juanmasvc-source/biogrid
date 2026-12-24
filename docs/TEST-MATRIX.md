@@ -1,17 +1,21 @@
 # TEST-MATRIX.md — Every Action Against Every State
 
-Covers dispatch, collection, and weighing with migrations `0012` and `0013` (`ADR-0003`, `Proposed`).
+Covers dispatch, collection, and weighing with migrations `0012` and `0013` (`ADR-0003`, `Accepted`).
 
-> **What has been run (2026-12-23):** only the `vitest` tests, typecheck, lint, and build. **No SQL of `0012`, `0013`, or the new checks in `run_all_checks.sql` has been executed**, not even for syntax. **Nothing here has been tried in a browser or in `biogrid-dev`.** Every case was reviewed by reading the code.
+> **What has been run (2026-12-23):**
+> - `vitest`, typecheck, lint, and build pass.
+> - Confirmed by the maintainer: `run_all_checks.sql` in `biogrid-dev` with `0012` and `0013` gave **86 rows, all `PASS`**, and the manual trials marked "Passed" in section 6 worked.
+> - Separate review reported by the maintainer: on a local copy with PostgreSQL 16 and PostGIS, the 86 checks passed, and so did a run of 182,000 actions with 24 sessions, without deadlocks or invalid states.
+> - **Not tested yet:** sound and vibration on phones, and scanning with the camera.
 
 ## How to read "Verified by"
 
 | Mark | Meaning | Status |
 | --- | --- | --- |
 | `V:file` | Automated test in `app/src/**/file.test.ts(x)` | **Run, passes** |
-| `S:id` | Check in `supabase/tests/run_all_checks.sql` | `P`, `Q`, `O`, `R01`–`R11`, `G01`–`G06`, `D01`–`D17` passed in `biogrid-dev` on 2026-12-22 **without** `0012`/`0013` and must be repeated. `W`, `L`, `S`, `R12`, `G07`, `G08`, `D18` are **new and not run** |
+| `S:id` | Check in `supabase/tests/run_all_checks.sql` | **Run in `biogrid-dev`, all `PASS`** |
 | `C` | Code review only | Read, not run |
-| `M:n` | Manual trial in section 6 | **Not run** |
+| `M:n` | Manual trial in section 6 | See the result of each trial |
 
 ## States
 
@@ -120,18 +124,19 @@ Covers dispatch, collection, and weighing with migrations `0012` and `0013` (`AD
 
 ---
 
-## 6. Manual trials for `biogrid-dev` (not run)
+## 6. Manual trials for `biogrid-dev`
 
-First apply `0012`, then `0013`, and run `run_all_checks.sql`: **86 rows, all `PASS`**.
+Results confirmed by the maintainer on 2026-12-23.
 
-1. **Queue:** one recycler on shift. Request from both kitchens. The recycler sees one offer and "Otra solicitud en espera". Decline: the second one arrives.
-2. **Real race:** two SQL sessions, each `BEGIN` and insert a request for a different bin with one free recycler, then `COMMIT` both. Expect one offer and one waiting request, and no error or deadlock.
-3. **Cancel against accept:** press both at the same time. Expect one winner and a clear message on the other screen.
-4. **Alert:** on an Android phone and an iPhone, turn the shift on and receive an offer. Reload, tap once, and repeat. iPhones do not vibrate.
-5. **Release:** accept, "No puedo recoger". The kitchen sees "Buscando otra recicladora"; a second recycler gets the offer.
-6. **Deadline:** accept, then in the SQL Editor set `pickup_deadline = now() + interval '1 minute'` for that request. Expect the warning, then the handover, and the QR rejected.
-7. **Leaving:** with an accepted pickup, turn the shift off and sign out, trying keep, release, and cancel.
-8. **Closed app:** close the recycler tab with an offer open. The kitchen screen moves the request on in about 40 s.
+1. **Queue** (passed: one offer and the waiting notice)**:** one recycler on shift. Request from both kitchens. The recycler sees one offer and "Otra solicitud en espera". Decline: the second one arrives.
+2. **Real race** (not tried by hand; concurrency was covered by the 24-session run)**:** two SQL sessions, each `BEGIN` and insert a request for a different bin with one free recycler, then `COMMIT` both. Expect one offer and one waiting request, and no error or deadlock.
+3. **Cancel against accept** (cancelling with an open offer passed; pressing both at the same time was not reported)**:** press both at the same time. Expect one winner and a clear message on the other screen.
+4. **Alert** (**not tested yet**)**:** on an Android phone and an iPhone, turn the shift on and receive an offer. Reload, tap once, and repeat. iPhones do not vibrate.
+5. **Release** (passed)**:** accept, "No puedo recoger". The kitchen sees "Buscando otra recicladora"; a second recycler gets the offer.
+6. **Deadline** (passed)**:** accept, then in the SQL Editor set `pickup_deadline = now() + interval '1 minute'` for that request. Expect the warning, then the handover, and the QR rejected.
+7. **Leaving** (passed)**:** with an accepted pickup, turn the shift off and sign out, trying keep, release, and cancel.
+8. **Closed app** (passed)**:** close the recycler tab with an offer open. The kitchen screen moves the request on in about 40 s.
+9. **Camera scan** (**not tested yet**)**:** collect an accepted pickup by scanning the bin QR with a real phone.
 
 ## 7. Findings of the review
 

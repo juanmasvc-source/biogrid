@@ -1,6 +1,6 @@
 # ADR-0003: One Offer per Recycler, Waiting Queue, and Pickup Deadline
 
-- **Status:** Proposed
+- **Status:** Accepted (by the maintainer on 2026-12-23)
 - **Date:** 2026-12-23
 
 ## Context
@@ -14,7 +14,7 @@ The maintainer's trials in `biogrid-dev` showed four failures in dispatch (`GAP-
 
 ## Decision
 
-Implemented in `0012` and `0013` (**not applied yet**). Limits are configuration functions.
+Implemented in `0012` and `0013` (applied in `biogrid-dev` and in production, confirmed on 2026-12-23). Limits are configuration functions.
 
 1. **One offer per recycler.** A recycler has at most one pending offer, and none with an accepted pickup. To create an offer, the server locks the recycler's `profiles` row with `FOR NO KEY UPDATE SKIP LOCKED`, checks again that they are free, and inserts. A partial unique index is the last guarantee.
 2. **Waiting queue.** If every eligible recycler is busy, the request stays `pending_offer` without an offer for at most 10 minutes per round (`max_recycler_wait()`). A recycler who becomes free gets the **nearest** waiting request; the periodic sweep retries the **oldest** first. With nobody eligible, the request expires at once, as before.
@@ -39,4 +39,4 @@ Implemented in `0012` and `0013` (**not applied yet**). Limits are configuration
 - `0012` must be applied **before** using the new app version: it reads the new columns.
 - `0012` closes duplicate offers and gives pickups already accepted 2 hours from that moment.
 - A recycler who misses the deadline by a minute loses the pickup. Two hours is a team estimate to review in the Field test.
-- Real concurrency still needs a manual trial with two sessions (`docs/TEST-MATRIX.md`, section 6).
+- Concurrency was exercised in a separate review on a local copy (24 sessions, 182,000 actions) with no deadlocks or invalid states (`docs/TEST-MATRIX.md`).

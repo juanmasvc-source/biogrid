@@ -10,8 +10,8 @@ This document summarizes the PostgreSQL privileges (`GRANT`), Row Level Security
 - [supabase/migrations/0007_scope_plant_helpers.sql](../supabase/migrations/0007_scope_plant_helpers.sql) *(applied 2026-12-15; see section 4)*
 - [supabase/migrations/0010_recycler_offer_rpcs.sql](../supabase/migrations/0010_recycler_offer_rpcs.sql)
 - [supabase/migrations/0011_location_freshness_and_server_stamp.sql](../supabase/migrations/0011_location_freshness_and_server_stamp.sql)
-- [supabase/migrations/0012_dispatch_waiting_and_deadlines.sql](../supabase/migrations/0012_dispatch_waiting_and_deadlines.sql) *(**not applied**; see section 5)*
-- [supabase/migrations/0013_waiting_notice_and_request_privacy.sql](../supabase/migrations/0013_waiting_notice_and_request_privacy.sql) *(**not applied**; see section 5)*
+- [supabase/migrations/0012_dispatch_waiting_and_deadlines.sql](../supabase/migrations/0012_dispatch_waiting_and_deadlines.sql) *(see section 5)*
+- [supabase/migrations/0013_waiting_notice_and_request_privacy.sql](../supabase/migrations/0013_waiting_notice_and_request_privacy.sql) *(see section 5)*
 - Verification scripts (manual run only): [supabase/tests/rls_checks.sql](../supabase/tests/rls_checks.sql), [supabase/tests/dispatch_checks.sql](../supabase/tests/dispatch_checks.sql), [supabase/tests/run_all_checks.sql](../supabase/tests/run_all_checks.sql) (see [supabase/tests/README.md](../supabase/tests/README.md))
 
 Related documents: [ADR-0001](decisions/ADR-0001-mvp-technology-stack.md) (`Accepted`), [ADR-0002](decisions/ADR-0002-rbac-and-location-privacy.md) (`Accepted`), `GAP-002`, `GAP-005`, `GAP-007`, `GAP-009`, `GAP-010`, `GAP-011`, `GAP-021`, `GAP-024`.
@@ -121,9 +121,9 @@ Every function below is defined with `SECURITY DEFINER` (except `server_time()` 
 
 ---
 
-## 5. Changes in `0012` and `0013` (`ADR-0003`, **not applied, not executed**)
+## 5. Changes in `0012` and `0013` (`ADR-0003`)
 
-Until both are applied, sections 2 to 4 describe the database. Afterwards, this section replaces what differs.
+Both are applied in `biogrid-dev` (86 checks, all `PASS`) and in production. Where this section differs from sections 2 to 4, this section is the current state.
 
 ### Tables
 
