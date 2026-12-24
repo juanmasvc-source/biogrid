@@ -1,0 +1,12 @@
+{
+  // Cloudflare Workers with static assets only: there is no Worker script.
+  // Build variables are set in the Cloudflare dashboard (docs/DEPLOY.md).
+  // Never write keys, Supabase URLs, or account ids in this file.
+  "name": "biogrid",
+  "compatibility_date": "2026-12-17",
+  "assets": {
+    "directory": "./dist",
+    // /cocina, /recicladora and /planta are client routes: serve index.html.
+    "not_found_handling": "single-page-application"
+  }
+}

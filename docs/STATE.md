@@ -4,15 +4,15 @@
 
 **Real state (2026-12-23, all in `main`):**
 - **Database:** `0001`–`0013` applied in production (`biogrid`) and in `biogrid-dev` (except `0005`, not needed there). `run_all_checks.sql` in `biogrid-dev`: 86 rows, all `PASS`.
-- **App:** login, kitchen, recycler (with QR collection) and plant screens, with the dispatch rules of `ADR-0003` (`Accepted`). It runs only locally; it is not published anywhere yet.
+- **App:** login, kitchen, recycler (with QR collection) and plant screens, with the dispatch rules of `ADR-0003` (`Accepted`). It runs only locally. **Hosting is prepared but not deployed:** Cloudflare Workers static assets (`ADR-0004`, `docs/DEPLOY.md`); there is no account yet. It was tested only on a local simulator with fake answers.
 - **Confirmed by the maintainer in `biogrid-dev`:** two kitchens at once (one offer and the waiting notice), "No puedo recoger", overdue pickup, ending the shift and signing out with an accepted pickup (keep, release, cancel), cancelling with an open offer, and closing the tab. Also QR collection with the typed code and the plant screen.
 - **Separate review (reported by the maintainer):** on a local copy with PostgreSQL 16 and PostGIS, the 86 checks and 182,000 actions with 24 sessions passed without deadlocks or invalid states.
 - **Not tested yet:** sound and vibration on phones, and scanning with the camera.
 - **Extra fake users in `biogrid-dev`** (created by the maintainer): `kitchen2.dev`, `recycler2.dev`, `recycler3.dev` (`@example.invalid`).
 
 **Next steps (in order):**
-1. **Publish the app on a hosting service with HTTPS.** The provider is not decided and there is no account yet; both need the maintainer.
-2. **Trials on real phones:** camera scan, sound and vibration (`docs/TEST-MATRIX.md`, section 6, trials 4 and 9).
+1. **Maintainer: create the Cloudflare account and the first deployment** with `biogrid-dev`, following `docs/DEPLOY.md` (sections 2 to 4). Never paste the keys in the chat.
+2. **Trials on real phones:** the published app uses the real GPS, so first move a fake bin near the trial (`docs/DEPLOY.md`, section 4). Then camera scan, sound and vibration (`docs/TEST-MATRIX.md`, section 6, trials 4 and 9).
 3. **Web Push** alerts with the app closed (`GAP-025`).
 4. Team-dependent critical-path items in `docs/GAPS.md` (user interviews, lab outreach, regulatory consultation).
 
@@ -80,7 +80,7 @@
 
 ## In Progress
 
-- **MVP:** Choosing a hosting service with HTTPS (see "Resume here").
+- **MVP:** First deployment on Cloudflare Workers, waiting for the maintainer's account (see "Resume here").
 
 ---
 
@@ -88,12 +88,13 @@
 
 1. **GSC Phase 1 results (mid-December 2026):** Determines whether we formally advance to GSC Phase 2 (BUILD); internal engineering proceeds either way.
 2. **Branch protection on GitHub:** Confirm `main` branch protection rules are enabled in repository settings before starting MVP PRs.
-3. **Open MVP design & ops items:** shift left on when the tab is closed without signing out, push alerts with the app closed (`GAP-025`), DOM environment for component tests (`@testing-library/react` is installed but needs `jsdom` or similar, not approved yet), exhausted-queue operational notification (`GAP-002`), contamination rejection flow (`GAP-003`), frontend hosting/CI/CD, and map tile provider.
+3. **Open MVP design & ops items:** shift left on when the tab is closed without signing out, push alerts with the app closed (`GAP-025`), DOM environment for component tests (`@testing-library/react` is installed but needs `jsdom` or similar, not approved yet), exhausted-queue operational notification (`GAP-002`), contamination rejection flow (`GAP-003`), tests before each deployment (CI), a separate production address, and map tile provider.
 
 ---
 
 ## Recent Decisions
 
+- **2026-12-23:** Maintainer chose Cloudflare Workers static assets, deployed from GitHub, first against `biogrid-dev` (`ADR-0004`). Agent choice to confirm: a new app version waits for the "Actualizar" button instead of reloading by itself.
 - **2026-12-23:** Maintainer accepted `ADR-0003`: 2 h to collect, 10 min waiting, recyclers who only declined may be asked again after a release, a warning when 30 minutes are left, and open apps also call the sweep in production. The immutability rule now covers `0001`–`0013`.
 - **2026-12-22:** Plant screen: the app checks the form only to help (gross > 0, 0 <= tare <= gross, at most 2 decimals) and asks for confirmation; `receive_batch` decides. A blank tare is sent as `NULL` (no tare recorded, `GAP-010`). Live updates use Realtime on `pickup_requests` plus 15-second polling, because `batches` is not published; no migration was added. The kitchen's organization name is not shown to the plant, because RLS does not allow it.
 - **2026-12-22:** QR collection: the app never judges the code; it sends the text as read to `create_batch_from_qr` and only re-reads the accepted pickups to word the server's `P0002` answer. `qr-scanner` (approved by the maintainer) is loaded on demand, and the camera is off unless the recycler is scanning. No offline queue for scans yet.
@@ -126,5 +127,5 @@
 
 ## Next Steps
 
-1. **Publish the app on a hosting service with HTTPS** (provider and account pending).
+1. **First deployment on Cloudflare Workers** with `biogrid-dev` (`docs/DEPLOY.md`; account pending).
 2. **MVP:** trials on real phones, then Web Push (`GAP-025`).

@@ -45,6 +45,7 @@ temp/
 node_modules/
 dist/
 dev-dist/
+.wrangler/
 *.tsbuildinfo
 build/
 out/

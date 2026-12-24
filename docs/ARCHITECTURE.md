@@ -139,6 +139,7 @@ The core MVP stack was accepted in [ADR-0001](decisions/ADR-0001-mvp-technology-
 - **Push notifications & alerts:** **Web Push** (private VAPID key stored strictly server-side; only the public VAPID key appears in `.env.example` as an empty variable) with system/in-app sound; Capacitor fallback if insufficient on real devices (`GAP-025`).
 - **Authentication, RBAC & geolocation privacy:** **Supabase Auth** with mandatory **Row Level Security (RLS)** on every table; location captured only while on shift; proximity queries never expose a recycler's exact position to other roles (approximate distance only until acceptance, `GAP-021`).
 - **Location freshness risk:** a PWA in the background may stop reporting location. Dispatch therefore ignores recycler locations older than `public.location_max_age()` (15 min in `0004`; 3 min from `0011`); see the risk table in `ADR-0001`.
+- **Frontend hosting (`ADR-0004`, not deployed yet):** static assets on **Cloudflare Workers** (`app/wrangler.jsonc`, `app/public/_headers`), built from `main` by Workers Builds. The first deployment will use `biogrid-dev`. Steps in [DEPLOY.md](DEPLOY.md).
 - **Scheduled jobs (`0005`, applied 2026-12-14):** `pg_cron` runs `process_expired_offers()` every 10 seconds (Supabase supports 1–59 second schedules on Postgres 15.1.1.61 or later) and `purge_stale_recycler_locations()` hourly. `0008` (applied 2026-12-15) adds a daily job that deletes `cron.job_run_details` rows older than 7 days; it does nothing where `pg_cron` is not installed.
 
 ### App Structure (`app/`)
@@ -159,6 +160,7 @@ app/src/
 - **One folder per role feature.** Screens call Supabase only through their feature's API module (`kitchen/kitchenApi.ts`), which turns errors into plain Spanish messages. Business rules (`kitchen/pickupRules.ts`) are pure functions with tests next to them (`*.test.ts`).
 - **Types:** `lib/database.types.ts` is written by hand from the migrations and lists only the columns clients may write. Update it with every schema change.
 - **Route guards are navigation only.** RLS and the RPC role guards enforce access on the server.
+- **App versions (`components/UpdateNotice.tsx`, `lib/appUpdate.ts`):** the service worker keeps the open version complete until the person taps "Actualizar". The app looks for a new version when opened, when shown again, and every 30 minutes.
 - **Live updates:** `0009` publishes `bins` and `pickup_requests` to Realtime, and `0010` adds `pickup_offers`. The app treats an event only as a signal to re-read the columns it shows. It also polls: every 15 seconds on the kitchen screen and every 5 seconds on the recycler screen while on shift.
 - **Clean confirmation:** reporting a different fill level clears `clean_confirmed`, and both controls are locked while a request is active. This is an app rule; the database does not enforce it.
 - **Shift and location (`recycler/useShift.ts`):** the recycler reads why the location is used before the browser asks for permission. While on shift with the app open, the position is sent every 60 seconds and when the app becomes visible again. Ending the shift stops the reports, and the `0003` trigger deletes the row. The app does not send a time: from `0011` the server stamps `updated_at`, so the app needs `0011` to keep a location fresh. Signing out first tries to end the shift (up to 5 seconds) and then signs out even if that fails. **Known gap:** closing the tab without signing out leaves `on_shift` on; the recycler stays eligible for offers for up to 3 minutes after the last report, and the last position is purged after 24 hours. Coordinates are never logged or shown.
@@ -172,7 +174,7 @@ app/src/
 - **No alerts outside the app (`GAP-025`, pending):** offers appear, sound, and vibrate only while the recycler screen is open. There is no Web Push yet, so a recycler with the phone locked or in another app will miss the 30-second offer. iPhones do not support vibration from web apps.
 
 ### Still Open (Pre-Scaffold / Follow-up ADRs)
-- **Frontend hosting, CI/CD & observability:** Open. Hosting with HTTPS is the next step; the provider is not decided and there is no account yet.
+- **CI/CD checks & observability:** Open. Hosting is decided (`ADR-0004`), but a push deploys without running the tests; a separate production address and a custom domain are also open.
 - **Map tile provider & geocoding:** Open (must minimize data usage and avoid leaking credentials).
 - **Detailed RBAC/RLS schema & location-privacy policy:** Initial schema, explicit grants, RLS policies (`docs/RLS-matrix.md`), and `ADR-0002` (`Status: Accepted` on 2026-12-13); migrations `0001`–`0013` applied (`GAP-009`, `GAP-021`).
 - **Operational edge-case designs:** Operator alert when nobody accepts (`GAP-002`; waiting, retry, and release rules are in `ADR-0003`) and contamination rejection/dispute workflow (`GAP-003`).

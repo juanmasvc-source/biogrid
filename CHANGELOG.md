@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- MVP (2026-12-23): Prepared hosting on Cloudflare Workers static assets (`ADR-0004`, **not deployed; no account yet**): `app/wrangler.jsonc`, `app/public/_headers` (security headers that keep camera, location and Supabase Realtime working), pinned Node (`app/.nvmrc`) and npm (`packageManager`), and `docs/DEPLOY.md`.
+- MVP (2026-12-23): "Hay una versión nueva de la app" notice with an "Actualizar" button. The app looks for new versions when opened, when shown again, and every 30 minutes.
 - MVP (2026-12-23): Added `supabase/migrations/0012_dispatch_waiting_and_deadlines.sql`: at most one pending offer per recycler and none with an accepted pickup; a waiting queue of up to 10 minutes when every eligible recycler is busy; a 2-hour pickup deadline; `release_pickup`; shift end declines the pending offer; `process_expired_offers` closes overdue offers, pickups and waits.
 - MVP (2026-12-23): Added `supabase/migrations/0013_waiting_notice_and_request_privacy.sql`: `get_my_waiting_notice` (rounded distance and zone only), and recyclers read `pickup_requests` only after accepting.
 - MVP (2026-12-23): Recycler screen: "Otra solicitud en espera" under the offer, collection time limit with a warning in the last 30 minutes, "No puedo recoger", a keep-or-release question when ending the shift or signing out with a pickup, and sound and vibration for new offers while the app is open. Kitchen screen: "Aceptada, recogen antes de las HH:MM" and "Buscando otra recicladora". Both screens call the server sweep every 10 seconds while they depend on it.
@@ -43,6 +45,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - MVP (2026-12-13): Added `supabase/migrations/0001`–`0003` (PostGIS in `extensions`, domain enums, minimal-PII tables, explicit `authenticated`-only grants, `SECURITY DEFINER` helpers with empty `search_path`, mandatory RLS policies, privacy-preserving `recycler_nearby_bins` view, and off-shift/24 h location retention), `supabase/seed.sql` (`FAKE DATA` only, Null Island coordinates), `docs/RLS-matrix.md`, and `docs/decisions/ADR-0002-rbac-and-location-privacy.md` (`Status: Proposed`).
 
 ### Changed
+- MVP (2026-12-23): The service worker no longer replaces the files of an open app after a deployment, which could break the QR reader until the next reload.
 - MVP (2026-12-23): Confirmed by the maintainer: `0012` and `0013` applied in `biogrid-dev` (`run_all_checks.sql`: 86 rows, all `PASS`) and in production; the manual trials listed in `docs/TEST-MATRIX.md` passed; a separate review on a local copy (PostgreSQL 16 with PostGIS) passed the 86 checks and 182,000 actions with 24 sessions without deadlocks or invalid states. `ADR-0003` is `Accepted` and the immutability rule covers `0001`–`0013`. Sound and vibration on phones and the camera scan are not tested yet.
 - MVP (2026-12-23): Confirmed by the maintainer: QR collection (typed code) and the plant screen work in `biogrid-dev`. Recorded the extra fake users `kitchen2.dev`, `recycler2.dev` and `recycler3.dev`.
 - MVP (2026-12-23): When the reply to accepting, releasing or scanning is lost, the recycler screen reads the state again instead of reporting a failure for something the server did.
