@@ -447,3 +447,13 @@ h1 {
   max-height: 60vh;
   object-fit: cover;
 }
+
+.update-notice {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}

@@ -10,7 +10,10 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
-      registerType: 'autoUpdate',
+      // The open page keeps its cached files until the person accepts the new
+      // version (components/UpdateNotice.tsx).
+      registerType: 'prompt',
+      workbox: { clientsClaim: true },
       includeAssets: ['icon.svg'],
       manifest: {
         name: 'BioGrid',

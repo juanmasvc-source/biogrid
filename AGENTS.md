@@ -38,6 +38,7 @@ This is the master engineering and context reference for all AI agents and contr
 | [docs/GAPS.md](docs/GAPS.md) | Classified audit of open product, technical, operational, regulatory, economic, safety, and data gaps |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Domain flow and MVP system architecture (`ADR-0001` accepted; open items tracked) |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Implementation roadmap aligned with conditional GSC 2026–27 milestones |
+| [docs/DEPLOY.md](docs/DEPLOY.md) | How the app is published on Cloudflare Workers (`ADR-0004`) |
 | [docs/decisions/](docs/decisions/) | Architecture Decision Records (ADRs), starting with `ADR-0000` |
 | [docs/AI-USE.md](docs/AI-USE.md) | Transparent log of AI tools and their roles (required by competition integrity rules) |
 | [CHANGELOG.md](CHANGELOG.md) | Chronological record of repository changes |

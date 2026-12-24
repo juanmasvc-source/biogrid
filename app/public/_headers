@@ -1,0 +1,9 @@
+# Cloudflare static asset headers (docs/DEPLOY.md, section 5).
+# Do not add a long or "immutable" Cache-Control for /assets/*: a missing asset
+# is answered with index.html, and browsers would keep that wrong answer.
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: no-referrer
+  Permissions-Policy: camera=(self), geolocation=(self), microphone=(), payment=(), usb=()
+  Content-Security-Policy: default-src 'self'; connect-src 'self' https://*.supabase.co wss://*.supabase.co; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
