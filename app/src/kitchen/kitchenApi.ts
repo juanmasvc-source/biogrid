@@ -2,13 +2,21 @@ import type { FillLevel, RequestStatus } from '../lib/database.types';
 import { OFFLINE, requestErrorMessage } from '../lib/requestErrors';
 import { supabase } from '../lib/supabase';
 
+export interface KitchenRequest {
+  id: string;
+  status: RequestStatus;
+  /** Above 1 when an earlier recycler could not collect. */
+  dispatch_round: number;
+  pickup_deadline: string | null;
+}
+
 export interface KitchenBin {
   id: string;
   label: string;
   fill_level: FillLevel;
   clean_confirmed: boolean;
   /** Most recent pickup request, if any. */
-  request: { id: string; status: RequestStatus } | null;
+  request: KitchenRequest | null;
 }
 
 /** Message for the user, or null on success. */
@@ -24,7 +32,7 @@ export async function fetchKitchenBins(orgId: string): Promise<KitchenBin[] | nu
   if (!supabase) return null;
   const { data, error } = await supabase
     .from('bins')
-    .select('id, label, fill_level, clean_confirmed, pickup_requests(id, status)')
+    .select('id, label, fill_level, clean_confirmed, pickup_requests(id, status, dispatch_round, pickup_deadline)')
     .eq('org_id', orgId)
     .order('label')
     .order('created_at', { referencedTable: 'pickup_requests', ascending: false })

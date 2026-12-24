@@ -9,6 +9,7 @@ This directory stores **Architecture Decision Records (ADRs)** for **BioGrid**. 
 | [ADR-0000](ADR-0000-record-architecture-decisions.md) | Record Architecture Decisions | Accepted | 2026-12-12 |
 | [ADR-0001](ADR-0001-mvp-technology-stack.md) | MVP Technology Stack | Accepted | 2026-12-12 |
 | [ADR-0002](ADR-0002-rbac-and-location-privacy.md) | RBAC Schema, Row Level Security, and Location Privacy | Accepted | 2026-12-13 |
+| [ADR-0003](ADR-0003-dispatch-queue-and-pickup-deadline.md) | One Offer per Recycler, Waiting Queue, and Pickup Deadline | Accepted | 2026-12-23 |
 
 ---
 

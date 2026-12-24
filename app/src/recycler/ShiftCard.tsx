@@ -2,7 +2,14 @@ import { useState } from 'react';
 import { canRetryLocation, shiftNotice } from './shiftRules';
 import type { useShift } from './useShift';
 
-export function ShiftCard({ shift }: { shift: ReturnType<typeof useShift> }) {
+export function ShiftCard({
+  shift,
+  onEndShift,
+}: {
+  shift: ReturnType<typeof useShift>;
+  /** Ending a shift may need a question first (accepted pickup). */
+  onEndShift: () => void;
+}) {
   const { onShift, busy, error, location, changeShift, retryLocation } = shift;
   const [explaining, setExplaining] = useState(false);
   const notice = shiftNotice(onShift, location);
@@ -16,7 +23,7 @@ export function ShiftCard({ shift }: { shift: ReturnType<typeof useShift> }) {
         aria-checked={onShift}
         disabled={busy}
         onClick={() => {
-          if (onShift) void changeShift(false);
+          if (onShift) onEndShift();
           else setExplaining((open) => !open);
         }}
       >

@@ -28,6 +28,7 @@ describe('collectFailure', () => {
     expect(collectFailure('P0002', 404)).toBe('no_match');
     expect(collectFailure('42501', 403)).toBe('forbidden');
     expect(collectFailure('22023', 400)).toBe('empty');
+    expect(collectFailure('55000', 500)).toBe('overdue');
     expect(collectFailure('XX000', 500)).toBe('failed');
     expect(collectFailure(undefined, 500)).toBe('failed');
   });
@@ -49,6 +50,19 @@ describe('collectNotice', () => {
     expect(collectNotice('empty', null).text).toMatch(/Escribe o escanea/);
     expect(collectNotice('failed', null).text).toMatch(/No pudimos registrar/);
   });
+
+  it('explains a code rejected because the deadline passed', () => {
+    expect(collectNotice('overdue', false).text).toMatch(/Se acabó el plazo/);
+    expect(collectNotice('overdue', true).tone).toBe('err');
+  });
+
+  it.each(['offline', 'failed'] as const)(
+    'does not claim a failure (%s) when the pickup is gone: the reply may be lost',
+    (failure) => {
+      expect(collectNotice(failure, false).text).toMatch(/puede que ya esté registrada/);
+      expect(collectNotice(failure, true).tone).toBe('err');
+    },
+  );
 
   it('confirms a registered pickup', () => {
     expect(COLLECTED_NOTICE).toEqual({ text: 'Recolección registrada.', tone: 'ok' });

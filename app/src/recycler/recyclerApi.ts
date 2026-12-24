@@ -9,9 +9,12 @@ import { collectFailure, type CollectFailure } from './qrRules';
 type Functions = Database['public']['Functions'];
 export type PendingOffer = Functions['get_my_pending_offer']['Returns'][number];
 export type ActivePickup = Functions['get_my_active_pickup']['Returns'][number];
+export type WaitingNotice = Functions['get_my_waiting_notice']['Returns'][number];
 
 export interface RecyclerWork {
   offer: PendingOffer | null;
+  /** Another request waiting nearby, only while there is an offer. */
+  waiting: WaitingNotice | null;
   pickups: ActivePickup[];
 }
 
@@ -60,9 +63,18 @@ export async function fetchRecyclerWork(): Promise<RecyclerWork | null> {
     supabase.rpc('get_my_active_pickup'),
   ]);
   if (offer.error || pickups.error) return null;
-  // The countdown needs the server clock before the offer is shown.
-  if (offer.data.length > 0) await syncServerClock();
-  return { offer: offer.data[0] ?? null, pickups: pickups.data };
+  const hasOffer = offer.data.length > 0;
+  const [waiting] = await Promise.all([
+    hasOffer ? supabase.rpc('get_my_waiting_notice') : null,
+    // Countdowns need the server clock before they are shown.
+    hasOffer || pickups.data.length > 0 ? syncServerClock() : null,
+  ]);
+  return {
+    offer: offer.data[0] ?? null,
+    // Only a hint: failing to load it must not hide the offer.
+    waiting: waiting?.data?.[0] ?? null,
+    pickups: pickups.data,
+  };
 }
 
 export async function answerOffer(
@@ -97,9 +109,16 @@ export async function collectBatch(
   return { batchId: data };
 }
 
-/** Fallback for the server job: closes overdue offers and escalates them. */
-export async function processExpiredOffers(): Promise<void> {
-  await supabase?.rpc('process_expired_offers');
+/**
+ * Gives up an accepted pickup. Message for the user, or null on success. A
+ * pickup that is no longer theirs counts as success: there is nothing to undo.
+ */
+export async function releasePickup(requestId: string): Promise<string | null> {
+  if (!supabase) return OFFLINE;
+  const { error, status } = await supabase.rpc('release_pickup', { p_request_id: requestId });
+  return error
+    ? requestErrorMessage(status, 'No pudimos liberar la recolección. Vuelve a intentar.')
+    : null;
 }
 
 /** Calls `onChange` when an offer addressed to the caller changes. */

@@ -1,5 +1,5 @@
 /**
- * Hand-written database types, derived from supabase/migrations/0001-0011.
+ * Hand-written database types, derived from supabase/migrations/0001-0013.
  * Update this file in the same change as any migration that alters the schema.
  *
  * Insert and Update types list only the columns that `authenticated` may
@@ -102,6 +102,11 @@ export type Database = {
           created_by: string | null;
           accepted_by: string | null;
           accepted_at: string | null;
+          /** Above 1 after an accepted pickup was released or overdue (0012). */
+          dispatch_round: number;
+          wait_started_at: string | null;
+          /** Always set while `accepted` (0012). */
+          pickup_deadline: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -130,6 +135,8 @@ export type Database = {
           recycler_id: string;
           rank: number;
           approx_distance_m: number | null;
+          dispatch_round: number;
+          released_at: string | null;
           offered_at: string;
           expires_at: string;
           status: OfferStatus;
@@ -238,7 +245,7 @@ export type Database = {
       };
       process_expired_offers: {
         Args: Record<string, never>;
-        /** Number of offers closed by this call. */
+        /** Offers, pickups and waits closed, plus offers created. */
         Returns: number;
       };
       accept_offer: {
@@ -256,7 +263,21 @@ export type Database = {
           latitude: number | null;
           longitude: number | null;
           organization_name: string;
+          request_id: string;
+          pickup_deadline: string;
         }[];
+      };
+      /** At most one row, and only while the caller holds an offer (0013). */
+      get_my_waiting_notice: {
+        Args: Record<string, never>;
+        Returns: {
+          approx_distance_m: number;
+          zone_label: string | null;
+        }[];
+      };
+      release_pickup: {
+        Args: { p_request_id: string };
+        Returns: 'released' | 'not_active';
       };
       create_batch_from_qr: {
         Args: { p_qr_code: string };

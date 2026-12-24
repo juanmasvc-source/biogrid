@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { collectBatch, sendLocation } from './recyclerApi';
+import { OFFLINE } from '../lib/requestErrors';
+import { collectBatch, fetchRecyclerWork, releasePickup, sendLocation } from './recyclerApi';
 
 const { from, rpc, upsert } = vi.hoisted(() => {
   const upsert = vi.fn().mockResolvedValue({ error: null });
@@ -21,6 +22,72 @@ describe('sendLocation', () => {
   it('reports a rejected location', async () => {
     upsert.mockResolvedValueOnce({ error: { code: '42501' } });
     await expect(sendLocation('u1', { latitude: 0, longitude: 0 })).resolves.toBe(false);
+  });
+});
+
+/** Answers each RPC by name; unknown names fail the test. */
+function answerRpcs(answers: Record<string, unknown>) {
+  rpc.mockReset();
+  rpc.mockImplementation((name: string) => {
+    if (!(name in answers)) throw new Error(`unexpected rpc ${name}`);
+    return Promise.resolve(answers[name]);
+  });
+}
+const ok = (data: unknown) => ({ data, error: null, status: 200 });
+const OFFER = { offer_id: 'o1', expires_at: '', approx_distance_m: 200, zone_label: 'Z' };
+
+describe('fetchRecyclerWork', () => {
+  it('asks for the waiting request only while there is an offer', async () => {
+    answerRpcs({ get_my_pending_offer: ok([]), get_my_active_pickup: ok([]) });
+    await expect(fetchRecyclerWork()).resolves.toEqual({
+      offer: null,
+      waiting: null,
+      pickups: [],
+    });
+
+    const waiting = { approx_distance_m: 300, zone_label: 'W' };
+    answerRpcs({
+      get_my_pending_offer: ok([OFFER]),
+      get_my_active_pickup: ok([]),
+      get_my_waiting_notice: ok([waiting]),
+      server_time: ok(new Date().toISOString()),
+    });
+    await expect(fetchRecyclerWork()).resolves.toEqual({ offer: OFFER, waiting, pickups: [] });
+  });
+
+  it('still shows the offer when the waiting notice fails', async () => {
+    answerRpcs({
+      get_my_pending_offer: ok([OFFER]),
+      get_my_active_pickup: ok([]),
+      get_my_waiting_notice: { data: null, error: { code: 'X' }, status: 500 },
+      server_time: ok(new Date().toISOString()),
+    });
+    await expect(fetchRecyclerWork()).resolves.toMatchObject({ offer: OFFER, waiting: null });
+  });
+
+  it('is null when offers or pickups cannot be loaded', async () => {
+    answerRpcs({
+      get_my_pending_offer: ok([]),
+      get_my_active_pickup: { data: null, error: { code: '' }, status: 0 },
+    });
+    await expect(fetchRecyclerWork()).resolves.toBeNull();
+  });
+});
+
+describe('releasePickup', () => {
+  it.each(['released', 'not_active'])('has nothing to report on %s', async (answer) => {
+    answerRpcs({ release_pickup: ok(answer) });
+    await expect(releasePickup('r1')).resolves.toBeNull();
+    expect(rpc).toHaveBeenCalledWith('release_pickup', { p_request_id: 'r1' });
+  });
+
+  it.each([
+    [0, OFFLINE],
+    [401, 'Tu sesión venció. Cierra sesión y vuelve a ingresar.'],
+    [500, 'No pudimos liberar la recolección. Vuelve a intentar.'],
+  ])('explains a failure with status %s', async (status, message) => {
+    answerRpcs({ release_pickup: { data: null, error: { code: '' }, status } });
+    await expect(releasePickup('r1')).resolves.toBe(message);
   });
 });
 

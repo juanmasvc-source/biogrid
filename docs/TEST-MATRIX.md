@@ -1,0 +1,156 @@
+# TEST-MATRIX.md — Every Action Against Every State
+
+Covers dispatch, collection, and weighing with migrations `0012` and `0013` (`ADR-0003`, `Accepted`).
+
+> **What has been run (2026-12-23):**
+> - `vitest`, typecheck, lint, and build pass.
+> - Confirmed by the maintainer: `run_all_checks.sql` in `biogrid-dev` with `0012` and `0013` gave **86 rows, all `PASS`**, and the manual trials marked "Passed" in section 6 worked.
+> - Separate review reported by the maintainer: on a local copy with PostgreSQL 16 and PostGIS, the 86 checks passed, and so did a run of 182,000 actions with 24 sessions, without deadlocks or invalid states.
+> - **Not tested yet:** sound and vibration on phones, and scanning with the camera.
+
+## How to read "Verified by"
+
+| Mark | Meaning | Status |
+| --- | --- | --- |
+| `V:file` | Automated test in `app/src/**/file.test.ts(x)` | **Run, passes** |
+| `S:id` | Check in `supabase/tests/run_all_checks.sql` | **Run in `biogrid-dev`, all `PASS`** |
+| `C` | Code review only | Read, not run |
+| `M:n` | Manual trial in section 6 | See the result of each trial |
+
+## States
+
+| Short name | Request | Offer / batch |
+| --- | --- | --- |
+| **None** | no active request | — |
+| **Offer** | `pending_offer` | one `offered` offer, 30 s |
+| **Waiting** | `pending_offer`, `wait_started_at` set | no offer; every eligible recycler is busy; at most 10 min |
+| **Accepted** | `accepted`, `pickup_deadline` in 2 h | offer `accepted` |
+| **Overdue** | `accepted`, deadline passed, not swept yet | lasts until the next sweep (about 10 s) |
+| **Collected** | `collected` | batch `in_transit` |
+| **Weighed** | `collected` | batch `weighed` |
+| **Cancelled** / **Expired** | terminal | offers closed |
+
+"Searching again" is **Offer** or **Waiting** with `dispatch_round` > 1.
+
+---
+
+## 1. Kitchen
+
+| # | Action | State | Expected | Verified by |
+| --- | --- | --- | --- | --- |
+| K01 | Request | None, Collected, Weighed, Cancelled, Expired | New request in round 1. Needs 80-90 % and clean | `S:P04` `S:R05` `V:pickupRules` |
+| K02 | Request | Offer, Waiting, Accepted, Overdue | Button hidden; server refuses (one active request per bin) | `V:pickupRules`, index in `0001` `C` |
+| K03 | Request | None, a recycler is free | Offer to the nearest one | `S:D01` |
+| K04 | Request | None, all eligible are busy | Waiting; "Buscando recicladora" | `S:W02` `S:W04` `V:pickupRules` |
+| K05 | Request | None, nobody eligible | Expired at once (unchanged) | `S:D13` |
+| K06 | Cancel | Offer | Cancelled; offer closed; the recycler gets the nearest waiting request | `S:P06` `S:D16` `S:W10` |
+| K07 | Cancel | Waiting | Cancelled; never offered afterwards (only `pending_offer` is dispatched) | `C` |
+| K08 | Cancel | Accepted, Overdue, Collected, Weighed | No button. A late click changes 0 rows and says the request changed | `C` (RLS policy) |
+| K09 | Cancel | Cancelled, Expired | No button | `C` |
+| K10 | See status | Accepted | "Aceptada, recogen antes de las HH:MM" | `V:pickupRules` |
+| K11 | See status | Overdue, searching again | "Buscando otra recicladora" | `V:pickupRules` |
+| K12 | Change level or clean check | Offer, Waiting, Accepted, Overdue | Locked in the app only; the server does not enforce it (known) | `C` |
+| K13 | Set status by hand (API) | any | Refused, except cancelling a pending request | `S:R04` `S:G08` |
+
+## 2. Recycler
+
+| # | Action | State | Expected | Verified by |
+| --- | --- | --- | --- | --- |
+| R01 | Accept | Offer | Accepted, 2-hour deadline | `S:D04` `S:L01` |
+| R02 | Accept | Offer past 30 s | "Se acabó el tiempo"; next recycler | `S:D09` |
+| R03 | Accept | Cancelled, or taken | "Ya no está disponible" | `S:D05` `V:offerRules` |
+| R04 | Accept | someone else's offer | `42501` | `S:D03` |
+| R05 | Decline | Offer | Next recycler; the caller gets the nearest waiting request | `S:D10` `S:W05` `S:W06` |
+| R06 | Decline | last eligible recycler | Expired | `S:D11` |
+| R07 | Accept / decline | Waiting, Accepted, Overdue, Collected, Weighed, Expired | No offer card; a late call returns `already_taken` or `expired` | `S:D05` `C` |
+| R08 | See waiting notice | Offer, another request waits | "Otra solicitud en espera · X m · zona"; two columns only | `S:W09` `V:cards` `V:recyclerApi` |
+| R09 | See waiting notice | no offer, Accepted | Nothing | `S:W09` `V:recyclerApi` |
+| R10 | "No puedo recoger" | Accepted | Asks to confirm; then searching again, never the same recycler | `S:L04` `S:L05` `S:L07` `V:cards` |
+| R11 | "No puedo recoger" | Accepted, nobody else eligible | Expired; the kitchen can ask again | `S:L06` |
+| R12 | "No puedo recoger" | Overdue | Card already hidden; a late call releases it | `C` |
+| R13 | "No puedo recoger" | Collected, Weighed, Cancelled, or not theirs | `not_active`; nothing changes | `S:L04` `C` |
+| R14 | Scan the right QR | Accepted, on or off shift | Collected, bin empty, free for the next waiting request | `S:Q02` `S:S02` `S:W11` |
+| R15 | Scan the right QR | Overdue | `55000`, "Se acabó el plazo"; the app also asks the server to hand it over | `S:L02` `V:qrRules` |
+| R16 | Scan the right QR | Searching again, Collected, Weighed, Cancelled, Expired | `P0002`, "ya no está vigente" | `S:Q02` `S:L03` `V:qrRules` |
+| R17 | Scan a wrong or blank code | Accepted | `P0002` / not sent; pickup unchanged | `S:Q01` `V:qrRules` |
+| R18 | See time left | Accepted | "Recoge antes de las HH:MM"; warning from 30 minutes before | `V:pickupDeadline` `V:cards` |
+| R19 | Do nothing | Offer | Expires after 30 s; next recycler | `S:D12` |
+| R20 | Do nothing | Accepted | After 2 h: another recycler; "Se acabó el plazo para recoger" | `S:L03` `V:workNotices` |
+| R21 | Turn shift on | requests waiting | The next sweep (within 10 s) offers the oldest | `S:W07` |
+| R22 | Turn shift on | has an accepted pickup | No offers until it ends; the app says so | `S:W04` `C` |
+| R23 | Turn shift off | None | Off; location deleted | `S:S01` |
+| R24 | Turn shift off | Offer | Server declines it; next recycler | `S:S01` `S:S03` |
+| R25 | Turn shift off, **keep** | Accepted | Off; pickup, deadline and QR still work | `S:S02` `V:leaveShift` |
+| R26 | Turn shift off, **release** | Accepted | Off first, then released | `V:leaveShift` `S:L04` |
+| R27 | New offer arrives | on shift, app open | Sound and vibration once per offer | `V:offerAlert`, `M:4` |
+
+## 3. Plant
+
+| # | Action | State | Expected | Verified by |
+| --- | --- | --- | --- | --- |
+| T01 | See arriving batches | before Collected | Not listed | `C` (RLS needs a batch) |
+| T02 | Weigh | Collected | Weighed; moves to "Pesados hoy" | `S:Q06` `V:plantApi` |
+| T03 | Weigh | Weighed | `55000`, "ya fue pesado"; weight unchanged | `S:Q07` `V:weighingRules` |
+| T04 | Weigh with invalid values | Collected | Refused by the app and by the server | `S:Q05` `V:weighingRules` |
+| T05 | Weigh as another role | Collected | `42501` | `S:Q04` `S:Q08` |
+| T06 | Close the shift, release, or miss a deadline | Collected, Weighed | No effect: only `accepted` requests are reopened | `C` |
+
+## 4. System (cron in production; open apps in `biogrid-dev`)
+
+| # | Event | Expected | Verified by |
+| --- | --- | --- | --- |
+| Y01 | Offer past 30 s | Closed; next recycler | `S:D12` |
+| Y02 | Waiting, a recycler becomes free | They get the **nearest** waiting request | `S:W05` `S:W06` |
+| Y03 | Waiting, general retry | **Oldest** request first | `S:W07` |
+| Y04 | Waiting for 10 min | Expired | `S:W08` |
+| Y05 | Waiting, the only eligible recycler leaves | Expired (nobody eligible) | `C` |
+| Y06 | Pickup past 2 h | Searching again | `S:L03` |
+| Y07 | Request without an offer and not waiting (left by the `0012` cleanup) | Dispatched by the next sweep | `C` |
+| Y08 | Sweep runs twice or in parallel | Second run changes nothing; locked rows are skipped | `S:D12` `S:L03` `C` |
+| Y09 | Kitchen screen with an active request; recycler screen on shift or with a pickup | Sweep at once and every 10 s, never overlapping | `V:dispatchSweep` |
+
+## 5. Interruptions, by role
+
+| # | Interruption | Kitchen | Recycler | Plant |
+| --- | --- | --- | --- | --- |
+| X01 | **Double click** | Buttons disabled while sending; the index refuses a second request (`C`) | One answer, scan, or release at a time; a repeated release names its request, so it cannot touch another (`V:singleFlight` `S:L04`) | One weighing at a time (`V:singleFlight` `S:Q07`) |
+| X02 | **Two at once** | Two kitchens: two recyclers, or one waits (`S:W01` `S:W02`; real race `M:2`). Cancel against accept: the row lock lets one win (`C` `M:3`) | Two dispatchers for one recycler: profile lock, new check, unique index (`S:W03`; real race `M:2`) | Two operators: the second gets `55000` (`S:Q07`) |
+| X03 | **Sign out** | Request continues; status shown after signing in (`C`) | Offer: declined with the shift (`S:S01`). Accepted: asks keep or release; a failed release keeps the session open (`V:leaveShift`) | No effect (`C`) |
+| X04 | **Close the tab** | Request continues. In `biogrid-dev` somebody must have an app open for deadlines to run (`C`) | Offer expires in 30 s. Shift stays on; no new offers 3 min after the last location (`S:D13`). Accepted: 2-hour deadline (`S:L03`) | Typed weights are lost, nothing was sent (`C`) |
+| X05 | **Offline, request not sent** | "No hay conexión"; nothing changes (`C`) | Same (`V:recyclerApi` `V:qrRules`) | Same (`V:weighingRules`) |
+| X06 | **Offline, reply lost** | The list is read again; a repeated request is refused (`C`) | Accept, release, or scan that did work is recognised after re-reading (`V:workNotices` `V:qrRules`) | Second try says "ya fue pesado" (`V:weighingRules`) |
+| X07 | **Session expired** | "Tu sesión venció" on actions (`C`) | Same. The shift cannot be ended, so the offer expires in 30 s and dispatch skips them after 3 min (`V:recyclerApi` `C`) | Same (`V:weighingRules`) |
+| X08 | **Reload** | State read from the server; sweep at once (`V:dispatchSweep` `C`) | Shift, offer, pickup, and deadline read from the server. **Sound needs one tap after a reload** (browser rule) (`C` `M:4`) | List read again (`C`) |
+
+---
+
+## 6. Manual trials for `biogrid-dev`
+
+Results confirmed by the maintainer on 2026-12-23.
+
+1. **Queue** (passed: one offer and the waiting notice)**:** one recycler on shift. Request from both kitchens. The recycler sees one offer and "Otra solicitud en espera". Decline: the second one arrives.
+2. **Real race** (not tried by hand; concurrency was covered by the 24-session run)**:** two SQL sessions, each `BEGIN` and insert a request for a different bin with one free recycler, then `COMMIT` both. Expect one offer and one waiting request, and no error or deadlock.
+3. **Cancel against accept** (cancelling with an open offer passed; pressing both at the same time was not reported)**:** press both at the same time. Expect one winner and a clear message on the other screen.
+4. **Alert** (**not tested yet**)**:** on an Android phone and an iPhone, turn the shift on and receive an offer. Reload, tap once, and repeat. iPhones do not vibrate.
+5. **Release** (passed)**:** accept, "No puedo recoger". The kitchen sees "Buscando otra recicladora"; a second recycler gets the offer.
+6. **Deadline** (passed)**:** accept, then in the SQL Editor set `pickup_deadline = now() + interval '1 minute'` for that request. Expect the warning, then the handover, and the QR rejected.
+7. **Leaving** (passed)**:** with an accepted pickup, turn the shift off and sign out, trying keep, release, and cancel.
+8. **Closed app** (passed)**:** close the recycler tab with an offer open. The kitchen screen moves the request on in about 40 s.
+9. **Camera scan** (**not tested yet**)**:** collect an accepted pickup by scanning the bin QR with a real phone.
+
+## 7. Findings of the review
+
+Fixed in this branch:
+
+- A lost reply to accept, release, or scan was reported as a failure although the server had done it.
+- A recycler with any offer, even a declined one, could read the `pickup_requests` row: its `bin_id` gives the kitchen name through `recycler_nearby_bins` before acceptance, and `accepted_by` shows who took it (`0013`, `S:R12`).
+- With an accepted pickup the screen said "Esperando una nueva recolección", although none can arrive.
+- Reopening a request during somebody's sweep would have recorded that person as the actor (`S:L03`).
+
+Known and not changed:
+
+- `recycler_nearby_bins` shows the kitchen name to any recycler on shift within 5 km, by design (`ADR-0002`). Its fill level and distance can hint at which kitchen an offer is from. The app does not use this view.
+- The server does not stop a kitchen from changing the fill level during an active request (K12).
+- The kitchen cannot cancel an accepted request; it waits at most 2 hours.
+- A busy recycler whose phone stops reporting for 3 minutes is no longer eligible, so a request waiting only for them expires early.
+- With nobody using the app in `biogrid-dev`, deadlines run only when a screen is opened again.

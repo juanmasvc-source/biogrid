@@ -408,6 +408,14 @@ h1 {
   gap: 10px;
 }
 
+.pickup-release {
+  margin-top: 10px;
+}
+
+.pickup-release p {
+  margin: 4px 0 0;
+}
+
 .facts {
   margin: 0 0 14px;
 }

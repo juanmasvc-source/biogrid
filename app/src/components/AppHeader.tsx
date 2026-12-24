@@ -3,14 +3,20 @@ import logo from '../assets/logo.png';
 import { useAuth } from '../auth/authContext';
 
 /** Brand bar with the sign-out button (all signed-in screens). */
-export function AppHeader() {
+export function AppHeader({
+  confirmSignOut,
+}: {
+  /** Asked first; resolves to false when the screen takes over signing out. */
+  confirmSignOut?: () => Promise<boolean>;
+}) {
   const { signOut } = useAuth();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function handleSignOut() {
     setBusy(true);
-    setError(await signOut());
+    setError(null);
+    if (!confirmSignOut || (await confirmSignOut())) setError(await signOut());
     setBusy(false);
   }
 

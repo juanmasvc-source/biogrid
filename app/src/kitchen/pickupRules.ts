@@ -1,3 +1,4 @@
+import { formatClockTime } from '../lib/clockTime';
 import type { FillLevel, RequestStatus } from '../lib/database.types';
 
 export const FILL_OPTIONS: readonly { value: FillLevel; label: string }[] = [
@@ -7,10 +8,12 @@ export const FILL_OPTIONS: readonly { value: FillLevel; label: string }[] = [
   { value: 'p80_90', label: '80-90 %' },
 ];
 
-export const REQUEST_STATUS: Record<
-  RequestStatus,
-  { text: string; tone: 'ok' | 'warn' | 'err' | 'neutral' }
-> = {
+interface StatusNotice {
+  text: string;
+  tone: 'ok' | 'warn' | 'err' | 'neutral';
+}
+
+const REQUEST_STATUS: Record<RequestStatus, StatusNotice> = {
   pending_offer: { text: 'Buscando recicladora', tone: 'warn' },
   accepted: { text: 'Aceptada. Una recicladora pasará a recoger.', tone: 'ok' },
   collected: { text: 'Recogida', tone: 'ok' },
@@ -21,6 +24,29 @@ export const REQUEST_STATUS: Record<
   },
   cancelled: { text: 'Cancelada', tone: 'neutral' },
 };
+
+const SEARCHING_AGAIN: StatusNotice = { text: 'Buscando otra recicladora', tone: 'warn' };
+
+/** What the kitchen sees about its latest request. */
+export function requestNotice(
+  request: {
+    status: RequestStatus;
+    dispatch_round: number;
+    pickup_deadline: string | null;
+  },
+  serverNowMs: number,
+): StatusNotice {
+  if (request.status === 'pending_offer' && request.dispatch_round > 1) return SEARCHING_AGAIN;
+  if (request.status === 'accepted' && request.pickup_deadline) {
+    // The server reopens it within seconds of the deadline.
+    if (Date.parse(request.pickup_deadline) <= serverNowMs) return SEARCHING_AGAIN;
+    return {
+      text: `Aceptada, recogen antes de las ${formatClockTime(request.pickup_deadline)}`,
+      tone: 'ok',
+    };
+  }
+  return REQUEST_STATUS[request.status];
+}
 
 /** Same statuses as the one-active-request-per-bin index in migration 0001. */
 export function isActiveRequest(status: RequestStatus | null): boolean {

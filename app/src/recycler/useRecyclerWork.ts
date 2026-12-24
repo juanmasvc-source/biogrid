@@ -1,33 +1,48 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { sweepDispatch, useDispatchSweep } from '../lib/dispatchSweep';
 import { serverNow } from '../lib/serverClock';
-import { ANSWER_NOTICE, CLOSED_NOTICE, type Notice } from './offerRules';
 import { singleFlight } from '../lib/singleFlight';
+import { playOfferAlert } from './offerAlert';
+import type { Notice } from './offerRules';
 import { canSubmitCode, collectNotice, COLLECTED_NOTICE } from './qrRules';
 import {
   answerOffer,
   collectBatch,
   fetchRecyclerWork,
-  processExpiredOffers,
+  releasePickup,
   subscribeToOffers,
   type RecyclerWork,
 } from './recyclerApi';
+import { answerNotice, changeNotice, RELEASED_NOTICE } from './workNotices';
 
 const REFRESH_MS = 5_000;
 /** Margin for clock-estimate error, so the server also sees the offer as overdue. */
 const EXPIRY_MARGIN_MS = 1_000;
+/** Longest wait for a fresh answer before asking what to do with a pickup. */
+const PICKUP_CHECK_MS = 4_000;
 
-/** Offer and accepted pickups, kept fresh by Realtime and polling while on shift. */
+/** Offer and accepted pickup, kept fresh while on shift or while there is a pickup. */
 export function useRecyclerWork(userId: string, onShift: boolean) {
   const [work, setWork] = useState<RecyclerWork | null>(null);
   const [failed, setFailed] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [answering, setAnswering] = useState(false);
   const [collecting, setCollecting] = useState(false);
+  const [releasing, setReleasing] = useState(false);
 
   const lastCall = useRef(0);
-  const shownOffer = useRef<string | null>(null);
-  const isAnswering = useRef(false);
+  /** Same value as `work`, readable from callbacks. */
+  const current = useRef<RecyclerWork | null>(null);
+  const shift = useRef(onShift);
+  /** Actions being sent. Each one sets its own notice when it ends. */
+  const acting = useRef(0);
+  const alertedOffer = useRef<string | null>(null);
   const expiryTimers = useRef(new Map<string, number>());
+
+  const show = useCallback((next: RecyclerWork) => {
+    current.current = next;
+    setWork(next);
+  }, []);
 
   /** Latest work, null when it could not be loaded, undefined when superseded. */
   const refresh = useCallback(async (): Promise<RecyclerWork | null | undefined> => {
@@ -38,25 +53,35 @@ export function useRecyclerWork(userId: string, onShift: boolean) {
     setFailed(next === null);
     if (!next) return null;
 
-    const nextOffer = next.offer?.offer_id ?? null;
-    if (nextOffer !== shownOffer.current && !isAnswering.current) {
-      setNotice(nextOffer === null ? CLOSED_NOTICE : null);
+    if (acting.current === 0) {
+      const change = changeNotice(current.current, next, shift.current, serverNow());
+      if (change !== undefined) setNotice(change);
     }
-    shownOffer.current = nextOffer;
-    setWork(next);
+    if (next.offer && shift.current && next.offer.offer_id !== alertedOffer.current) {
+      alertedOffer.current = next.offer.offer_id;
+      playOfferAlert();
+    }
+    show(next);
     return next;
-  }, []);
+  }, [show]);
 
   useEffect(() => {
+    shift.current = onShift;
     void refresh();
-    if (!onShift) return;
+  }, [onShift, refresh]);
+
+  // A pickup kept after the shift still has a deadline to follow.
+  const active = onShift || (work?.pickups.length ?? 0) > 0;
+  useEffect(() => {
+    if (!active) return;
     const unsubscribe = subscribeToOffers(userId, () => void refresh());
     const timer = window.setInterval(() => void refresh(), REFRESH_MS);
     return () => {
       unsubscribe();
       window.clearInterval(timer);
     };
-  }, [userId, onShift, refresh]);
+  }, [userId, active, refresh]);
+  useDispatchSweep(active, () => void refresh());
 
   // When an offer runs out, ask the server to close it and escalate. The timer
   // outlives the card on purpose: the offer disappears at its deadline, before
@@ -67,7 +92,7 @@ export function useRecyclerWork(userId: string, onShift: boolean) {
     if (!offer || timers.has(offer.offer_id)) return;
     const delay = Date.parse(offer.expires_at) - serverNow() + EXPIRY_MARGIN_MS;
     const timer = window.setTimeout(
-      () => void processExpiredOffers().then(refresh),
+      () => void sweepDispatch().then(refresh),
       Math.max(0, delay),
     );
     timers.set(offer.offer_id, timer);
@@ -81,26 +106,32 @@ export function useRecyclerWork(userId: string, onShift: boolean) {
     };
   }, []);
 
-  const answer = useCallback(
-    async (offerId: string, action: 'accept' | 'decline') => {
-      isAnswering.current = true;
-      setAnswering(true);
-      setNotice(null);
-      const result = await answerOffer(offerId, action);
-      if ('answer' in result) {
-        // Closed by this answer: hide it now, and do not report it as closed
-        // when the next refresh no longer returns it.
-        shownOffer.current = null;
-        setWork((current) => current && { ...current, offer: null });
-      }
-      await refresh();
-      setNotice(
-        'error' in result ? { text: result.error, tone: 'err' } : ANSWER_NOTICE[result.answer],
-      );
-      setAnswering(false);
-      isAnswering.current = false;
+  /** Hides something closed by the caller, so later refreshes do not report it. */
+  const patch = useCallback(
+    (change: Partial<RecyclerWork>) => {
+      if (current.current) show({ ...current.current, ...change });
     },
-    [refresh],
+    [show],
+  );
+
+  const answer = useMemo(
+    () =>
+      singleFlight(async (offerId: string, action: 'accept' | 'decline') => {
+        acting.current += 1;
+        setAnswering(true);
+        setNotice(null);
+        try {
+          const result = await answerOffer(offerId, action);
+          if ('answer' in result) patch({ offer: null, waiting: null });
+          await refresh();
+          const hasPickup = (current.current?.pickups.length ?? 0) > 0;
+          setNotice(answerNotice(action, result, hasPickup));
+        } finally {
+          setAnswering(false);
+          acting.current -= 1;
+        }
+      }),
+    [patch, refresh],
   );
 
   // One collection at a time: a second scan or click while one is being sent
@@ -109,10 +140,15 @@ export function useRecyclerWork(userId: string, onShift: boolean) {
     () =>
       singleFlight(async (qrText: string): Promise<boolean> => {
         if (!canSubmitCode(qrText)) return false;
+        acting.current += 1;
         setCollecting(true);
         setNotice(null);
         try {
           const result = await collectBatch(qrText);
+          if ('batchId' in result) patch({ pickups: [] });
+          // The server rejects a late code but cannot hand the pickup over in
+          // the same call.
+          else if (result.failure === 'overdue') await sweepDispatch();
           const next = await refresh();
           if ('batchId' in result) {
             setNotice(COLLECTED_NOTICE);
@@ -123,13 +159,58 @@ export function useRecyclerWork(userId: string, onShift: boolean) {
           return false;
         } finally {
           setCollecting(false);
+          acting.current -= 1;
         }
       }),
-    [refresh],
+    [patch, refresh],
   );
+
+  // A second call while one is pending gets the same result, not a new request.
+  const pendingRelease = useRef<Promise<string | null> | null>(null);
+  /** Resolves to a message for the user, or null on success. */
+  const release = useCallback(
+    (requestId: string): Promise<string | null> => {
+      async function run() {
+        acting.current += 1;
+        setReleasing(true);
+        setNotice(null);
+        try {
+          let error = await releasePickup(requestId);
+          if (error === null) {
+            const pickups = current.current?.pickups ?? [];
+            patch({ pickups: pickups.filter((pickup) => pickup.request_id !== requestId) });
+          }
+          const next = await refresh();
+          // The reply was lost, but the server did release it.
+          if (next && !next.pickups.some((pickup) => pickup.request_id === requestId)) {
+            error = null;
+          }
+          setNotice(error === null ? RELEASED_NOTICE : { text: error, tone: 'err' });
+          return error;
+        } finally {
+          setReleasing(false);
+          acting.current -= 1;
+          pendingRelease.current = null;
+        }
+      }
+      pendingRelease.current ??= run();
+      return pendingRelease.current;
+    },
+    [patch, refresh],
+  );
+
+  /** The accepted pickup, read again; the last known one if that takes too long. */
+  const checkPickup = useCallback(async () => {
+    await Promise.race([
+      refresh(),
+      new Promise((resolve) => window.setTimeout(resolve, PICKUP_CHECK_MS)),
+    ]);
+    return current.current?.pickups[0] ?? null;
+  }, [refresh]);
 
   return {
     offer: onShift ? offer : null,
+    waiting: work?.waiting ?? null,
     pickups: work?.pickups ?? [],
     failed,
     notice,
@@ -137,6 +218,9 @@ export function useRecyclerWork(userId: string, onShift: boolean) {
     answer,
     collecting,
     collect: async (qrText: string) => (await collect(qrText)) === true,
+    releasing,
+    release,
+    checkPickup,
     refresh,
   };
 }
