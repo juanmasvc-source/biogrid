@@ -138,8 +138,11 @@ BEGIN
     ALTER TABLE public.recycler_locations ENABLE TRIGGER trg_recycler_locations_stamp;
   END IF;
 
+  -- The location too: a bin moved for a trial in biogrid-dev must not fail the
+  -- checks. Each check rolls this back, so the moved location is kept.
   UPDATE public.bins
-  SET fill_level = 'p80_90', clean_confirmed = true
+  SET fill_level = 'p80_90', clean_confirmed = true,
+      location = extensions.ST_GeogFromText('SRID=4326;POINT(0.0010 0.0010)')
   WHERE id = '22222222-2222-4222-8222-222222222201';
 END;
 $f$;

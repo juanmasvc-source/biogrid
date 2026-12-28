@@ -1,6 +1,6 @@
 # ADR-0006: The Server Decides Whether a Shift Is On
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-28
 
 ## Context
@@ -17,8 +17,8 @@ Related gaps: `GAP-021` (location only during active shifts), `GAP-025`.
 2. **A stale shift cannot be revived** by sending a location; it has to be turned on again.
 3. **The app asks, it does not assume.** The recycler screen calls `sync_shift()` when it opens, on return to the foreground, when the connection comes back, and every 30 seconds. A stored "on" is shown only after the server confirms it.
 4. **A password sign-in ends the shift** before the profile is read. If that fails, the app shows a retry instead of going on.
-5. **A shift belongs to the login session that turned it on** (agent choice, to confirm). A second device sees "active on another device" and its predecessor cannot send locations.
-6. **Reopening the app also ends a shift that has not sent any location yet** (agent reading of the reopen rule, to confirm).
+5. **A shift belongs to the login session that turned it on** (proposed by the agent, accepted by the maintainer). A second device sees "active on another device" and its predecessor cannot send locations.
+6. **Reopening the app also ends a shift that has not sent any location yet** (the agent's reading of the reopen rule, accepted by the maintainer).
 
 ## Alternatives Considered
 

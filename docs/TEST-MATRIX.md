@@ -1,6 +1,6 @@
 # TEST-MATRIX.md — Every Action Against Every State
 
-Covers dispatch, collection, and weighing with migrations `0012` and `0013` (`ADR-0003`, `Accepted`), and the shift lifecycle of `0014` (`ADR-0006`, `Proposed`, section 8).
+Covers dispatch, collection, and weighing with migrations `0012` and `0013` (`ADR-0003`, `Accepted`), and the shift lifecycle of `0014` (`ADR-0006`, `Accepted`, section 8).
 
 > **What has been run (2026-12-23):**
 > - `vitest`, typecheck, lint, and build pass.
@@ -9,7 +9,8 @@ Covers dispatch, collection, and weighing with migrations `0012` and `0013` (`AD
 > - Confirmed by the maintainer on 2026-12-28, on a real Android phone with the installed app: GPS location, offer arrival, QR scan with the camera, and "Recogida" on the kitchen screen.
 > - Also confirmed by the maintainer on 2026-12-28, on a real Android phone: the new offer sound and vibration, and the "Actualizar" notice.
 > - Confirmed by the maintainer on 2026-12-28, with the Android test APK: icon, sign-in, location, offer with sound and vibration, QR scan with the camera, the map, the Back button, and the header. **Failed:** the shift turned on by itself after signing in (section 8).
-> - **Not run yet:** migration `0014` and its checks (`S:S04`–`S:S11`, `S:G09`, `S:G10`, `S:D19`).
+> - Confirmed by the maintainer on 2026-12-28: `0014` applied in `biogrid-dev`, and `run_all_checks.sql` there gave **97 rows, all `PASS`**.
+> - **Not run yet:** the line added afterwards that resets Bin Alpha's location inside each check.
 > - **Not tested yet:** anything on an iPhone.
 
 ## How to read "Verified by"
@@ -17,7 +18,7 @@ Covers dispatch, collection, and weighing with migrations `0012` and `0013` (`AD
 | Mark | Meaning | Status |
 | --- | --- | --- |
 | `V:file` | Automated test in `app/src/**/file.test.ts(x)` | **Run, passes** |
-| `S:id` | Check in `supabase/tests/run_all_checks.sql` | **Run in `biogrid-dev`, all `PASS`**, except those of `0014`: **not run** |
+| `S:id` | Check in `supabase/tests/run_all_checks.sql` | **Run in `biogrid-dev`, all `PASS`** |
 | `C` | Code review only | Read, not run |
 | `M:n` | Manual trial in section 6 | See the result of each trial |
 
@@ -144,7 +145,7 @@ Results confirmed by the maintainer on 2026-12-23, except trials 4 and 9 (2026-1
 8. **Closed app** (passed)**:** close the recycler tab with an offer open. The kitchen screen moves the request on in about 40 s.
 9. **Camera scan** (passed on Android; iPhone not tested)**:** collect an accepted pickup by scanning the bin QR with a real phone.
 10. **Android app** (passed on 2026-12-28 except the shift turned on by itself after sign-in)**:** install the test APK (`docs/DEPLOY.md`, section 8). Sign in; turn the shift on and allow location; receive an offer and check sound and vibration (tap "Activar sonido y vibración" if it appears); collect by scanning the QR and allow the camera; try "Abrir en el mapa" and the Back button; and check that the header is not hidden under the status bar.
-11. **Shift lifecycle** (**not tested**; needs `0014`)**:** (a) turn the shift on, close the app without signing out, sign in again: off. (b) Turn it on, kill the app, reopen within 10 minutes: on, with "Tu turno sigue activo". (c) Same, reopen after 11 minutes: off, with a notice. (d) Turn the GPS off with the app open for 11 minutes: the shift turns off. (e) Turn it on in a second device: the first one shows off. (f) Repeat (b) with an accepted pickup after 11 minutes: the pickup is still there.
+11. **Shift lifecycle** (**not tested**)**:** (a) turn the shift on, close the app without signing out, sign in again: off. (b) Turn it on, kill the app, reopen within 10 minutes: on, with "Tu turno sigue activo". (c) Same, reopen after 11 minutes: off, with a notice. (d) Turn the GPS off with the app open for 11 minutes: the shift turns off. (e) Turn it on in a second device: the first one shows off. (f) Repeat (b) with an accepted pickup after 11 minutes: the pickup is still there.
 
 ## 7. Findings of the review
 
@@ -165,7 +166,7 @@ Known and not changed:
 
 ## 8. Shift lifecycle (`0014`, `ADR-0006`)
 
-"Before" is what the code did when reviewed on 2026-12-28. The SQL checks named here have **not been run**, and no row has been tried on a device.
+"Before" is what the code did when reviewed on 2026-12-28. The SQL checks named here passed in `biogrid-dev` (maintainer, 2026-12-28). No row has been tried on a device.
 
 | # | Scenario | Before | Now | Verified by |
 | --- | --- | --- | --- | --- |

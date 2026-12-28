@@ -8,7 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
-- MVP (2026-12-28): The shift turned itself on after sign-in (reported by the maintainer on the first Android test). A password sign-in now ends it, signing out ends it from any screen, and the recycler screen shows it as on only after the server confirms it. New `supabase/migrations/0014_shift_lifecycle.sql` (**not applied, not executed**): the server ends shifts without a location for 10 minutes, declines their pending offer, keeps accepted pickups, refuses locations from a stale shift or another session, and works without `pg_cron`. Added `ADR-0006` (`Proposed`), 11 SQL checks (97 rows, 94 check ids; not run) and app tests for each scenario (`docs/TEST-MATRIX.md`, section 8).
+- MVP (2026-12-28): `run_all_checks.sql` sets Bin Alpha's location inside each check, so a fake bin moved in `biogrid-dev` for a phone trial no longer fails the checks; the move is kept, because every check rolls back.
+- MVP (2026-12-28): The shift turned itself on after sign-in (reported by the maintainer on the first Android test). A password sign-in now ends it, signing out ends it from any screen, and the recycler screen shows it as on only after the server confirms it. New `supabase/migrations/0014_shift_lifecycle.sql` (applied in `biogrid-dev`, pending in production): the server ends shifts without a location for 10 minutes, declines their pending offer, keeps accepted pickups, refuses locations from a stale shift or another session, and works without `pg_cron`. Added `ADR-0006` (`Accepted`), 11 SQL checks (97 rows, 94 check ids; all `PASS` in `biogrid-dev`, confirmed by the maintainer) and app tests for each scenario (`docs/TEST-MATRIX.md`, section 8).
 
 ### Added
 - MVP (2026-12-28): Confirmed by the maintainer: the Android test APK passed the icon, sign-in, location, offer with sound and vibration, QR camera, map, Back button, and header trials.
