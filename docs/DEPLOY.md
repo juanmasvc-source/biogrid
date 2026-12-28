@@ -105,7 +105,7 @@ While on shift, the phone's real position is stored in `biogrid-dev`. Tell the p
 
 ## 8. Android test APK
 
-The Android app ([ADR-0005](decisions/ADR-0005-native-android-app-capacitor.md)) is compiled by the **Android test APK** workflow (`.github/workflows/android-apk.yml`). It does not affect the Cloudflare deployment. **No APK has been built or tried yet** (2026-12-28).
+The Android app ([ADR-0005](decisions/ADR-0005-native-android-app-capacitor.md)) is compiled by the **Android test APK** workflow (`.github/workflows/android-apk.yml`). It does not affect the Cloudflare deployment. The first APK was compiled on 2026-12-28; **it has not been tried on a phone yet**.
 
 **Once** (done on 2026-12-28): in GitHub, open **Settings > Secrets and variables > Actions > Variables** and add these two *repository variables*, with the values of `biogrid-dev`:
 
