@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { sweepDispatch, useDispatchSweep } from '../lib/dispatchSweep';
 import { serverNow } from '../lib/serverClock';
 import { singleFlight } from '../lib/singleFlight';
-import { playOfferAlert } from './offerAlert';
+import { silenceOfferAlert, stopOfferAlert, syncOfferAlert } from './offerAlert';
 import type { Notice } from './offerRules';
 import { canSubmitCode, collectNotice, COLLECTED_NOTICE } from './qrRules';
 import {
@@ -36,7 +36,6 @@ export function useRecyclerWork(userId: string, onShift: boolean) {
   const shift = useRef(onShift);
   /** Actions being sent. Each one sets its own notice when it ends. */
   const acting = useRef(0);
-  const alertedOffer = useRef<string | null>(null);
   const expiryTimers = useRef(new Map<string, number>());
 
   const show = useCallback((next: RecyclerWork) => {
@@ -56,10 +55,6 @@ export function useRecyclerWork(userId: string, onShift: boolean) {
     if (acting.current === 0) {
       const change = changeNotice(current.current, next, shift.current, serverNow());
       if (change !== undefined) setNotice(change);
-    }
-    if (next.offer && shift.current && next.offer.offer_id !== alertedOffer.current) {
-      alertedOffer.current = next.offer.offer_id;
-      playOfferAlert();
     }
     show(next);
     return next;
@@ -83,10 +78,15 @@ export function useRecyclerWork(userId: string, onShift: boolean) {
   }, [userId, active, refresh]);
   useDispatchSweep(active, () => void refresh());
 
+  // Rings while the offer card is shown, and stops with it.
+  const offer = work?.offer ?? null;
+  const shownOffer = onShift ? offer : null;
+  useEffect(() => syncOfferAlert(shownOffer), [shownOffer]);
+  useEffect(() => stopOfferAlert, []);
+
   // When an offer runs out, ask the server to close it and escalate. The timer
   // outlives the card on purpose: the offer disappears at its deadline, before
   // the margin has passed.
-  const offer = work?.offer ?? null;
   useEffect(() => {
     const timers = expiryTimers.current;
     if (!offer || timers.has(offer.offer_id)) return;
@@ -117,6 +117,8 @@ export function useRecyclerWork(userId: string, onShift: boolean) {
   const answer = useMemo(
     () =>
       singleFlight(async (offerId: string, action: 'accept' | 'decline') => {
+        // At the tap, without waiting for the server.
+        silenceOfferAlert();
         acting.current += 1;
         setAnswering(true);
         setNotice(null);
@@ -209,7 +211,7 @@ export function useRecyclerWork(userId: string, onShift: boolean) {
   }, [refresh]);
 
   return {
-    offer: onShift ? offer : null,
+    offer: shownOffer,
     waiting: work?.waiting ?? null,
     pickups: work?.pickups ?? [],
     failed,

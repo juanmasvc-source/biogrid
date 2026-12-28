@@ -180,6 +180,10 @@ h1 {
   min-height: 52px;
 }
 
+.btn-unlock {
+  margin-bottom: 14px;
+}
+
 .btn-outline {
   background: transparent;
   color: var(--green-ink);

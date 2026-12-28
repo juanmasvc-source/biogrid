@@ -2,6 +2,7 @@
 
 - **Status:** Accepted (hosting chosen by the maintainer on 2026-12-23)
 - **Date:** 2026-12-23
+- **Deployed:** confirmed by the maintainer on 2026-12-28, against `biogrid-dev`. Location, offers, and the camera QR scan worked on a real Android phone with the installed app. iPhone not tested.
 
 ## Context
 

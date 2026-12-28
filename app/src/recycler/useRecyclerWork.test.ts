@@ -1,0 +1,97 @@
+import { act, createElement } from 'react';
+import type { Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { RecyclerWork } from './recyclerApi';
+
+/** The hook with the real alert, a fake server, and a component that draws nothing. */
+const api = vi.hoisted(() => ({
+  fetchRecyclerWork: vi.fn(),
+  answerOffer: vi.fn(),
+  subscribeToOffers: () => () => {},
+}));
+vi.mock('./recyclerApi', () => api);
+
+const vibrate = vi.fn();
+let root: Root;
+let work: ReturnType<typeof import('./useRecyclerWork').useRecyclerWork>;
+let render: (onShift: boolean) => Promise<void>;
+
+const open = (): RecyclerWork =>
+  ({
+    offer: {
+      offer_id: 'offer-1',
+      expires_at: new Date(Date.now() + 30_000).toISOString(),
+      approx_distance_m: 100,
+      zone_label: null,
+    },
+    waiting: null,
+    pickups: [],
+  }) as RecyclerWork;
+const none: RecyclerWork = { offer: null, waiting: null, pickups: [] };
+
+const rings = () => vibrate.mock.calls.filter(([pattern]) => pattern !== 0).length;
+const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+beforeEach(async () => {
+  vi.resetModules();
+  vi.useFakeTimers();
+  vi.clearAllMocks();
+  // There is no DOM library here: just enough for React to run effects.
+  class HTMLIFrameElement {}
+  const page = { nodeType: 9, addEventListener() {}, activeElement: null };
+  vi.stubGlobal('window', Object.assign(globalThis, { HTMLIFrameElement, document: page }));
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('navigator', { vibrate });
+  const { createRoot } = await import('react-dom/client');
+  const { useRecyclerWork } = await import('./useRecyclerWork');
+  function Probe({ onShift }: { onShift: boolean }) {
+    work = useRecyclerWork('user-1', onShift);
+    return null;
+  }
+  const container = { nodeType: 1, tagName: 'DIV', ownerDocument: page, addEventListener() {} };
+  root = createRoot(container as unknown as Element);
+  render = (onShift) => act(async () => root.render(createElement(Probe, { onShift })));
+
+  api.fetchRecyclerWork.mockResolvedValue(open());
+  await render(true);
+  expect(rings()).toBe(1);
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+async function expectStopped() {
+  const before = rings();
+  expect(vibrate).toHaveBeenLastCalledWith(0);
+  await pass(12_000);
+  expect(rings()).toBe(before);
+}
+
+it('keeps ringing every 3 seconds while refreshes bring the same offer', async () => {
+  await pass(9_000);
+  expect(rings()).toBe(4);
+});
+
+it.each(['accept', 'decline'] as const)('stops at the tap on %s, before the reply', async (action) => {
+  api.answerOffer.mockReturnValue(new Promise(() => {}));
+  act(() => void work.answer('offer-1', action));
+  await expectStopped();
+});
+
+it('stops when the offer disappears', async () => {
+  api.fetchRecyclerWork.mockResolvedValue(none);
+  await act(() => work.refresh());
+  await expectStopped();
+});
+
+it('stops when the shift is turned off', async () => {
+  await render(false);
+  await expectStopped();
+});
+
+it('stops when the screen closes, as after signing out', async () => {
+  await act(async () => root.unmount());
+  await expectStopped();
+});

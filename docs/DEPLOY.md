@@ -2,9 +2,9 @@
 
 The app in `app/` is published as **static assets on Cloudflare Workers**, built from GitHub by Workers Builds ([ADR-0004](decisions/ADR-0004-frontend-hosting-cloudflare-workers.md)). There is no Worker script: Cloudflare only serves files, and the browser talks to Supabase directly.
 
-> **Status (2026-12-23):** the repository is ready. **No account, project, or deployment exists yet.** The steps below were checked against Cloudflare's documentation on 2026-12-23, not in the dashboard, where names may differ slightly.
+> **Status (2026-12-28):** deployed against `biogrid-dev` and installed on a real Android phone (confirmed by the maintainer). The address is not written in this repository. The steps below were checked against Cloudflare's documentation on 2026-12-23, not in the dashboard, where names may differ slightly.
 
-**The first deployment uses `biogrid-dev`, with fake data only.** Do not point it at production.
+**The deployment uses `biogrid-dev`, with fake data only.** Do not point it at production.
 
 ---
 
@@ -91,7 +91,7 @@ While on shift, the phone's real position is stored in `biogrid-dev`. Tell the p
 - **Roll back:** in the Worker's **Deployments** tab, return to an earlier version, or revert the commit on `main`. Open apps are offered the older version like any other update.
 - **Production:** not decided yet. Changing the two build variables and rebuilding is enough technically, but `biogrid-dev` and production should not share one address. Decide this in a new ADR before real users.
 
-## 7. How this was tested (2026-12-23)
+## 7. How this was tested (2026-12-23, last three rows 2026-12-28)
 
 | Check | Result |
 | --- | --- |
@@ -99,7 +99,9 @@ While on shift, the phone's real position is stored in `biogrid-dev`. Tell the p
 | Same Node version on Linux (Ubuntu in WSL, dependencies downloaded from Windows): `npm run build` | Pass |
 | `wrangler deploy --dry-run` (4.177.0, no account) | Pass |
 | Headless Chrome against Cloudflare's local simulator (`wrangler dev`), fake Supabase answers: routes after reload with and without the service worker, headers, location, simulated camera, and an update from one version to the next | 21 of 21 pass |
-| Real Cloudflare deployment, real phones, Safari, and Realtime against a real project | **Not tested** |
+| Real Cloudflare deployment against `biogrid-dev` | Works (maintainer) |
+| Real Android phone, installed app: GPS location, offer arrival, QR scan with the camera, "Recogida" on the kitchen screen | Pass (maintainer) |
+| iPhone and Safari | **Not tested** |
 
 ## 8. Sources (Cloudflare documentation, read on 2026-12-23)
 

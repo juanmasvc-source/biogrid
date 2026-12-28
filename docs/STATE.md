@@ -2,17 +2,19 @@
 
 ## Resume here
 
-**Real state (2026-12-23, all in `main`):**
+**Real state (2026-12-28, all in `main`):**
 - **Database:** `0001`–`0013` applied in production (`biogrid`) and in `biogrid-dev` (except `0005`, not needed there). `run_all_checks.sql` in `biogrid-dev`: 86 rows, all `PASS`.
-- **App:** login, kitchen, recycler (with QR collection) and plant screens, with the dispatch rules of `ADR-0003` (`Accepted`). It runs only locally. **Hosting is prepared but not deployed:** Cloudflare Workers static assets (`ADR-0004`, `docs/DEPLOY.md`); there is no account yet. It was tested only on a local simulator with fake answers.
+- **App:** login, kitchen, recycler (with QR collection) and plant screens, with the dispatch rules of `ADR-0003` (`Accepted`). **Deployed on Cloudflare Workers against `biogrid-dev`** (`ADR-0004`, `docs/DEPLOY.md`); every push to `main` deploys.
 - **Confirmed by the maintainer in `biogrid-dev`:** two kitchens at once (one offer and the waiting notice), "No puedo recoger", overdue pickup, ending the shift and signing out with an accepted pickup (keep, release, cancel), cancelling with an open offer, and closing the tab. Also QR collection with the typed code and the plant screen.
+- **Confirmed by the maintainer on a real Android phone (2026-12-28, app installed as a PWA):** GPS location, offer arrival, QR scan with the camera, and "Recogida" on the kitchen screen. The first alert sounded, but it was unpleasant and seemed like two offers, and the vibration was barely felt.
+- **New offer alert (2026-12-28):** one rising chime and a long vibration, repeated every 3 seconds until the offer is answered or closes, and an "Activar sonido y vibración" button on shift while the browser still waits for a tap. Automated tests pass; **not tried on a phone yet**.
 - **Separate review (reported by the maintainer):** on a local copy with PostgreSQL 16 and PostGIS, the 86 checks and 182,000 actions with 24 sessions passed without deadlocks or invalid states.
-- **Not tested yet:** sound and vibration on phones, and scanning with the camera.
+- **Not tested yet:** the new alert on a phone, and anything on an iPhone.
 - **Extra fake users in `biogrid-dev`** (created by the maintainer): `kitchen2.dev`, `recycler2.dev`, `recycler3.dev` (`@example.invalid`).
 
 **Next steps (in order):**
-1. **Maintainer: create the Cloudflare account and the first deployment** with `biogrid-dev`, following `docs/DEPLOY.md` (sections 2 to 4). Never paste the keys in the chat.
-2. **Trials on real phones:** the published app uses the real GPS, so first move a fake bin near the trial (`docs/DEPLOY.md`, section 4). Then camera scan, sound and vibration (`docs/TEST-MATRIX.md`, section 6, trials 4 and 9).
+1. **Maintainer: try the new alert on the Android phone** (`docs/TEST-MATRIX.md`, section 6, trial 4). Tap "Actualizar" first. A fake bin must be near the phone (`docs/DEPLOY.md`, section 4).
+2. **Trial on an iPhone:** installation, location, camera, and sound (iPhones do not vibrate).
 3. **Web Push** alerts with the app closed (`GAP-025`).
 4. Team-dependent critical-path items in `docs/GAPS.md` (user interviews, lab outreach, regulatory consultation).
 
@@ -33,7 +35,7 @@
 
 ---
 
-- **Last updated:** 2026-12-23
+- **Last updated:** 2026-12-28
 - **Current internal engineering phase:** **MVP (Dec 2026–Jan 2027)** — `ADR-0001` accepted (`us-west-2` Oregon); minimal PWA skeleton in `app/` pushed to `origin/main`; migrations `0001`–`0003` applied in Supabase (`2026-12-13`, `seed.sql` not loaded, open sign-up disabled); `0004_dispatch_functions.sql` and `0005_cron_jobs.sql` applied in Supabase without errors (`2026-12-14`, Postgres 17.12, 2 `pg_cron` jobs); `0006`–`0008` applied in `biogrid-dev` and production (`2026-12-15`); `0009`–`0011` applied in both (`2026-12-22`); `0012`–`0013` applied in both (`2026-12-23`); login, role routing, kitchen and recycler screens in `app/`; `ADR-0002` `Accepted` (2026-12-13); `ADR-0003` `Accepted` (2026-12-23).
 - **Competition status:** GSC **Phase 1 (IGNITE)** proposal submitted on **24 November 2026**; results expected **mid-December 2026**. In December 2026, GSC organizers communicated that teams may continue working on prototypes before results are released — **this does NOT mean advancing to GSC Phase 2; official results remain pending**. GSC **Phase 2 (BUILD, until 22 Feb 2027)** milestones are conditional on advancing; internal development, user interviews, and lab outreach continue regardless.
 
@@ -75,12 +77,14 @@
 - **MVP — App Slice 4: Plant Screen (2026-12-22):** Replaced the `/planta` placeholder with arriving batches (`in_transit`), a gross/tare form per batch (comma or dot decimals, net weight shown), a confirmation step, `receive_batch` with Spanish messages (already weighed `55000`, invalid values, offline, expired session, no permission), single-request protection, and a "Pesados hoy" list. Moved `singleFlight` to `lib/`. 18 new tests (95 in total). No migration needed.
 - **MVP — QR Collection and Plant Screen Tried (2026-12-23):** Confirmed by the maintainer in `biogrid-dev`: collection with the typed QR code and the plant screen work.
 - **MVP — Dispatch Hardening (2026-12-23):** One offer per recycler, waiting queue, 2-hour pickup deadline, release, shift-end decline, waiting notice, offer sound and vibration, and client sweeps (`0012`, `0013`, `ADR-0003`, `docs/TEST-MATRIX.md`). It fixed four failures from the maintainer's trials: a hidden second offer, accepted pickups without a deadline, offers left hanging after leaving, and nobody closing offers without cron. Applied in `biogrid-dev` and production; results in "Resume here".
+- **MVP — First Deployment & Android Trial (2026-12-28):** Confirmed by the maintainer; results in "Resume here".
+- **MVP — Offer Alert Redesign (2026-12-28):** One repeating chime with a long vibration that stops at the tap, on expiry, when the offer disappears, with the shift, on sign-out, and when the screen closes (`recycler/offerAlert.ts`). An "Activar sonido y vibración" button (`recycler/AlertUnlock.tsx`) appears on shift while sound or vibration is blocked. 26 new tests (169 in total). No migration needed.
 
 ---
 
 ## In Progress
 
-- **MVP:** First deployment on Cloudflare Workers, waiting for the maintainer's account (see "Resume here").
+- **MVP:** Trial of the new offer alert on a real phone (see "Resume here").
 
 ---
 
@@ -94,6 +98,7 @@
 
 ## Recent Decisions
 
+- **2026-12-28:** The offer alert repeats every 3 seconds while the offer is open. Any answer, shift-off, or sign-out tap silences that offer for good, even if the request then fails; the next offer rings normally.
 - **2026-12-23:** Maintainer chose Cloudflare Workers static assets, deployed from GitHub, first against `biogrid-dev` (`ADR-0004`). Agent choice to confirm: a new app version waits for the "Actualizar" button instead of reloading by itself.
 - **2026-12-23:** Maintainer accepted `ADR-0003`: 2 h to collect, 10 min waiting, recyclers who only declined may be asked again after a release, a warning when 30 minutes are left, and open apps also call the sweep in production. The immutability rule now covers `0001`–`0013`.
 - **2026-12-22:** Plant screen: the app checks the form only to help (gross > 0, 0 <= tare <= gross, at most 2 decimals) and asks for confirmation; `receive_batch` decides. A blank tare is sent as `NULL` (no tare recorded, `GAP-010`). Live updates use Realtime on `pickup_requests` plus 15-second polling, because `batches` is not published; no migration was added. The kitchen's organization name is not shown to the plant, because RLS does not allow it.
@@ -127,5 +132,5 @@
 
 ## Next Steps
 
-1. **First deployment on Cloudflare Workers** with `biogrid-dev` (`docs/DEPLOY.md`; account pending).
-2. **MVP:** trials on real phones, then Web Push (`GAP-025`).
+1. **MVP:** try the new alert on Android and the app on an iPhone.
+2. **MVP:** Web Push (`GAP-025`).
