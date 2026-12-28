@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { supabase } from '../lib/supabase';
 import { endShift } from '../recycler/recyclerApi';
+import { forgetShift } from '../recycler/shiftMemory';
 import { AuthContext, type AuthContextValue, type AuthState } from './authContext';
 import { endShiftThenSignOut } from './endShiftThenSignOut';
 
@@ -39,6 +40,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
   const [attempt, setAttempt] = useState(0);
   const [loaded, setLoaded] = useState<{ key: string; state: AuthState } | null>(null);
+  /** Set by a password sign-in until its shift has been turned off. */
+  const freshSignIn = useRef(false);
 
   const key = userId ? `${userId}:${attempt}` : null;
 
@@ -56,7 +59,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!userId || !key) return;
     let active = true;
-    void loadProfile(userId).then((state) => {
+    async function load(id: string): Promise<AuthState> {
+      // A password sign-in always starts with the shift off, before the screen
+      // that would show it. If that fails, "retry" tries it again.
+      if (freshSignIn.current) {
+        if (!(await endShift(id))) return { status: 'profile_error' };
+        freshSignIn.current = false;
+        forgetShift();
+      }
+      return loadProfile(id);
+    }
+    void load(userId).then((state) => {
       if (active) setLoaded({ key, state });
     });
     return () => {
@@ -66,26 +79,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signIn = useCallback(async (email: string, password: string) => {
     if (!supabase) return NOT_CONFIGURED;
+    // Before the call: the session is announced before it returns.
+    freshSignIn.current = true;
     const { error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) freshSignIn.current = false;
     return error ? signInMessage(error.code, error.status) : null;
   }, []);
-
-  const recyclerId =
-    loaded?.state.status === 'ready' && loaded.state.profile.role === 'recycler'
-      ? loaded.state.profile.id
-      : null;
 
   const signOut = useCallback(async () => {
     const client = supabase;
     if (!client) return null;
+    // For any role and any screen: ending a shift that is not on does nothing.
     const { error } = await endShiftThenSignOut(
-      recyclerId ? () => endShift(recyclerId) : null,
+      userId ? () => endShift(userId) : null,
       () => client.auth.signOut({ scope: 'local' }),
     );
+    forgetShift();
     return error
       ? 'No pudimos cerrar tu sesión. Revisa tu conexión y vuelve a intentar.'
       : null;
-  }, [recyclerId]);
+  }, [userId]);
 
   const reloadProfile = useCallback(() => setAttempt((n) => n + 1), []);
 

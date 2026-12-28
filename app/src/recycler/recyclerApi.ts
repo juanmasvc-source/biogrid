@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabase';
 import type { OfferAnswer } from './offerRules';
 import type { Position } from './position';
 import { collectFailure, type CollectFailure } from './qrRules';
+import type { ShiftState } from './shiftRules';
 
 type Functions = Database['public']['Functions'];
 export type PendingOffer = Functions['get_my_pending_offer']['Returns'][number];
@@ -31,15 +32,24 @@ export async function updateShift(userId: string, onShift: boolean): Promise<str
   return data.length === 0 ? failed : null;
 }
 
-/** Ends the caller's shift if it is on. Best effort, used when signing out. */
-export async function endShift(userId: string): Promise<void> {
-  await supabase
-    ?.from('profiles')
+/** The server's view of the caller's shift; null when it could not be asked. */
+export async function syncShift(reopening: boolean): Promise<ShiftState | null> {
+  if (!supabase) return null;
+  const { data, error } = await supabase.rpc('sync_shift', { p_reopening: reopening });
+  return error ? null : data;
+}
+
+/** Ends the caller's shift if it is on. False when the server did not answer. */
+export async function endShift(userId: string): Promise<boolean> {
+  if (!supabase) return false;
+  const { error } = await supabase
+    .from('profiles')
     .update({ on_shift: false, updated_at: new Date().toISOString() })
     .eq('id', userId)
     .eq('on_shift', true)
-    // Do not keep someone waiting to sign out on a stalled connection.
+    // Do not keep someone waiting on a stalled connection.
     .abortSignal(AbortSignal.timeout(5_000));
+  return !error;
 }
 
 /**

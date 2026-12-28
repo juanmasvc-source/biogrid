@@ -1,5 +1,5 @@
 /**
- * Hand-written database types, derived from supabase/migrations/0001-0013.
+ * Hand-written database types, derived from supabase/migrations/0001-0014.
  * Update this file in the same change as any migration that alters the schema.
  *
  * Insert and Update types list only the columns that `authenticated` may
@@ -49,6 +49,9 @@ export type Database = {
           on_shift: boolean;
           created_at: string;
           updated_at: string;
+          /** Written by the server only (0014). */
+          shift_started_at: string | null;
+          shift_session_id: string | null;
         };
         Insert: never;
         Update: {
@@ -247,6 +250,11 @@ export type Database = {
         Args: Record<string, never>;
         /** Offers, pickups and waits closed, plus offers created. */
         Returns: number;
+      };
+      sync_shift: {
+        Args: { p_reopening?: boolean };
+        /** Ends a stale shift first (0014). */
+        Returns: 'on' | 'off' | 'closed_stale' | 'other_device';
       };
       accept_offer: {
         Args: { p_offer_id: string };

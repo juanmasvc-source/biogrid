@@ -62,7 +62,7 @@ Every function below is defined with `SECURITY DEFINER` (except `server_time()` 
 | --- | --- | --- | --- |
 | `public.current_user_role()` | `authenticated` | Any authenticated user | Returns `public.profiles.role` for `auth.uid()`. |
 | `public.current_user_org_id()` | `authenticated` | Any authenticated user | Returns `public.profiles.org_id` for `auth.uid()`. |
-| `public.is_user_on_shift()` | `authenticated` | Any authenticated user | Returns `COALESCE(public.profiles.on_shift, false)` for `auth.uid()`. |
+| `public.is_user_on_shift()` | `authenticated` | Any authenticated user | Returns `COALESCE(public.profiles.on_shift, false)` for `auth.uid()`. `0014` narrows it (section 6). |
 | `public.cleanup_location_on_shift_end()` | None (trigger only) | Fired by `profiles` trigger | Deletes `recycler_locations` row when `on_shift` becomes `false`. |
 | `public.trg_fn_recycler_locations_stamp()` *(`0011`)* | None (trigger only) | Fired `BEFORE INSERT OR UPDATE` on `recycler_locations` | Sets `updated_at = now()`, replacing any client value. |
 | `public.purge_stale_recycler_locations()` | None (`service_role` / `postgres`) | Server maintenance / `pg_cron` | Deletes `recycler_locations` for off-shift users or older than 24 h (`0003`; scheduled hourly by `0005`). |
@@ -151,3 +151,16 @@ All use `SET search_path = ''` and `SECURITY DEFINER`, with `REVOKE ALL FROM PUB
 | `trg_fn_profiles_decline_offer_off_shift()` | None (trigger) | `profiles.on_shift` becomes `false` | Declines the pending offer and dispatches the request again. |
 
 New events: `waiting_for_recycler`, `pickup_deadline_passed` (no actor), `pickup_released`, and `offer_closed:shift_ended` (the recycler). A request that returns to `pending_offer` is logged without an actor.
+
+## 6. Changes in `0014` (`ADR-0006`, drafted, not applied)
+
+| Object | `GRANT EXECUTE` | Caller check | Change |
+| --- | --- | --- | --- |
+| `profiles.shift_started_at`, `profiles.shift_session_id` | — | Read like the rest of the row (self, admin) | New. Written only by a trigger; clients have no `UPDATE` on them. |
+| `is_user_on_shift()` | `authenticated` | Unchanged | Also false for a stale shift and for a session other than the one that turned it on, so `recycler_locations` rejects those writes. |
+| `sync_shift(p_reopening)` | `authenticated` | `recycler`, own shift only | Returns `on`, `off`, `closed_stale`, or `other_device`; ends the caller's shift when stale, or on reopening without any location. |
+| `shift_timeout()` | `authenticated`, `service_role` | Read-only constant | `interval '10 minutes'`. |
+| `current_session_id()`, `shift_is_stale(uuid)`, `close_stale_shift(uuid)`, `close_stale_shifts()` | None | Internal | Building blocks; never wait for locks. |
+| `process_expired_offers()` | Unchanged | Unchanged | Ends stale shifts first. |
+
+`offer_closed:shift_ended` has no actor when the server ends the shift during somebody else's sweep.

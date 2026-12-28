@@ -2,25 +2,27 @@
 
 ## Resume here
 
-**Real state (2026-12-28, all in `main`):**
+**Real state (2026-12-28; `main`, plus the branch `fix/shift-lifecycle`, pushed and not merged):**
 - **Database:** `0001`–`0013` applied in production (`biogrid`) and in `biogrid-dev` (except `0005`, not needed there). `run_all_checks.sql` in `biogrid-dev`: 86 rows, all `PASS`.
 - **App:** login, kitchen, recycler (with QR collection) and plant screens, with the dispatch rules of `ADR-0003` (`Accepted`). **Deployed on Cloudflare Workers against `biogrid-dev`** (`ADR-0004`, `docs/DEPLOY.md`); every push to `main` deploys.
 - **Confirmed by the maintainer in `biogrid-dev`:** two kitchens at once (one offer and the waiting notice), "No puedo recoger", overdue pickup, ending the shift and signing out with an accepted pickup (keep, release, cancel), cancelling with an open offer, and closing the tab. Also QR collection with the typed code and the plant screen.
 - **Confirmed by the maintainer on a real Android phone (2026-12-28, app installed as a PWA):** GPS location, offer arrival, QR scan with the camera, and "Recogida" on the kitchen screen. The first alert sounded, but it was unpleasant and seemed like two offers, and the vibration was barely felt.
 - **New offer alert (2026-12-28):** one rising chime and a long vibration, repeated every 3 seconds until the offer is answered or closes, and an "Activar sonido y vibración" button on shift while the browser still waits for a tap. The maintainer confirmed that the sound, the vibration, and the "Actualizar" notice work on a real Android phone.
-- **Android app (`ADR-0005`, part 1 of 3):** GitHub Actions compiled the first test APK on 2026-12-28 and saved it as the `biogrid-test-apk` artifact (30 days). It has the BioGrid icon and splash screen and points to `biogrid-dev`. **Not installed or tried on a phone yet.**
+- **Android app (`ADR-0005`, part 1 of 3):** the test APK (`biogrid-test-apk` artifact, 30 days, points to `biogrid-dev`) passed on the maintainer's phone on 2026-12-28: icon, sign-in, location, offer with sound and vibration, QR camera, map, Back button, and header. **Failed:** the shift turned on by itself after signing in.
+- **Fix in `fix/shift-lifecycle` (`ADR-0006`, `Proposed`):** app changes and `0014_shift_lifecycle.sql`. Typecheck, lint, tests, and build pass. **`0014` and its checks have not been run anywhere.**
 - **Separate review (reported by the maintainer):** on a local copy with PostgreSQL 16 and PostGIS, the 86 checks and 182,000 actions with 24 sessions passed without deadlocks or invalid states.
-- **Not tested yet:** the Android app, and anything on an iPhone.
+- **Not tested yet:** the shift fix on any device, and anything on an iPhone.
 - **Extra fake users in `biogrid-dev`** (created by the maintainer): `kitchen2.dev`, `recycler2.dev`, `recycler3.dev` (`@example.invalid`).
 
 **Next steps (in order):**
-1. **Maintainer: install the test APK and try it** (`docs/DEPLOY.md`, section 8; `docs/TEST-MATRIX.md`, section 6, trial 10).
-2. **Android part 2:** background location (`ADR-0005`), with the privacy text and consent updated (`GAP-021`).
-3. **Android part 3:** notifications with FCM; the maintainer creates the Firebase project.
-4. **Trial on an iPhone** with the web app: installation, location, camera, and sound (iPhones do not vibrate).
-5. Team-dependent critical-path items in `docs/GAPS.md` (user interviews, lab outreach, regulatory consultation).
+1. **Review `0014`, apply it to `biogrid-dev`, and run `run_all_checks.sql`** (expected: 97 rows, all `PASS`). Then merge `fix/shift-lifecycle` into `main` (this deploys the web app and builds a new APK); the app needs `0014` first. Apply `0014` to production too.
+2. **Maintainer: try the new APK** (`docs/TEST-MATRIX.md`, section 6, trial 11), and confirm the two agent choices in `ADR-0006` (one device per shift; reopening ends a shift that never sent a location).
+3. **Android part 2:** background location (`ADR-0005`), with the privacy text and consent updated (`GAP-021`).
+4. **Android part 3:** notifications with FCM; the maintainer creates the Firebase project.
+5. **Trial on an iPhone** with the web app: installation, location, camera, and sound (iPhones do not vibrate).
+6. Team-dependent critical-path items in `docs/GAPS.md` (user interviews, lab outreach, regulatory consultation).
 
-**Known pending:** closing the tab without signing out leaves the shift on; offers stop 3 minutes after the last location report. Other known limits are in `docs/TEST-MATRIX.md`, section 7.
+**Known pending:** until background location exists, a shift ends after 10 minutes without location reports, for example with the app in the background. Other known limits are in `docs/TEST-MATRIX.md`, section 7.
 
 **Maintainer preferences:**
 - Short answers with the important points highlighted.
@@ -87,20 +89,21 @@
 
 ## In Progress
 
-- **MVP:** Native Android app, part 1: waiting for the phone trial of the first APK (see "Resume here").
+- **MVP:** shift lifecycle fix, waiting for the SQL review and `0014` (see "Resume here").
 
 ---
 
 ## Blockers & Open Decisions
 
-1. **Android app:** part 2 starts after the phone trial of the base app (maintainer).
+1. **Shift fix:** `0014` waits for review and to be applied (maintainer).
 2. **Branch protection on GitHub:** Confirm `main` branch protection rules are enabled in repository settings before starting MVP PRs.
-3. **Open MVP design & ops items:** shift left on when the tab is closed without signing out, offers with the app closed (`GAP-025`, `ADR-0005` parts 2 and 3), release signing, DOM environment for component tests (`@testing-library/react` is installed but needs `jsdom` or similar, not approved yet), exhausted-queue operational notification (`GAP-002`), contamination rejection flow (`GAP-003`), tests before each deployment (CI), a separate production address, and map tile provider.
+3. **Open MVP design & ops items:** offers with the app closed (`GAP-025`, `ADR-0005` parts 2 and 3), release signing, DOM environment for component tests (`@testing-library/react` is installed but needs `jsdom` or similar, not approved yet), exhausted-queue operational notification (`GAP-002`), contamination rejection flow (`GAP-003`), tests before each deployment (CI), a separate production address, and map tile provider.
 
 ---
 
 ## Recent Decisions
 
+- **2026-12-28:** The maintainer set the shift rules: a password sign-in and signing out leave it off; reopening keeps it only with a location at most 10 minutes old, and says so; the server ends shifts without a location for 10 minutes; accepted pickups stay and pending offers are declined. Design in `ADR-0006` (`Proposed`).
 - **2026-12-28:** The maintainer chose a native Android app with Capacitor instead of Web Push, in three parts (`ADR-0005`). The maintainer kept the application id `com.gridmakers.biogrid`. Agent choices to confirm: no service worker in the app, Android backup off.
 - **2026-12-28:** The offer alert repeats every 3 seconds while the offer is open. Any answer, shift-off, or sign-out tap silences that offer for good, even if the request then fails; the next offer rings normally.
 - **2026-12-23:** Maintainer chose Cloudflare Workers static assets, deployed from GitHub, first against `biogrid-dev` (`ADR-0004`). Agent choice to confirm: a new app version waits for the "Actualizar" button instead of reloading by itself.
@@ -136,5 +139,5 @@
 
 ## Next Steps
 
-1. **MVP:** phone trial of the first test APK.
+1. **MVP:** apply `0014`, merge `fix/shift-lifecycle`, and try it on a phone.
 2. **MVP:** background location, then FCM notifications (`ADR-0005`).

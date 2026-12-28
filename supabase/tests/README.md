@@ -22,11 +22,12 @@ In the **biogrid-dev** SQL Editor, run each file in full, in this order:
 12. `supabase/migrations/0011_location_freshness_and_server_stamp.sql` — 3-minute location limit, time set by the server
 13. `supabase/migrations/0012_dispatch_waiting_and_deadlines.sql` — one offer per recycler, waiting queue, pickup deadline
 14. `supabase/migrations/0013_waiting_notice_and_request_privacy.sql` — waiting notice, narrower recycler access
-15. `supabase/tests/run_all_checks.sql` — returns one table: `id`, `descripción`, `esperado`, `resultado` (`PASS`/`FAIL`), `mensaje`
+15. `supabase/migrations/0014_shift_lifecycle.sql` — the server ends stale shifts
+16. `supabase/tests/run_all_checks.sql` — returns one table: `id`, `descripción`, `esperado`, `resultado` (`PASS`/`FAIL`), `mensaje`
 
-If the project is already set up, run only the migrations it is missing and then step 15.
+If the project is already set up, run only the migrations it is missing and then step 16.
 
-After `0013`, the table has **86 rows** (83 check ids; `R01` reports 4 rows) and **every row must be `PASS`**. `0005` is **not needed**: the checks call `process_expired_offers()` directly. Do not enable `pg_cron` in `biogrid-dev`. `dev_setup.sql` refuses to run when BioGrid cron jobs exist (a sign of production) or when the project has users outside `@example.invalid`.
+After `0014`, the table has **97 rows** (94 check ids; `R01` reports 4 rows) and **every row must be `PASS`**. `0005` is **not needed**: the checks call `process_expired_offers()` directly. Do not enable `pg_cron` in `biogrid-dev`. `dev_setup.sql` refuses to run when BioGrid cron jobs exist (a sign of production) or when the project has users outside `@example.invalid`.
 
 ## Users for the app
 
@@ -34,7 +35,7 @@ After `0013`, the table has **86 rows** (83 check ids; `R01` reports 4 rows) and
 
 The maintainer also created `kitchen2.dev`, `recycler2.dev` and `recycler3.dev` (`@example.invalid`) and their profiles by hand for trials with several users; `dev_app_users.sql` does not cover them.
 
-There is no cron job here: deadlines run while a kitchen screen with an active request, or a recycler screen on shift, is open.
+There is no cron job here: deadlines run while a kitchen screen with an active request, or a recycler screen, is open.
 
 To free a bin without finishing its pickup, use "No puedo recoger" in the app, or run this in **biogrid-dev**:
 
@@ -48,7 +49,7 @@ WHERE bin_id = '22222222-2222-4222-8222-222222222201'
 ## Reading the results
 
 - Every row should be `PASS`. For a `FAIL`, `mensaje` holds the SQLSTATE and error, or the values observed.
-- Id groups: `P` positive controls, `R` RLS isolation, `D` dispatch and timers, `Q` QR custody and reception, `G` role guards for a signed-in user without a profile and plant-only policy helpers (`G06`), `O` recycler offer lookup and server clock, `W` one offer per recycler and waiting queue, `L` pickup deadline and release, `S` ending the shift.
+- Id groups: `P` positive controls, `R` RLS isolation, `D` dispatch and timers, `Q` QR custody and reception, `G` role guards for a signed-in user without a profile and plant-only policy helpers (`G06`), `O` recycler offer lookup and server clock, `W` one offer per recycler and waiting queue, `L` pickup deadline and release, `S` the shift.
 - Each check is rolled back, so the script can be run repeatedly. Only session-temporary objects are created; identity sequences still advance.
 - If the dashboard warns about a destructive operation or a table without RLS, it refers to the temporary results table.
 

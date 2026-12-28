@@ -7,7 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- MVP (2026-12-28): The shift turned itself on after sign-in (reported by the maintainer on the first Android test). A password sign-in now ends it, signing out ends it from any screen, and the recycler screen shows it as on only after the server confirms it. New `supabase/migrations/0014_shift_lifecycle.sql` (**not applied, not executed**): the server ends shifts without a location for 10 minutes, declines their pending offer, keeps accepted pickups, refuses locations from a stale shift or another session, and works without `pg_cron`. Added `ADR-0006` (`Proposed`), 11 SQL checks (97 rows, 94 check ids; not run) and app tests for each scenario (`docs/TEST-MATRIX.md`, section 8).
+
 ### Added
+- MVP (2026-12-28): Confirmed by the maintainer: the Android test APK passed the icon, sign-in, location, offer with sound and vibration, QR camera, map, Back button, and header trials.
 - MVP (2026-12-28): GitHub Actions compiled the first Android test APK and saved it as an artifact. Not tried on a phone yet.
 - MVP (2026-12-28): Android app icon and splash screen use the BioGrid logo (`docs/assets/logo.jpg`) instead of the Capacitor defaults: the mark for the icon, the full logo on the splash screen.
 - MVP (2026-12-28): The maintainer approved creating the two Actions variables with the public values of `biogrid-dev` (URL checked against the published web app; publishable key) and kept the application id `com.gridmakers.biogrid`.
