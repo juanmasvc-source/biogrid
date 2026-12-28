@@ -5,8 +5,8 @@ import { supabase } from './supabase';
 export const SWEEP_MS = 10_000;
 
 /**
- * Asks the server to close overdue offers, pickups and waits, and to retry
- * waiting requests. Resolves to true when something changed. The server checks
+ * Asks the server to end stale shifts, to close overdue offers, pickups and
+ * waits, and to retry waiting requests. Resolves to true when something changed. The server checks
  * every deadline itself, so calling it early, twice or never is safe.
  */
 export async function sweepDispatch(): Promise<boolean> {

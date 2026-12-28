@@ -1,6 +1,6 @@
 # TEST-MATRIX.md — Every Action Against Every State
 
-Covers dispatch, collection, and weighing with migrations `0012` and `0013` (`ADR-0003`, `Accepted`).
+Covers dispatch, collection, and weighing with migrations `0012` and `0013` (`ADR-0003`, `Accepted`), and the shift lifecycle of `0014` (`ADR-0006`, `Accepted`, section 8).
 
 > **What has been run (2026-12-23):**
 > - `vitest`, typecheck, lint, and build pass.
@@ -8,7 +8,10 @@ Covers dispatch, collection, and weighing with migrations `0012` and `0013` (`AD
 > - Separate review reported by the maintainer: on a local copy with PostgreSQL 16 and PostGIS, the 86 checks passed, and so did a run of 182,000 actions with 24 sessions, without deadlocks or invalid states.
 > - Confirmed by the maintainer on 2026-12-28, on a real Android phone with the installed app: GPS location, offer arrival, QR scan with the camera, and "Recogida" on the kitchen screen.
 > - Also confirmed by the maintainer on 2026-12-28, on a real Android phone: the new offer sound and vibration, and the "Actualizar" notice.
-> - **Not tested yet:** the Android app (`ADR-0005`), and anything on an iPhone.
+> - Confirmed by the maintainer on 2026-12-28, with the Android test APK: icon, sign-in, location, offer with sound and vibration, QR scan with the camera, the map, the Back button, and the header. **Failed:** the shift turned on by itself after signing in (section 8).
+> - Confirmed by the maintainer on 2026-12-28: `0014` applied in `biogrid-dev`, and `run_all_checks.sql` there gave **97 rows, all `PASS`**.
+> - **Not run yet:** the line added afterwards that resets Bin Alpha's location inside each check.
+> - **Not tested yet:** anything on an iPhone.
 
 ## How to read "Verified by"
 
@@ -119,12 +122,12 @@ Covers dispatch, collection, and weighing with migrations `0012` and `0013` (`AD
 | --- | --- | --- | --- | --- |
 | X01 | **Double click** | Buttons disabled while sending; the index refuses a second request (`C`) | One answer, scan, or release at a time; a repeated release names its request, so it cannot touch another (`V:singleFlight` `S:L04`) | One weighing at a time (`V:singleFlight` `S:Q07`) |
 | X02 | **Two at once** | Two kitchens: two recyclers, or one waits (`S:W01` `S:W02`; real race `M:2`). Cancel against accept: the row lock lets one win (`C` `M:3`) | Two dispatchers for one recycler: profile lock, new check, unique index (`S:W03`; real race `M:2`) | Two operators: the second gets `55000` (`S:Q07`) |
-| X03 | **Sign out** | Request continues; status shown after signing in (`C`) | Offer: declined with the shift (`S:S01`). Accepted: asks keep or release; a failed release keeps the session open (`V:leaveShift`) | No effect (`C`) |
-| X04 | **Close the tab** | Request continues. In `biogrid-dev` somebody must have an app open for deadlines to run (`C`) | Offer expires in 30 s. Shift stays on; no new offers 3 min after the last location (`S:D13`). Accepted: 2-hour deadline (`S:L03`) | Typed weights are lost, nothing was sent (`C`) |
+| X03 | **Sign out** | Request continues; status shown after signing in (`C`) | Shift off. Offer: declined with the shift (`S:S01`). Accepted: asks keep or release; a failed release keeps the session open (`V:leaveShift`) | No effect (`C`) |
+| X04 | **Close the tab** | Request continues. In `biogrid-dev` somebody must have an app open for deadlines to run (`C`) | Offer expires in 30 s; no new offers 3 min after the last location (`S:D13`). The server ends the shift after 10 min (`S:S05`, section 8). Accepted: 2-hour deadline (`S:L03`) | Typed weights are lost, nothing was sent (`C`) |
 | X05 | **Offline, request not sent** | "No hay conexión"; nothing changes (`C`) | Same (`V:recyclerApi` `V:qrRules`) | Same (`V:weighingRules`) |
 | X06 | **Offline, reply lost** | The list is read again; a repeated request is refused (`C`) | Accept, release, or scan that did work is recognised after re-reading (`V:workNotices` `V:qrRules`) | Second try says "ya fue pesado" (`V:weighingRules`) |
-| X07 | **Session expired** | "Tu sesión venció" on actions (`C`) | Same. The shift cannot be ended, so the offer expires in 30 s and dispatch skips them after 3 min (`V:recyclerApi` `C`) | Same (`V:weighingRules`) |
-| X08 | **Reload** | State read from the server; sweep at once (`V:dispatchSweep` `C`) | Shift, offer, pickup, and deadline read from the server. **Sound and vibration may need one tap after a reload** (browser rule); a button asks for it (`V:AlertUnlock` `M:4`) | List read again (`C`) |
+| X07 | **Session expired** | "Tu sesión venció" on actions (`C`) | Same, or the login screen. The offer expires in 30 s, dispatch skips them after 3 min, the server ends the shift after 10 min (`S:S05`), and the next sign-in leaves it off (`V:AuthProvider`) | Same (`V:weighingRules`) |
+| X08 | **Reload** | State read from the server; sweep at once (`V:dispatchSweep` `C`) | Shift (section 8), offer, pickup, and deadline read from the server. **Sound and vibration may need one tap after a reload** (browser rule); a button asks for it (`V:AlertUnlock` `M:4`) | List read again (`C`) |
 
 ---
 
@@ -141,7 +144,8 @@ Results confirmed by the maintainer on 2026-12-23, except trials 4 and 9 (2026-1
 7. **Leaving** (passed)**:** with an accepted pickup, turn the shift off and sign out, trying keep, release, and cancel.
 8. **Closed app** (passed)**:** close the recycler tab with an offer open. The kitchen screen moves the request on in about 40 s.
 9. **Camera scan** (passed on Android; iPhone not tested)**:** collect an accepted pickup by scanning the bin QR with a real phone.
-10. **Android app** (**not tested yet**)**:** install the test APK (`docs/DEPLOY.md`, section 8). Sign in; turn the shift on and allow location; receive an offer and check sound and vibration (tap "Activar sonido y vibración" if it appears); collect by scanning the QR and allow the camera; try "Abrir en el mapa" and the Back button; and check that the header is not hidden under the status bar.
+10. **Android app** (passed on 2026-12-28 except the shift turned on by itself after sign-in)**:** install the test APK (`docs/DEPLOY.md`, section 8). Sign in; turn the shift on and allow location; receive an offer and check sound and vibration (tap "Activar sonido y vibración" if it appears); collect by scanning the QR and allow the camera; try "Abrir en el mapa" and the Back button; and check that the header is not hidden under the status bar.
+11. **Shift lifecycle** (**not tested**)**:** (a) turn the shift on, close the app without signing out, sign in again: off. (b) Turn it on, kill the app, reopen within 10 minutes: on, with "Tu turno sigue activo". (c) Same, reopen after 11 minutes: off, with a notice. (d) Turn the GPS off with the app open for 11 minutes: the shift turns off. (e) Turn it on in a second device: the first one shows off. (f) Repeat (b) with an accepted pickup after 11 minutes: the pickup is still there.
 
 ## 7. Findings of the review
 
@@ -159,3 +163,31 @@ Known and not changed:
 - The kitchen cannot cancel an accepted request; it waits at most 2 hours.
 - A busy recycler whose phone stops reporting for 3 minutes is no longer eligible, so a request waiting only for them expires early.
 - With nobody using the app in `biogrid-dev`, deadlines run only when a screen is opened again.
+
+## 8. Shift lifecycle (`0014`, `ADR-0006`)
+
+"Before" is what the code did when reviewed on 2026-12-28. The SQL checks named here passed in `biogrid-dev` (maintainer, 2026-12-28). No row has been tried on a device.
+
+| # | Scenario | Before | Now | Verified by |
+| --- | --- | --- | --- | --- |
+| H01 | Password sign-in | The stored shift was shown: **on by itself** (reported) | Shift ended before the profile is read; if that fails, a retry screen | `V:AuthProvider` |
+| H02 | Sign-in without internet, or wrong password | Nothing changes | Same, and nothing is left pending | `V:AuthProvider` |
+| H03 | Sign out with internet | Shift off, then signed out | Same, from any screen | `V:AuthProvider` `V:endShiftThenSignOut` |
+| H04 | Sign out without internet | Signed out; shift stayed on | Signed out; the server ends the shift after 10 min; the next sign-in leaves it off | `V:AuthProvider` `S:S05` |
+| H05 | Reload or reopen, location at most 10 min old | On, without saying so | On after the server confirms, with a notice | `V:useShift` `S:S09` |
+| H06 | Reopen after more than 10 min | On | Off, with a notice | `V:useShift` `S:S09` |
+| H07 | Reopen a shift that never sent a location | On | Off, with a notice | `V:useShift` `S:S11` |
+| H08 | Close or kill the app or tab | Stayed on for good | Ended by the server after 10 min; no offers after 3 min | `S:S05` `S:S06` `S:D13` |
+| H09 | Uninstall | Stayed on for good | As H08; a new install needs a password sign-in, which leaves it off | `S:S05` `V:AuthProvider` |
+| H10 | Sign in on a second device | Both showed it on | The sign-in ends it; the first device follows within 30 s | `V:AuthProvider` `V:useShift` |
+| H11 | Turn the shift on in a second device | Both sent locations | The first shows off and its locations are refused | `S:S10` `V:useShift` |
+| H12 | Session expired or revoked | Login screen; shift stayed on | Ended by the server after 10 min; the next sign-in leaves it off | `S:S05` `V:AuthProvider` |
+| H13 | Location permission denied | On for good, with an error | Ended by the server 10 min after turning it on | `S:S06` `V:useShift` |
+| H14 | Permission revoked or GPS off during the shift | On, no offers after 3 min | Ended after 10 min without a location | `S:S05` `V:useShift` |
+| H15 | No internet during the shift | On | The screen keeps the last state; on return, off if more than 10 min passed | `V:useShift` `S:S08` |
+| H16 | Return to the foreground | Sent the location | Also asks the server; a stale shift cannot be revived | `V:useShift` `S:S08` |
+| H17 | Offer open when the shift ends | Declined (`0012`) | Same when the server ends it | `S:S01` `S:S05` |
+| H18 | Accepted pickup when the shift ends | Kept | Kept; the QR still works | `S:S02` `S:S07` |
+| H19 | No screen open anywhere | — | In `biogrid-dev` the row stays on until a screen opens, and gets no offers after 3 min. In production the cron job ends it | `S:D13` `C` |
+| H20 | Phone locked, hidden tab, or Android app in the background | Location may stop | If it stops for more than 10 min, the shift ends. Expected until background location (`ADR-0005`, part 2) | `C` |
+| H21 | Two tabs in one browser | Each kept its own switch | Both follow the server within 30 s | `C` |

@@ -9,7 +9,8 @@ export async function endShiftThenSignOut<T>(
   try {
     await endShift?.();
   } catch {
-    // Dispatch ignores the last location after 3 minutes anyway.
+    // Dispatch ignores the last location after 3 minutes, and the server ends
+    // the shift after 10 (0014).
   }
   return signOut();
 }

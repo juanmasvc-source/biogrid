@@ -1,35 +1,112 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { singleFlight } from '../lib/singleFlight';
 import { enableOfferAlert } from './offerAlert';
+import type { Notice } from './offerRules';
 import { getPosition } from './position';
-import { sendLocation, updateShift } from './recyclerApi';
-import type { LocationStatus } from './shiftRules';
+import { sendLocation, syncShift, updateShift } from './recyclerApi';
+import { forgetShift, recallShift, rememberShift } from './shiftMemory';
+import { RESUMED_NOTICE, shiftEndedNotice, type LocationStatus } from './shiftRules';
 
 const REPORT_MS = 60_000;
+export const SHIFT_SYNC_MS = 30_000;
 
-/** Shift switch, and location reports while on shift with the app open. */
+/**
+ * Shift switch, and location reports while on shift with the app open. The
+ * server decides whether the shift is on: the screen asks when it opens, when
+ * it comes back to the foreground, and every `SHIFT_SYNC_MS`.
+ */
 export function useShift(userId: string, initialOnShift: boolean) {
-  const [onShift, setOnShift] = useState(initialOnShift);
+  // A stored "on" is shown only once the server confirms it.
+  const [onShift, setOnShift] = useState(false);
+  const [checking, setChecking] = useState(initialOnShift);
+  const [shiftChange, setShiftChange] = useState<Notice | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [location, setLocation] = useState<LocationStatus>('locating');
   const [attempt, setAttempt] = useState(0);
+
+  /** Same value as `onShift`, readable from callbacks. */
+  const shown = useRef(false);
+  /** True while someone believes this shift is on, so its end is news. */
+  const expected = useRef(initialOnShift || recallShift(userId));
+  /** The next answer is the first one since the app opened. */
+  const reopening = useRef(true);
+  /** Counts the switch taps: an answer asked for before one of them is stale. */
+  const changes = useRef(0);
+  const changing = useRef(false);
+
+  const show = useCallback(
+    (next: boolean) => {
+      shown.current = next;
+      expected.current = next;
+      if (next) rememberShift(userId);
+      else forgetShift();
+      setChecking(false);
+      setOnShift(next);
+    },
+    [userId],
+  );
+
+  const sync = useMemo(
+    () =>
+      singleFlight(async () => {
+        if (changing.current) return;
+        const seen = changes.current;
+        const first = reopening.current;
+        const state = await syncShift(first);
+        // Without an answer nothing changes; the next call tries again.
+        if (state === null || seen !== changes.current) return;
+        reopening.current = false;
+        if (state === 'on') {
+          if (!shown.current) {
+            setLocation('locating');
+            setShiftChange(first ? RESUMED_NOTICE : null);
+          }
+          show(true);
+          return;
+        }
+        if (expected.current) setShiftChange(shiftEndedNotice(state));
+        show(false);
+      }),
+    [show],
+  );
+
+  useEffect(() => {
+    function syncWhenVisible() {
+      if (document.visibilityState === 'visible') void sync();
+    }
+    void sync();
+    const timer = window.setInterval(() => void sync(), SHIFT_SYNC_MS);
+    document.addEventListener('visibilitychange', syncWhenVisible);
+    window.addEventListener('online', syncWhenVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', syncWhenVisible);
+      window.removeEventListener('online', syncWhenVisible);
+    };
+  }, [sync]);
 
   /** Resolves to a message for the user, or null on success. */
   const changeShift = useCallback(
     async (next: boolean): Promise<string | null> => {
       // Must run inside the tap, before any await.
       if (next) enableOfferAlert();
+      changes.current += 1;
+      changing.current = true;
       setBusy(true);
       const message = await updateShift(userId, next);
+      changing.current = false;
       setError(message);
       if (message === null) {
+        reopening.current = false;
+        setShiftChange(null);
         setLocation('locating');
-        setOnShift(next);
+        show(next);
       }
       setBusy(false);
       return message;
     },
-    [userId],
+    [userId, show],
   );
 
   const retryLocation = useCallback(() => {
@@ -62,6 +139,8 @@ export function useShift(userId: string, initialOnShift: boolean) {
         } else {
           const sent = await sendLocation(userId, position);
           if (active) setLocation(sent ? 'shared' : 'send_failed');
+          // The server may have refused it because the shift is no longer ours.
+          if (!sent) void sync();
         }
       }
       reporting = false;
@@ -79,7 +158,16 @@ export function useShift(userId: string, initialOnShift: boolean) {
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', reportWhenVisible);
     };
-  }, [userId, onShift, attempt]);
+  }, [userId, onShift, attempt, sync]);
 
-  return { onShift, busy, error, location, changeShift, retryLocation };
+  return {
+    onShift,
+    checking,
+    shiftChange,
+    busy,
+    error,
+    location,
+    changeShift,
+    retryLocation,
+  };
 }

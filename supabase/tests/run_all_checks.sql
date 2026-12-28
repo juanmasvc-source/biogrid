@@ -3,13 +3,13 @@
 -- ============================================================================
 -- BioGrid automated SQL checks (RLS, dispatch, custody, reception).
 --
--- Prerequisites: migrations 0001-0004, 0006, 0007 and 0010-0013,
+-- Prerequisites: migrations 0001-0004, 0006, 0007 and 0010-0014,
 -- supabase/seed.sql, dev_setup.sql (0005 is not needed; 0008 does nothing
 -- without pg_cron).
 --
--- EXPECTED: 86 rows (83 check ids; R01 reports 4 rows, R01a-R01d). EVERY row
--- must PASS. The W, L and S checks, R12, G07, G08 and D18 need 0012
--- and 0013. Without 0011, D13-D15 and D17 fail. Without 0010, O01-O05 fail.
+-- EXPECTED: 97 rows (94 check ids; R01 reports 4 rows, R01a-R01d). EVERY row
+-- must PASS. S04-S11, G09, G10 and D19 need 0014. The W and L checks,
+-- S01-S03, R12, G07, G08 and D18 need 0012 and 0013. Without 0011, D13-D15 and D17 fail. Without 0010, O01-O05 fail.
 -- Without 0007, G06 fails. Without 0006, RLS checks fail with 42P17 (infinite
 -- recursion in policy) and the G checks and Q08 fail because a user without a
 -- profile passes the 0004 role guards.
@@ -29,7 +29,7 @@
 --            authenticated user without a profile (0006), and plant-only
 --            policy helpers (0007), O = recycler offer RPCs (0010),
 --            W = one offer per recycler and waiting queue, L = pickup deadline
---            and release, S = ending the shift (0012, 0013).
+--            and release, S = the shift (0012-0014).
 --
 -- Limitation: one session cannot test true concurrency. D03-D06 cover the
 -- "two recyclers" rule sequentially and through the unique index, and W01-W04
@@ -138,8 +138,11 @@ BEGIN
     ALTER TABLE public.recycler_locations ENABLE TRIGGER trg_recycler_locations_stamp;
   END IF;
 
+  -- The location too: a bin moved for a trial in biogrid-dev must not fail the
+  -- checks. Each check rolls this back, so the moved location is kept.
   UPDATE public.bins
-  SET fill_level = 'p80_90', clean_confirmed = true
+  SET fill_level = 'p80_90', clean_confirmed = true,
+      location = extensions.ST_GeogFromText('SRID=4326;POINT(0.0010 0.0010)')
   WHERE id = '22222222-2222-4222-8222-222222222201';
 END;
 $f$;
@@ -2609,7 +2612,401 @@ END;
 $t$;
 
 -- ============================================================================
--- 12. Result table (must stay the last statement)
+-- 12. S: shift lifecycle (0014)
+-- ============================================================================
+
+-- Sets the claims of one login session.
+CREATE OR REPLACE FUNCTION pg_temp.bg_session(p_uid uuid, p_session text)
+RETURNS void
+LANGUAGE plpgsql
+AS $f$
+BEGIN
+  PERFORM set_config(
+    'request.jwt.claims',
+    json_build_object('sub', p_uid, 'role', 'authenticated', 'session_id', p_session)::text,
+    true
+  );
+  PERFORM set_config('request.jwt.claim.sub', p_uid::text, true);
+END;
+$f$;
+
+-- A shift turned on p_started ago whose last location is p_located old; NULL
+-- means it never sent one. Call as the owner.
+CREATE OR REPLACE FUNCTION pg_temp.bg_age_shift(
+  p_uid uuid, p_started interval, p_located interval DEFAULT NULL
+)
+RETURNS void
+LANGUAGE plpgsql
+AS $f$
+BEGIN
+  -- on_shift is not in the SET list, so the stamp trigger does not run.
+  UPDATE public.profiles SET shift_started_at = now() - p_started WHERE id = p_uid;
+  IF p_located IS NULL THEN
+    DELETE FROM public.recycler_locations WHERE user_id = p_uid;
+  ELSE
+    ALTER TABLE public.recycler_locations DISABLE TRIGGER trg_recycler_locations_stamp;
+    UPDATE public.recycler_locations SET updated_at = now() - p_located WHERE user_id = p_uid;
+    ALTER TABLE public.recycler_locations ENABLE TRIGGER trg_recycler_locations_stamp;
+  END IF;
+END;
+$f$;
+
+-- What the app sends: an upsert of its own location. Returns the SQLSTATE.
+-- Call while acting as `authenticated`.
+CREATE OR REPLACE FUNCTION pg_temp.bg_send_location(p_uid uuid)
+RETURNS text
+LANGUAGE plpgsql
+AS $f$
+BEGIN
+  INSERT INTO public.recycler_locations (user_id, location)
+  VALUES (p_uid, extensions.ST_GeogFromText('SRID=4326;POINT(0.0020 0.0020)'))
+  ON CONFLICT (user_id) DO UPDATE SET location = EXCLUDED.location;
+  RETURN 'ok';
+EXCEPTION WHEN OTHERS THEN
+  RETURN SQLSTATE;
+END;
+$f$;
+
+CREATE OR REPLACE FUNCTION pg_temp.bg_shift(p_uid uuid)
+RETURNS text
+LANGUAGE sql
+AS $f$
+  SELECT CASE WHEN p.on_shift THEN 'on' ELSE 'off' END
+    || ' ' || COALESCE(p.shift_session_id, '-')
+    || CASE WHEN p.shift_started_at IS NULL THEN '' ELSE ' started' END
+  FROM public.profiles AS p
+  WHERE p.id = p_uid;
+$f$;
+
+GRANT EXECUTE ON FUNCTION pg_temp.bg_send_location(uuid) TO authenticated;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text; v_on text; v_off text;
+  c_r1 constant uuid := '99999999-0000-4000-8000-000000000002';
+BEGIN
+  BEGIN
+    PERFORM pg_temp.bg_fixture();
+    PERFORM pg_temp.bg_session(c_r1, 'session-a');
+    SET LOCAL ROLE authenticated;
+    UPDATE public.profiles SET on_shift = false WHERE id = c_r1;
+    UPDATE public.profiles SET on_shift = true WHERE id = c_r1;
+    RESET ROLE;
+    v_on := pg_temp.bg_shift(c_r1);
+    SET LOCAL ROLE authenticated;
+    UPDATE public.profiles SET on_shift = false WHERE id = c_r1;
+    RESET ROLE;
+    v_off := pg_temp.bg_shift(c_r1);
+    v_ok := v_on = 'on session-a started' AND v_off = 'off -';
+    v_msg := format('on=[%s] off=[%s]', v_on, v_off);
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('S04', 'the server records when a shift starts and from which session', 'stamped on, cleared off', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text; v_sa text; v_shift text;
+  v_a uuid; v_offer uuid; v_locations integer; v_events integer;
+  c_r1 constant uuid := '99999999-0000-4000-8000-000000000002';
+  c_kitchen constant uuid := '99999999-0000-4000-8000-000000000001';
+BEGIN
+  BEGIN
+    PERFORM pg_temp.bg_fixture();
+    v_a := pg_temp.bg_new_request();
+    v_offer := pg_temp.bg_offer(v_a, 1);
+    PERFORM pg_temp.bg_age_shift(c_r1, interval '20 minutes', interval '11 minutes');
+    PERFORM pg_temp.bg_claims(c_kitchen);
+    SET LOCAL ROLE authenticated;
+    PERFORM public.process_expired_offers();
+    RESET ROLE;
+    v_sa := pg_temp.bg_state(v_a);
+    v_shift := pg_temp.bg_shift(c_r1);
+    SELECT count(*) INTO v_locations FROM public.recycler_locations WHERE user_id = c_r1;
+    SELECT count(*) INTO v_events FROM public.events
+    WHERE entity_id = v_offer AND type = 'offer_closed:shift_ended' AND actor_id IS NULL;
+    v_ok := v_sa = 'pending_offer r1 | 1:R1:declined 2:R2:offered'
+      AND v_shift = 'off -' AND v_locations = 0 AND v_events = 1;
+    v_msg := format('A=[%s] R1=[%s] locations=%s events=%s', v_sa, v_shift, v_locations, v_events);
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('S05', 'the sweep ends a shift silent for 11 min and moves its offer on', 'off; 1:R1:declined 2:R2:offered; no actor', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text;
+  c_r1 constant uuid := '99999999-0000-4000-8000-000000000002';
+  c_r2 constant uuid := '99999999-0000-4000-8000-000000000003';
+  v_recent text; v_never_new text; v_never_old text;
+BEGIN
+  BEGIN
+    PERFORM pg_temp.bg_fixture();
+    PERFORM pg_temp.bg_age_shift(c_r1, interval '30 minutes', interval '9 minutes');
+    PERFORM pg_temp.bg_age_shift(c_r2, interval '9 minutes');
+    PERFORM public.process_expired_offers();
+    v_recent := split_part(pg_temp.bg_shift(c_r1), ' ', 1);
+    v_never_new := split_part(pg_temp.bg_shift(c_r2), ' ', 1);
+    PERFORM pg_temp.bg_age_shift(c_r2, interval '11 minutes');
+    PERFORM public.process_expired_offers();
+    v_never_old := split_part(pg_temp.bg_shift(c_r2), ' ', 1);
+    v_ok := v_recent = 'on' AND v_never_new = 'on' AND v_never_old = 'off';
+    v_msg := format('9 min location=%s never sent: 9 min=%s 11 min=%s', v_recent, v_never_new, v_never_old);
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('S06', 'recent shifts are kept; one that never reported ends after 10 min', 'on, on, off', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text; v_a uuid; v_kept text; v_shift text; v_sa text;
+  c_r1 constant uuid := '99999999-0000-4000-8000-000000000002';
+BEGIN
+  BEGIN
+    PERFORM pg_temp.bg_fixture();
+    v_a := pg_temp.bg_new_request();
+    PERFORM pg_temp.bg_claims(c_r1);
+    PERFORM public.accept_offer(pg_temp.bg_offer(v_a, 1));
+    PERFORM pg_temp.bg_age_shift(c_r1, interval '20 minutes', interval '11 minutes');
+    PERFORM public.process_expired_offers();
+    v_kept := pg_temp.bg_state(v_a);
+    v_shift := pg_temp.bg_shift(c_r1);
+    PERFORM pg_temp.bg_claims(c_r1);
+    SET LOCAL ROLE authenticated;
+    PERFORM public.create_batch_from_qr('FAKE-BIOGRID-BIN-001');
+    RESET ROLE;
+    v_sa := pg_temp.bg_state(v_a);
+    v_ok := v_kept = 'accepted r1 | 1:R1:accepted' AND v_shift = 'off -'
+      AND v_sa = 'collected r1 | 1:R1:accepted';
+    v_msg := format('kept=[%s] R1=[%s] after QR=[%s]', v_kept, v_shift, v_sa);
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('S07', 'an accepted pickup survives a shift the server ends', 'kept, then collected by QR', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text; v_recent text; v_stale text;
+  c_r1 constant uuid := '99999999-0000-4000-8000-000000000002';
+BEGIN
+  BEGIN
+    PERFORM pg_temp.bg_fixture();
+    PERFORM pg_temp.bg_age_shift(c_r1, interval '20 minutes', interval '9 minutes');
+    PERFORM pg_temp.bg_claims(c_r1);
+    SET LOCAL ROLE authenticated;
+    v_recent := pg_temp.bg_send_location(c_r1);
+    RESET ROLE;
+    PERFORM pg_temp.bg_age_shift(c_r1, interval '20 minutes', interval '11 minutes');
+    PERFORM pg_temp.bg_claims(c_r1);
+    SET LOCAL ROLE authenticated;
+    v_stale := pg_temp.bg_send_location(c_r1);
+    RESET ROLE;
+    v_ok := v_recent = 'ok' AND v_stale = '42501';
+    v_msg := format('9 min=%s 11 min=%s', v_recent, v_stale);
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('S08', 'a stale shift cannot be revived by sending a location', 'ok, then ERROR 42501', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text; v_states text[] := ARRAY[]::text[];
+  c_r1 constant uuid := '99999999-0000-4000-8000-000000000002';
+BEGIN
+  BEGIN
+    PERFORM pg_temp.bg_fixture();
+    PERFORM pg_temp.bg_session(c_r1, 'session-a');
+    SET LOCAL ROLE authenticated;
+    UPDATE public.profiles SET on_shift = true WHERE id = c_r1;
+    v_states := v_states || public.sync_shift();
+    RESET ROLE;
+    PERFORM pg_temp.bg_age_shift(c_r1, interval '20 minutes', interval '11 minutes');
+    PERFORM pg_temp.bg_session(c_r1, 'session-a');
+    SET LOCAL ROLE authenticated;
+    v_states := v_states || public.sync_shift();
+    v_states := v_states || public.sync_shift();
+    RESET ROLE;
+    v_states := v_states || pg_temp.bg_shift(c_r1);
+    v_ok := v_states = ARRAY['on', 'closed_stale', 'off', 'off -'];
+    v_msg := format('states=%s', v_states);
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('S09', 'sync_shift keeps a live shift and ends a stale one without a sweep', 'on, closed_stale, off', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text; v_states text[] := ARRAY[]::text[];
+  c_r1 constant uuid := '99999999-0000-4000-8000-000000000002';
+BEGIN
+  BEGIN
+    PERFORM pg_temp.bg_fixture();
+    PERFORM pg_temp.bg_session(c_r1, 'session-a');
+    SET LOCAL ROLE authenticated;
+    UPDATE public.profiles SET on_shift = true WHERE id = c_r1;
+    RESET ROLE;
+    PERFORM pg_temp.bg_session(c_r1, 'session-b');
+    SET LOCAL ROLE authenticated;
+    v_states := v_states || public.sync_shift();
+    v_states := v_states || pg_temp.bg_send_location(c_r1);
+    UPDATE public.profiles SET on_shift = true WHERE id = c_r1;
+    v_states := v_states || public.sync_shift();
+    v_states := v_states || pg_temp.bg_send_location(c_r1);
+    RESET ROLE;
+    PERFORM pg_temp.bg_session(c_r1, 'session-a');
+    SET LOCAL ROLE authenticated;
+    v_states := v_states || public.sync_shift();
+    v_states := v_states || pg_temp.bg_send_location(c_r1);
+    RESET ROLE;
+    v_ok := v_states = ARRAY['other_device', '42501', 'on', 'ok', 'other_device', '42501'];
+    v_msg := format('states=%s', v_states);
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('S10', 'a shift belongs to one session until another turns it on', 'B: other_device, 42501, on, ok; A: other_device, 42501', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text; v_states text[] := ARRAY[]::text[];
+  c_r1 constant uuid := '99999999-0000-4000-8000-000000000002';
+BEGIN
+  BEGIN
+    PERFORM pg_temp.bg_fixture();
+    PERFORM pg_temp.bg_age_shift(c_r1, interval '1 minute', interval '1 minute');
+    PERFORM pg_temp.bg_claims(c_r1);
+    SET LOCAL ROLE authenticated;
+    v_states := v_states || public.sync_shift(true);
+    RESET ROLE;
+    PERFORM pg_temp.bg_age_shift(c_r1, interval '1 minute');
+    PERFORM pg_temp.bg_claims(c_r1);
+    SET LOCAL ROLE authenticated;
+    v_states := v_states || public.sync_shift();
+    v_states := v_states || public.sync_shift(true);
+    RESET ROLE;
+    v_states := v_states || pg_temp.bg_shift(c_r1);
+    v_ok := v_states = ARRAY['on', 'on', 'closed_stale', 'off -'];
+    v_msg := format('states=%s', v_states);
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('S11', 'reopening the app ends a shift that never sent a location', 'on, on, closed_stale', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text;
+  v_uid uuid; v_states text[] := ARRAY[]::text[];
+BEGIN
+  BEGIN
+    FOREACH v_uid IN ARRAY ARRAY['99999999-0000-4000-8000-000000000001', '99999999-0000-4000-8000-0000000000ff']::uuid[] LOOP
+      PERFORM pg_temp.bg_claims(v_uid);
+      SET LOCAL ROLE authenticated;
+      BEGIN
+        PERFORM public.sync_shift();
+        v_states := v_states || 'no error'::text;
+      EXCEPTION WHEN OTHERS THEN
+        v_states := v_states || SQLSTATE;
+      END;
+      RESET ROLE;
+    END LOOP;
+    v_ok := v_states = ARRAY['42501', '42501'];
+    v_msg := format('states=%s', v_states);
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('G09', 'only recyclers can call sync_shift', 'ERROR 42501 twice (kitchen, user without a profile)', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text; v_open text;
+BEGIN
+  BEGIN
+    SELECT string_agg(x.role_name || ' ' || x.object, ', ')
+    INTO v_open
+    FROM (
+      SELECT u.role_name, f.object
+      FROM unnest(ARRAY['anon', 'authenticated']) AS u (role_name)
+      CROSS JOIN unnest(ARRAY[
+        'public.current_session_id()',
+        'public.shift_is_stale(uuid)',
+        'public.close_stale_shift(uuid)',
+        'public.close_stale_shifts()'
+      ]) AS f (object)
+      WHERE has_function_privilege(u.role_name, f.object, 'EXECUTE')
+      UNION ALL
+      SELECT u.role_name, c.object || ' ' || p.privilege
+      FROM unnest(ARRAY['anon', 'authenticated']) AS u (role_name)
+      CROSS JOIN unnest(ARRAY['shift_started_at', 'shift_session_id']) AS c (object)
+      CROSS JOIN unnest(ARRAY['INSERT', 'UPDATE']) AS p (privilege)
+      WHERE has_column_privilege(u.role_name, 'public.profiles', c.object, p.privilege)
+      UNION ALL
+      SELECT 'anon', 'public.sync_shift(boolean)'
+      WHERE has_function_privilege('anon', 'public.sync_shift(boolean)', 'EXECUTE')
+    ) AS x;
+    v_ok := v_open IS NULL;
+    v_msg := 'open: ' || COALESCE(v_open, 'none');
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('G10', 'clients cannot call the 0014 helpers or write its columns', 'no privilege for anon or authenticated', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text;
+BEGIN
+  BEGIN
+    v_ok := public.shift_timeout() = interval '10 minutes';
+    v_msg := format('timeout=%s', public.shift_timeout());
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('D19', 'configured shift timeout', '10 min', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+-- ============================================================================
+-- 13. Result table (must stay the last statement)
 -- ============================================================================
 SELECT
   r.id,

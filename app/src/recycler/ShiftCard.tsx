@@ -10,7 +10,8 @@ export function ShiftCard({
   /** Ending a shift may need a question first (accepted pickup). */
   onEndShift: () => void;
 }) {
-  const { onShift, busy, error, location, changeShift, retryLocation } = shift;
+  const { onShift, checking, shiftChange, busy, error, location } = shift;
+  const { changeShift, retryLocation } = shift;
   const [explaining, setExplaining] = useState(false);
   const notice = shiftNotice(onShift, location);
 
@@ -37,6 +38,7 @@ export function ShiftCard({
           <ul>
             <li>Solo mientras estás en turno y con la app abierta.</li>
             <li>Se borra cuando terminas tu turno.</li>
+            <li>El turno se apaga si pasan 10 minutos sin recibir tu ubicación.</li>
             <li>Las cocinas y otras recicladoras no ven tu posición exacta.</li>
           </ul>
         </div>
@@ -67,6 +69,8 @@ export function ShiftCard({
       )}
 
       <div role="status">
+        {checking && <p className="notice neutral">Comprobando tu turno…</p>}
+        {shiftChange && <p className={`notice ${shiftChange.tone}`}>{shiftChange.text}</p>}
         {notice && <p className={`notice ${notice.tone}`}>{notice.text}</p>}
       </div>
       {onShift && canRetryLocation(location) && (

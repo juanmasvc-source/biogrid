@@ -1,6 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { OFFLINE } from '../lib/requestErrors';
-import { collectBatch, fetchRecyclerWork, releasePickup, sendLocation } from './recyclerApi';
+import {
+  collectBatch,
+  endShift,
+  fetchRecyclerWork,
+  releasePickup,
+  sendLocation,
+  syncShift,
+} from './recyclerApi';
 
 const { from, rpc, upsert } = vi.hoisted(() => {
   const upsert = vi.fn().mockResolvedValue({ error: null });
@@ -106,5 +113,31 @@ describe('collectBatch', () => {
   it('reports a lost connection', async () => {
     rpc.mockResolvedValueOnce({ data: null, error: { code: '' }, status: 0 });
     await expect(collectBatch('x')).resolves.toEqual({ failure: 'offline' });
+  });
+});
+
+describe('syncShift', () => {
+  it('passes on what the server says, and whether the app is reopening', async () => {
+    rpc.mockReset();
+    rpc.mockResolvedValue(ok('closed_stale'));
+    await expect(syncShift(true)).resolves.toBe('closed_stale');
+    expect(rpc).toHaveBeenCalledWith('sync_shift', { p_reopening: true });
+  });
+
+  it('answers nothing when the server cannot be reached', async () => {
+    rpc.mockReset();
+    rpc.mockResolvedValue({ data: null, error: { message: 'offline' }, status: 0 });
+    await expect(syncShift(false)).resolves.toBeNull();
+  });
+});
+
+describe('endShift', () => {
+  it.each([
+    [null, true],
+    [{ message: 'offline' }, false],
+  ])('reports whether the server answered (%o)', async (error, done) => {
+    const query = { eq: () => query, abortSignal: () => Promise.resolve({ error }) };
+    from.mockReturnValueOnce({ update: () => query } as never);
+    await expect(endShift('u1')).resolves.toBe(done);
   });
 });

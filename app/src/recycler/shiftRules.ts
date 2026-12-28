@@ -8,7 +8,26 @@ export type LocationStatus =
   | 'unavailable'
   | 'send_failed';
 
-/** What the recycler needs to know about their shift; null when off shift. */
+/** What `sync_shift` (0014) answers. */
+export type ShiftState = 'on' | 'off' | 'closed_stale' | 'other_device';
+
+/** Shown when the app opens and the server still has the shift on. */
+export const RESUMED_NOTICE: Notice = {
+  text: 'Tu turno sigue activo desde antes. Si ya no vas a recoger, apágalo.',
+  tone: 'warn',
+};
+
+/** Shown when the server says that a shift this screen counted on is not on. */
+export function shiftEndedNotice(state: Exclude<ShiftState, 'on'>): Notice {
+  const text = {
+    closed_stale: 'Tu turno se apagó porque no hay una ubicación tuya de los últimos 10 minutos.',
+    off: 'Tu turno se apagó. Si no fuiste tú, pasaron más de 10 minutos sin recibir tu ubicación o entraste en otro dispositivo.',
+    other_device: 'Tu turno ahora está activo en otro dispositivo.',
+  }[state];
+  return { text, tone: 'warn' };
+}
+
+/** What the recycler needs to know about their location; null when off shift. */
 export function shiftNotice(onShift: boolean, location: LocationStatus): Notice | null {
   if (!onShift) return null;
   switch (location) {
