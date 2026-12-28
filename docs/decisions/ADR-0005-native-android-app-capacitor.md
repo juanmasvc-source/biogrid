@@ -15,9 +15,10 @@ A recycler gets offers only while the recycler screen is open (`GAP-025`). A bro
 3. **The Android project is committed** in `app/android/`. APKs are compiled by GitHub Actions (`.github/workflows/android-apk.yml`), so no Android SDK is needed on a developer's computer.
 4. **Test builds are debug APKs that point to `biogrid-dev`**, configured by the repository's Actions variables `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`.
 
-Implementation choices made with it (for the maintainer to confirm):
+Implementation choices made with it (the maintainer kept the application id on 2026-12-28; the rest are for the maintainer to confirm):
 
-- Application id `com.gridmakers.biogrid`. It can still change until the app is registered in Firebase (part 3) or published.
+- Application id `com.gridmakers.biogrid`.
+- Icon (the mark) and splash screen (the full logo) come from `docs/assets/logo.jpg`, on its black background.
 - The native build (`npm run build:native`) has **no service worker**: the files travel inside the APK.
 - Permissions: internet, camera, approximate and precise location, and vibration. Camera and GPS are not required hardware.
 - Android backup is off, so the stored session is not copied to a cloud backup.

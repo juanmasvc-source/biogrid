@@ -95,13 +95,13 @@
 
 1. **Android test APK:** needs the two Actions variables (maintainer).
 2. **Branch protection on GitHub:** Confirm `main` branch protection rules are enabled in repository settings before starting MVP PRs.
-3. **Open MVP design & ops items:** shift left on when the tab is closed without signing out, offers with the app closed (`GAP-025`, `ADR-0005` parts 2 and 3), icon and splash screen of the Android app (still the Capacitor defaults), release signing, DOM environment for component tests (`@testing-library/react` is installed but needs `jsdom` or similar, not approved yet), exhausted-queue operational notification (`GAP-002`), contamination rejection flow (`GAP-003`), tests before each deployment (CI), a separate production address, and map tile provider.
+3. **Open MVP design & ops items:** shift left on when the tab is closed without signing out, offers with the app closed (`GAP-025`, `ADR-0005` parts 2 and 3), release signing, DOM environment for component tests (`@testing-library/react` is installed but needs `jsdom` or similar, not approved yet), exhausted-queue operational notification (`GAP-002`), contamination rejection flow (`GAP-003`), tests before each deployment (CI), a separate production address, and map tile provider.
 
 ---
 
 ## Recent Decisions
 
-- **2026-12-28:** The maintainer chose a native Android app with Capacitor instead of Web Push, in three parts (`ADR-0005`). Agent choices to confirm: application id `com.gridmakers.biogrid`, no service worker in the app, Android backup off.
+- **2026-12-28:** The maintainer chose a native Android app with Capacitor instead of Web Push, in three parts (`ADR-0005`). The maintainer kept the application id `com.gridmakers.biogrid`. Agent choices to confirm: no service worker in the app, Android backup off.
 - **2026-12-28:** The offer alert repeats every 3 seconds while the offer is open. Any answer, shift-off, or sign-out tap silences that offer for good, even if the request then fails; the next offer rings normally.
 - **2026-12-23:** Maintainer chose Cloudflare Workers static assets, deployed from GitHub, first against `biogrid-dev` (`ADR-0004`). Agent choice to confirm: a new app version waits for the "Actualizar" button instead of reloading by itself.
 - **2026-12-23:** Maintainer accepted `ADR-0003`: 2 h to collect, 10 min waiting, recyclers who only declined may be asked again after a release, a warning when 30 minutes are left, and open apps also call the sweep in production. The immutability rule now covers `0001`–`0013`.
