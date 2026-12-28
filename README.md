@@ -8,7 +8,7 @@
 
 - **Team:** Team GridMakers, Quito, Ecuador (Global Sustainability Challenge 2026–27)
 - **Theme:** Sustainable Energy — Generation (waste-to-energy) | **Primary Solution Lever:** Technology
-- **Competition Phase:** Phase 1 (IGNITE) proposal submitted on 24 Nov 2026; results expected mid-December 2026. Phase 2 (BUILD, until 22 Feb 2027) milestones are our working plan if we advance.
+- **Competition Phase:** Phase 2 (BUILD, until 22 Feb 2027). Phase 1 (IGNITE) proposal submitted on 24 Nov 2026.
 - **Repository Status:** Foundation (documentation, gap audit, governance, and agent context; application stack pending `ADR-0001`)
 
 ---

@@ -7,7 +7,8 @@ Covers dispatch, collection, and weighing with migrations `0012` and `0013` (`AD
 > - Confirmed by the maintainer: `run_all_checks.sql` in `biogrid-dev` with `0012` and `0013` gave **86 rows, all `PASS`**, and the manual trials marked "Passed" in section 6 worked.
 > - Separate review reported by the maintainer: on a local copy with PostgreSQL 16 and PostGIS, the 86 checks passed, and so did a run of 182,000 actions with 24 sessions, without deadlocks or invalid states.
 > - Confirmed by the maintainer on 2026-12-28, on a real Android phone with the installed app: GPS location, offer arrival, QR scan with the camera, and "Recogida" on the kitchen screen.
-> - **Not tested yet:** the new offer alert (2026-12-28) on a phone, and anything on an iPhone.
+> - Also confirmed by the maintainer on 2026-12-28, on a real Android phone: the new offer sound and vibration, and the "Actualizar" notice.
+> - **Not tested yet:** the Android app (`ADR-0005`), and anything on an iPhone.
 
 ## How to read "Verified by"
 
@@ -134,12 +135,13 @@ Results confirmed by the maintainer on 2026-12-23, except trials 4 and 9 (2026-1
 1. **Queue** (passed: one offer and the waiting notice)**:** one recycler on shift. Request from both kitchens. The recycler sees one offer and "Otra solicitud en espera". Decline: the second one arrives.
 2. **Real race** (not tried by hand; concurrency was covered by the 24-session run)**:** two SQL sessions, each `BEGIN` and insert a request for a different bin with one free recycler, then `COMMIT` both. Expect one offer and one waiting request, and no error or deadlock.
 3. **Cancel against accept** (cancelling with an open offer passed; pressing both at the same time was not reported)**:** press both at the same time. Expect one winner and a clear message on the other screen.
-4. **Alert** (**new alert not tested yet**; on Android the first version sounded, but it was unpleasant and seemed like two offers, and its vibration was barely felt; iPhone not tested)**:** on an Android phone and an iPhone, turn the shift on and receive an offer. Expect one chime every 3 seconds that stops at once on accept, decline, expiry, shift off, and sign-out. Then close and reopen the app: tap "Activar sonido y vibración" if it appears; it must disappear, and an open offer must start ringing. iPhones do not vibrate.
+4. **Alert** (sound and vibration passed on Android on 2026-12-28; iPhone not tested)**:** on an Android phone and an iPhone, turn the shift on and receive an offer. Expect one chime every 3 seconds that stops at once on accept, decline, expiry, shift off, and sign-out. Then close and reopen the app: tap "Activar sonido y vibración" if it appears; it must disappear, and an open offer must start ringing. iPhones do not vibrate.
 5. **Release** (passed)**:** accept, "No puedo recoger". The kitchen sees "Buscando otra recicladora"; a second recycler gets the offer.
 6. **Deadline** (passed)**:** accept, then in the SQL Editor set `pickup_deadline = now() + interval '1 minute'` for that request. Expect the warning, then the handover, and the QR rejected.
 7. **Leaving** (passed)**:** with an accepted pickup, turn the shift off and sign out, trying keep, release, and cancel.
 8. **Closed app** (passed)**:** close the recycler tab with an offer open. The kitchen screen moves the request on in about 40 s.
 9. **Camera scan** (passed on Android; iPhone not tested)**:** collect an accepted pickup by scanning the bin QR with a real phone.
+10. **Android app** (**not tested yet**)**:** install the test APK (`docs/DEPLOY.md`, section 8). Sign in; turn the shift on and allow location; receive an offer and check sound and vibration (tap "Activar sonido y vibración" if it appears); collect by scanning the QR and allow the camera; try "Abrir en el mapa" and the Back button; and check that the header is not hidden under the status bar.
 
 ## 7. Findings of the review
 
