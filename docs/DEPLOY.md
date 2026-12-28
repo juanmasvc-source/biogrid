@@ -103,7 +103,30 @@ While on shift, the phone's real position is stored in `biogrid-dev`. Tell the p
 | Real Android phone, installed app: GPS location, offer arrival, QR scan with the camera, "Recogida" on the kitchen screen | Pass (maintainer) |
 | iPhone and Safari | **Not tested** |
 
-## 8. Sources (Cloudflare documentation, read on 2026-12-23)
+## 8. Android test APK
+
+The Android app ([ADR-0005](decisions/ADR-0005-native-android-app-capacitor.md)) is compiled by the **Android test APK** workflow (`.github/workflows/android-apk.yml`). It does not affect the Cloudflare deployment. **No APK has been built or tried yet** (2026-12-28).
+
+**Once (maintainer):** in GitHub, open **Settings > Secrets and variables > Actions > Variables** and add these two *repository variables*, with the values of `biogrid-dev`:
+
+| Name | Value |
+| --- | --- |
+| `VITE_SUPABASE_URL` | Project URL of `biogrid-dev` |
+| `VITE_SUPABASE_ANON_KEY` | Anon (publishable) key of `biogrid-dev`. **Never** the `service_role` or secret key |
+
+Without them the workflow fails and names what is missing. It also refuses a secret key; if one was entered, rotate it, because the log shows it. **The repository is public:** anyone signed in to GitHub can read the logs and download the APK.
+
+**Build:** it runs on every push to `main` that changes `app/`, or by hand in **Actions > Android test APK > Run workflow**.
+
+**Install:**
+
+1. Open the finished run and download the `biogrid-test-apk` artifact (a zip with `app-debug.apk`). It is kept for 30 days.
+2. Open the APK on the phone and allow installing from that source.
+3. A new APK may be signed with a different debug key. If Android refuses to update, uninstall the app first and sign in again.
+
+The app does not update itself. It uses the phone's real GPS, so a fake bin must be near the phone (section 4). Trials: `docs/TEST-MATRIX.md`, section 6, trial 10.
+
+## 9. Sources (Cloudflare documentation, read on 2026-12-23; Capacitor documentation, [capacitorjs.com/docs](https://capacitorjs.com/docs/getting-started), read on 2026-12-28)
 
 - [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/), [configuration](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/), [build image](https://developers.cloudflare.com/workers/ci-cd/builds/build-image/), [branches](https://developers.cloudflare.com/workers/ci-cd/builds/build-branches/), [watch paths](https://developers.cloudflare.com/workers/ci-cd/builds/build-watch-paths/), [limits](https://developers.cloudflare.com/workers/ci-cd/builds/limits-and-pricing/)
 - [Single-page applications](https://developers.cloudflare.com/workers/static-assets/routing/single-page-application/), [headers](https://developers.cloudflare.com/workers/static-assets/headers/), [billing](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/)

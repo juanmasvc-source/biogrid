@@ -26,7 +26,7 @@ A task is **not done** until all applicable updates below are complete:
 
 ## 4. Data Integrity
 - Never invent statistics, partners, interviews, quotes, citations, or test results.
-- Never claim the team has advanced to GSC Phase 2 before official results are announced.
+- The team is in GSC Phase 2 (confirmed by the maintainer on 2026-12-28). Never claim a later stage before official results are announced.
 
 ## 5. Public Repository Safety
 - Never commit secrets, tokens, real `.env` files, personal data (names, emails, phones), real user/kitchen coordinates, or anything from `inputs/`.

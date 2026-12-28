@@ -1,6 +1,6 @@
 # ROADMAP.md — BioGrid Implementation Roadmap
 
-> **Scope & continuity:** Internal engineering, user interviews (`GAP-001`, starting December 2026), and lab outreach (`GAP-013`, in December 2026) continue **regardless of competition outcomes**. Only the Global Sustainability Challenge (GSC) 2026–27 milestones in **Section B** are conditioned on advancing.
+> **Scope & continuity:** Internal engineering, user interviews (`GAP-001`, starting December 2026), and lab outreach (`GAP-013`, in December 2026) continue **regardless of competition outcomes**. The Global Sustainability Challenge (GSC) 2026–27 milestones are in **Section B**.
 
 ---
 
@@ -17,6 +17,7 @@
 ### 2. MVP (Dec 2026–Jan 2027)
 **Goal:** Decide the technical architecture (`ADR-0001`) and build a real-time, multi-user **BioGrid App MVP** ready for live demos and Quito field tests, while kicking off user research and lab outreach in December.
 
+- Native Android app with Capacitor (`ADR-0005`), in order: (1) installable base app, (2) background location, (3) notifications with FCM. Part 1 is in the repository and not yet tried on a phone.
 - Approve `ADR-0001` (client platform, backend, database, real-time dispatch, auth/RBAC, maps, push alerts, offline strategy).
 - Implement core vertical slice:
   - Kitchen tiered fill reporting (`50%`, `75%`, `80%–90%`) + one-tap quality confirmation.
@@ -57,13 +58,13 @@
 
 ---
 
-## B. Competition Milestones (GSC 2026–27 — Conditional on Advancing)
+## B. Competition Milestones (GSC 2026–27)
 
-> **Status:** GSC **Phase 1 (IGNITE)** proposal was submitted on **24 November 2026**; results are expected **mid-December 2026**. The milestones below apply only if Team GridMakers advances at each stage.
+> **Status:** GSC **Phase 1 (IGNITE)** proposal was submitted on **24 November 2026**. The team advanced to Phase 2 (BUILD, until 22 Feb 2027), as confirmed by the maintainer on 2026-12-28. The stages after Phase 2 apply only if Team GridMakers advances.
 
 | Competition Stage | Target Date | Deliverable (per GSC Master Rules) |
 | --- | --- | --- |
-| **Phase 1 (IGNITE)** | Submitted 24 Nov 2026 *(results mid-Dec 2026)* | Single English PDF proposal (submitted) |
-| **Phase 2 (BUILD)** *(conditional)* | **22 February 2027** cutoff | Documented field/lab testing results + live MVP demo |
+| **Phase 1 (IGNITE)** | Submitted 24 Nov 2026 | Single English PDF proposal (submitted) |
+| **Phase 2 (BUILD)** *(current)* | **22 February 2027** cutoff | Documented field/lab testing results + live MVP demo |
 | **Regional Semifinal (South America)** *(conditional)* | **March 2027** (UNESP, Brazil) | 10-minute live pitch and working demo |
 | **Phase 3 (SHINE) Global Finale** *(conditional)* | **May 20–21, 2027** (Zhejiang University, Hangzhou, China) | 10–15 min presentation + live prototype + full implementation plan |

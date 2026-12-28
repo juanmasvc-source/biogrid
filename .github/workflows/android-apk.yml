@@ -1,0 +1,93 @@
+# Builds a debug APK for trials on real phones (ADR-0005, docs/DEPLOY.md).
+# The repository is public: anyone signed in to GitHub can read these logs and
+# download the APK, so only the publishable (anon) key may be used.
+name: Android test APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['app/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    name: Debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # Actions variables of this repository, with the values of biogrid-dev.
+      VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+      VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+    steps:
+      - name: Check the Supabase variables
+        run: |
+          missing=0
+          for name in VITE_SUPABASE_URL VITE_SUPABASE_ANON_KEY; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing Actions variable $name. Add it under Settings > Secrets and variables > Actions > Variables, with the value of biogrid-dev (docs/DEPLOY.md)."
+              missing=1
+            fi
+          done
+          [ "$missing" -eq 0 ] || exit 1
+
+          payload=$(cut -d. -f2 <<<"$VITE_SUPABASE_ANON_KEY" | tr '_-' '/+')
+          while [ $(( ${#payload} % 4 )) -ne 0 ]; do payload+='='; done
+          if [[ "$VITE_SUPABASE_ANON_KEY" == sb_secret_* ]] ||
+            base64 -d <<<"$payload" 2>/dev/null | grep -q '"service_role"'; then
+            echo "::error::VITE_SUPABASE_ANON_KEY is a secret key. Use the anon (publishable) key, and rotate the secret one: this log shows it."
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: app/.nvmrc
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Build the web app and copy it into the Android project
+        working-directory: app
+        run: |
+          npm ci
+          npm run android:sync
+
+      - name: Compile the APK
+        working-directory: app/android
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Check permissions and that there is no service worker
+        working-directory: app/android
+        run: |
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          aapt2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          permissions=$("$aapt2" dump permissions "$apk")
+          for name in CAMERA ACCESS_COARSE_LOCATION ACCESS_FINE_LOCATION VIBRATE; do
+            grep -q "android.permission.$name'" <<<"$permissions" ||
+              { echo "::error::The APK lacks the $name permission."; exit 1; }
+          done
+          if unzip -l "$apk" | grep -q 'assets/public/sw.js'; then
+            echo "::error::The APK carries a service worker."
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: biogrid-test-apk
+          path: app/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30

@@ -2,6 +2,7 @@
 
 - **Status:** Accepted, approved by the maintainer on 2026-12-12
 - **Date:** 2026-12-12
+- **Amended by:** [ADR-0005](ADR-0005-native-android-app-capacitor.md) (2026-12-28): a native Android app with Capacitor and FCM replaces Web Push.
 
 ## Context
 

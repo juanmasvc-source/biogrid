@@ -11,6 +11,7 @@ This directory stores **Architecture Decision Records (ADRs)** for **BioGrid**. 
 | [ADR-0002](ADR-0002-rbac-and-location-privacy.md) | RBAC Schema, Row Level Security, and Location Privacy | Accepted | 2026-12-13 |
 | [ADR-0003](ADR-0003-dispatch-queue-and-pickup-deadline.md) | One Offer per Recycler, Waiting Queue, and Pickup Deadline | Accepted | 2026-12-23 |
 | [ADR-0004](ADR-0004-frontend-hosting-cloudflare-workers.md) | Frontend Hosting on Cloudflare Workers Static Assets | Accepted | 2026-12-23 |
+| [ADR-0005](ADR-0005-native-android-app-capacitor.md) | Native Android App with Capacitor for Offers While the App Is Closed | Accepted | 2026-12-28 |
 
 ---
 

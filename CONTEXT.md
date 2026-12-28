@@ -4,7 +4,7 @@ This document captures the stable domain context, sourced baseline figures, plan
 
 **Source of truth:** BioGrid Phase 1 (IGNITE) submission to the Global Sustainability Challenge (GSC) 2026–27 (submitted 24 Nov 2026), the original 8-stage operational specification, and the GSC 2026–27 Master Competition Rules.
 
-> **Competition status:** Phase 1 (IGNITE) proposal was submitted on **24 November 2026**; results are expected **mid-December 2026**. Phase 2 (BUILD, until **22 February 2027**) milestones below are our **working plan conditioned on advancing**; engineering and project development continue regardless of competition results.
+> **Competition status:** Phase 1 (IGNITE) proposal was submitted on **24 November 2026**. The team advanced to Phase 2 (BUILD, until 22 Feb 2027), as confirmed by the maintainer on 2026-12-28. The Phase 2 milestones below are our **current plan**; later stages depend on advancing.
 
 ---
 
@@ -101,16 +101,16 @@ BioGrid coordinates waste collection and clean-gas distribution through a single
 
 ---
 
-## 6. Implementation Plan & GSC 2026–27 Calendar (Conditional Working Plan)
+## 6. Implementation Plan & GSC 2026–27 Calendar
 
-> **Status note:** Phase 1 (IGNITE) was submitted on **24 Nov 2026**; results are expected **mid-December 2026**. The Phase 2 and Phase 3 milestones below are our **working plan conditioned on advancing**; engineering development continues regardless.
+> **Status note:** The team advanced to Phase 2 (BUILD, until 22 Feb 2027), as confirmed by the maintainer on 2026-12-28. The Semifinal and Phase 3 milestones below depend on advancing.
 
 | Window | Milestone | Verification / Deliverable |
 | --- | --- | --- |
 | **Dec 2026** | Foundation (repository setup) & `ADR-0001` stack decision | Governance, gap audit, context system, ADR-0001 |
-| **Dec 2026 – Jan 2027** *(conditional Phase 2 plan)* | Build BioGrid App MVP (fill levels, proximity dispatch with timer, QR scan); produce signage & QR-coded bins | Working prototype in a live demo |
-| **Jan – Feb 2027** *(conditional Phase 2 plan)* | Field test with 2–3 kitchens in Quito (separation quality, bin fill rate, recycler response time); formal interviews & surveys | Documented testing results (GSC Phase 2 cutoff: **22 Feb 2027**) |
-| **Feb 2027** *(conditional Phase 2 plan)* | Bench-scale digestion test with a technical partner; formal regulatory consultation with ARCH (fuels/hydrocarbons), ARCONEL (electricity — confirm jurisdiction), and Ministerio de Ambiente y Energía (formerly MAATE) | Measured m³ CH₄/t and CH₄ %; formal consultation submitted and archived *(original proposal targeted a written answer)* |
+| **Dec 2026 – Jan 2027** *(Phase 2)* | Build BioGrid App MVP (fill levels, proximity dispatch with timer, QR scan); produce signage & QR-coded bins | Working prototype in a live demo |
+| **Jan – Feb 2027** *(Phase 2)* | Field test with 2–3 kitchens in Quito (separation quality, bin fill rate, recycler response time); formal interviews & surveys | Documented testing results (GSC Phase 2 cutoff: **22 Feb 2027**) |
+| **Feb 2027** *(Phase 2)* | Bench-scale digestion test with a technical partner; formal regulatory consultation with ARCH (fuels/hydrocarbons), ARCONEL (electricity — confirm jurisdiction), and Ministerio de Ambiente y Energía (formerly MAATE) | Measured m³ CH₄/t and CH₄ %; formal consultation submitted and archived *(original proposal targeted a written answer)* |
 | **March 2027** *(if advancing to Semifinals)* | South America Regional Semifinal pitch (UNESP, Brazil) | 10-minute live pitch and demo |
 | **May 20–21, 2027** *(if advancing to Finale)* | GSC Phase 3 (SHINE) Global Finale (Zhejiang University, Hangzhou, China) | 10–15 min presentation + live prototype + full implementation plan |
 | **2027** | Seek site, permits, and grant funding for 0.5 t/day pilot plant; sign gas-distributor and recycler agreements | Site secured; environmental permit path defined |
