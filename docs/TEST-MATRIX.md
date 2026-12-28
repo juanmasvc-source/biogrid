@@ -6,7 +6,8 @@ Covers dispatch, collection, and weighing with migrations `0012` and `0013` (`AD
 > - `vitest`, typecheck, lint, and build pass.
 > - Confirmed by the maintainer: `run_all_checks.sql` in `biogrid-dev` with `0012` and `0013` gave **86 rows, all `PASS`**, and the manual trials marked "Passed" in section 6 worked.
 > - Separate review reported by the maintainer: on a local copy with PostgreSQL 16 and PostGIS, the 86 checks passed, and so did a run of 182,000 actions with 24 sessions, without deadlocks or invalid states.
-> - **Not tested yet:** sound and vibration on phones, and scanning with the camera.
+> - Confirmed by the maintainer on 2026-12-28, on a real Android phone with the installed app: GPS location, offer arrival, QR scan with the camera, and "Recogida" on the kitchen screen.
+> - **Not tested yet:** the new offer alert (2026-12-28) on a phone, and anything on an iPhone.
 
 ## How to read "Verified by"
 
@@ -82,7 +83,9 @@ Covers dispatch, collection, and weighing with migrations `0012` and `0013` (`AD
 | R24 | Turn shift off | Offer | Server declines it; next recycler | `S:S01` `S:S03` |
 | R25 | Turn shift off, **keep** | Accepted | Off; pickup, deadline and QR still work | `S:S02` `V:leaveShift` |
 | R26 | Turn shift off, **release** | Accepted | Off first, then released | `V:leaveShift` `S:L04` |
-| R27 | New offer arrives | on shift, app open | Sound and vibration once per offer | `V:offerAlert`, `M:4` |
+| R27 | New offer arrives | on shift, app open | One chime and a long vibration, repeated every 3 s while the offer is open, never two at once | `V:offerAlert` `V:useRecyclerWork` `M:4` |
+| R28 | Accept, decline, offer expires or disappears, shift off, sign out, or screen closed | Offer, ringing | Sound and vibration stop at once | `V:offerAlert` `V:useRecyclerWork`; the shift and sign-out taps `C` `M:4` |
+| R29 | Open or reload the app without tapping | On shift | "Activar sonido y vibración" is shown while the browser blocks them; a tap hides it, and an open offer starts ringing | `V:AlertUnlock` `V:offerAlert` `M:4` |
 
 ## 3. Plant
 
@@ -120,23 +123,23 @@ Covers dispatch, collection, and weighing with migrations `0012` and `0013` (`AD
 | X05 | **Offline, request not sent** | "No hay conexión"; nothing changes (`C`) | Same (`V:recyclerApi` `V:qrRules`) | Same (`V:weighingRules`) |
 | X06 | **Offline, reply lost** | The list is read again; a repeated request is refused (`C`) | Accept, release, or scan that did work is recognised after re-reading (`V:workNotices` `V:qrRules`) | Second try says "ya fue pesado" (`V:weighingRules`) |
 | X07 | **Session expired** | "Tu sesión venció" on actions (`C`) | Same. The shift cannot be ended, so the offer expires in 30 s and dispatch skips them after 3 min (`V:recyclerApi` `C`) | Same (`V:weighingRules`) |
-| X08 | **Reload** | State read from the server; sweep at once (`V:dispatchSweep` `C`) | Shift, offer, pickup, and deadline read from the server. **Sound needs one tap after a reload** (browser rule) (`C` `M:4`) | List read again (`C`) |
+| X08 | **Reload** | State read from the server; sweep at once (`V:dispatchSweep` `C`) | Shift, offer, pickup, and deadline read from the server. **Sound and vibration may need one tap after a reload** (browser rule); a button asks for it (`V:AlertUnlock` `M:4`) | List read again (`C`) |
 
 ---
 
 ## 6. Manual trials for `biogrid-dev`
 
-Results confirmed by the maintainer on 2026-12-23.
+Results confirmed by the maintainer on 2026-12-23, except trials 4 and 9 (2026-12-28).
 
 1. **Queue** (passed: one offer and the waiting notice)**:** one recycler on shift. Request from both kitchens. The recycler sees one offer and "Otra solicitud en espera". Decline: the second one arrives.
 2. **Real race** (not tried by hand; concurrency was covered by the 24-session run)**:** two SQL sessions, each `BEGIN` and insert a request for a different bin with one free recycler, then `COMMIT` both. Expect one offer and one waiting request, and no error or deadlock.
 3. **Cancel against accept** (cancelling with an open offer passed; pressing both at the same time was not reported)**:** press both at the same time. Expect one winner and a clear message on the other screen.
-4. **Alert** (**not tested yet**)**:** on an Android phone and an iPhone, turn the shift on and receive an offer. Reload, tap once, and repeat. iPhones do not vibrate.
+4. **Alert** (**new alert not tested yet**; on Android the first version sounded, but it was unpleasant and seemed like two offers, and its vibration was barely felt; iPhone not tested)**:** on an Android phone and an iPhone, turn the shift on and receive an offer. Expect one chime every 3 seconds that stops at once on accept, decline, expiry, shift off, and sign-out. Then close and reopen the app: tap "Activar sonido y vibración" if it appears; it must disappear, and an open offer must start ringing. iPhones do not vibrate.
 5. **Release** (passed)**:** accept, "No puedo recoger". The kitchen sees "Buscando otra recicladora"; a second recycler gets the offer.
 6. **Deadline** (passed)**:** accept, then in the SQL Editor set `pickup_deadline = now() + interval '1 minute'` for that request. Expect the warning, then the handover, and the QR rejected.
 7. **Leaving** (passed)**:** with an accepted pickup, turn the shift off and sign out, trying keep, release, and cancel.
 8. **Closed app** (passed)**:** close the recycler tab with an offer open. The kitchen screen moves the request on in about 40 s.
-9. **Camera scan** (**not tested yet**)**:** collect an accepted pickup by scanning the bin QR with a real phone.
+9. **Camera scan** (passed on Android; iPhone not tested)**:** collect an accepted pickup by scanning the bin QR with a real phone.
 
 ## 7. Findings of the review
 

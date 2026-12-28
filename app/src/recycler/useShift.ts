@@ -37,9 +37,11 @@ export function useShift(userId: string, initialOnShift: boolean) {
     setAttempt((n) => n + 1);
   }, []);
 
-  // After a reload the shift is already on, so the next tap enables the sound.
+  // After a reload the shift is already on: the sound starts by itself if the
+  // browser allows it, and otherwise at the next tap (see AlertUnlock).
   useEffect(() => {
     if (!onShift) return;
+    enableOfferAlert();
     document.addEventListener('click', enableOfferAlert);
     return () => document.removeEventListener('click', enableOfferAlert);
   }, [onShift]);

@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { useAuth, type Profile } from '../auth/authContext';
 import { AppHeader } from '../components/AppHeader';
+import { AlertUnlock } from '../recycler/AlertUnlock';
 import { LeavePickupCard } from '../recycler/LeavePickupCard';
 import { leaveShift, type LeaveAction, type LeaveChoice } from '../recycler/leaveShift';
+import { silenceOfferAlert } from '../recycler/offerAlert';
 import { OfferCard } from '../recycler/OfferCard';
 import { PickupCard } from '../recycler/PickupCard';
 import { QrPickupCard } from '../recycler/QrPickupCard';
@@ -33,6 +35,8 @@ function RecyclerHome({ profile }: { profile: Profile }) {
 
   /** True when there is no accepted pickup, so there is nothing to ask. */
   async function canLeave(action: LeaveAction): Promise<boolean> {
+    // At the tap (shift off or sign out), without waiting for the server.
+    silenceOfferAlert();
     const pickup = await work.checkPickup();
     if (!pickup) return true;
     setLeaveError(null);
@@ -64,6 +68,8 @@ function RecyclerHome({ profile }: { profile: Profile }) {
       <main className="container">
         <h1>Tus recolecciones</h1>
         <p className="subtitle">Hola, {profile.display_name}</p>
+
+        <AlertUnlock onShift={shift.onShift} />
 
         {leaving && leavingPickup && (
           <LeavePickupCard
