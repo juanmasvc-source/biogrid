@@ -178,6 +178,6 @@ app/src/
 ### Still Open (Pre-Scaffold / Follow-up ADRs)
 - **CI/CD checks & observability:** Open. Hosting is decided (`ADR-0004`), but a push deploys without running the tests; a separate production address and a custom domain are also open.
 - **Map tile provider & geocoding:** Open (must minimize data usage and avoid leaking credentials).
-- **Detailed RBAC/RLS schema & location-privacy policy:** Initial schema, explicit grants, RLS policies (`docs/RLS-matrix.md`), and `ADR-0002` (`Status: Accepted` on 2026-12-13); migrations `0001`–`0013` applied; `0014` applied in `biogrid-dev`, pending in production (`GAP-009`, `GAP-021`).
+- **Detailed RBAC/RLS schema & location-privacy policy:** Initial schema, explicit grants, RLS policies (`docs/RLS-matrix.md`), and `ADR-0002` (`Status: Accepted` on 2026-12-13); migrations `0001`–`0014` applied in `biogrid-dev` and production (`0005` only in production) (`GAP-009`, `GAP-021`).
 - **Operational edge-case designs:** Operator alert when nobody accepts (`GAP-002`; waiting, retry, and release rules are in `ADR-0003`) and contamination rejection/dispute workflow (`GAP-003`).
 - **Supabase free-tier pausing mitigation:** Verify current free-tier terms and document restart/upgrade plan before field tests.

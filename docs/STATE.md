@@ -3,7 +3,7 @@
 ## Resume here
 
 **Real state (2026-12-28, all in `main`):**
-- **Database:** `0001`–`0013` applied in production (`biogrid`) and in `biogrid-dev` (except `0005`, not needed there). `0014` applied in `biogrid-dev`, **pending in production**. `run_all_checks.sql` in `biogrid-dev` with `0014`: 97 rows, all `PASS`.
+- **Database:** `0001`–`0013` applied in production (`biogrid`) and in `biogrid-dev` (except `0005`, not needed there). `0014` applied in `biogrid-dev` and in production (confirmed by the maintainer on 2026-12-29). `run_all_checks.sql` in `biogrid-dev` with `0014`: 97 rows, all `PASS`.
 - **App:** login, kitchen, recycler (with QR collection) and plant screens, with the dispatch rules of `ADR-0003` (`Accepted`). **Deployed on Cloudflare Workers against `biogrid-dev`** (`ADR-0004`, `docs/DEPLOY.md`); every push to `main` deploys.
 - **Confirmed by the maintainer in `biogrid-dev`:** two kitchens at once (one offer and the waiting notice), "No puedo recoger", overdue pickup, ending the shift and signing out with an accepted pickup (keep, release, cancel), cancelling with an open offer, and closing the tab. Also QR collection with the typed code and the plant screen.
 - **Confirmed by the maintainer on a real Android phone (2026-12-28, app installed as a PWA):** GPS location, offer arrival, QR scan with the camera, and "Recogida" on the kitchen screen. The first alert sounded, but it was unpleasant and seemed like two offers, and the vibration was barely felt.
@@ -17,10 +17,9 @@
 **Next steps (in order):**
 1. **Android part 2:** background location (`ADR-0005`), with the privacy text and consent updated (`GAP-021`).
 2. **Maintainer: try the new APK** (`docs/TEST-MATRIX.md`, section 6, trial 11).
-3. **Maintainer: apply `0014` to production** before an app points to it.
-4. **Android part 3:** notifications with FCM; the maintainer creates the Firebase project.
-5. **Trial on an iPhone** with the web app: installation, location, camera, and sound (iPhones do not vibrate).
-6. Team-dependent critical-path items in `docs/GAPS.md` (user interviews, lab outreach, regulatory consultation).
+3. **Android part 3:** notifications with FCM; the maintainer creates the Firebase project.
+4. **Trial on an iPhone** with the web app: installation, location, camera, and sound (iPhones do not vibrate).
+5. Team-dependent critical-path items in `docs/GAPS.md` (user interviews, lab outreach, regulatory consultation).
 
 **Known pending:** until background location exists, a shift ends after 10 minutes without location reports, for example with the app in the background. Other known limits are in `docs/TEST-MATRIX.md`, section 7.
 
@@ -95,9 +94,8 @@
 
 ## Blockers & Open Decisions
 
-1. **Production:** `0014` is not applied there yet (maintainer).
-2. **Branch protection on GitHub:** Confirm `main` branch protection rules are enabled in repository settings before starting MVP PRs.
-3. **Open MVP design & ops items:** offers with the app closed (`GAP-025`, `ADR-0005` parts 2 and 3), release signing, DOM environment for component tests (`@testing-library/react` is installed but needs `jsdom` or similar, not approved yet), exhausted-queue operational notification (`GAP-002`), contamination rejection flow (`GAP-003`), tests before each deployment (CI), a separate production address, and map tile provider.
+1. **Branch protection on GitHub:** Confirm `main` branch protection rules are enabled in repository settings before starting MVP PRs.
+2. **Open MVP design & ops items:** offers with the app closed (`GAP-025`, `ADR-0005` parts 2 and 3), release signing, DOM environment for component tests (`@testing-library/react` is installed but needs `jsdom` or similar, not approved yet), exhausted-queue operational notification (`GAP-002`), contamination rejection flow (`GAP-003`), tests before each deployment (CI), a separate production address, and map tile provider.
 
 ---
 
@@ -140,4 +138,4 @@
 ## Next Steps
 
 1. **MVP:** Android background location, then FCM notifications (`ADR-0005`).
-2. **MVP:** try the shift fix on a phone, and apply `0014` to production.
+2. **MVP:** try the shift fix on a phone.
