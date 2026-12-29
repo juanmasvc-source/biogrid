@@ -56,12 +56,17 @@ export async function endShift(userId: string): Promise<boolean> {
  * Replaces the caller's own location row. The server stamps its time (0011),
  * and RLS rejects the row when off shift.
  */
-export async function sendLocation(userId: string, position: Position): Promise<boolean> {
+export async function sendLocation(
+  userId: string,
+  position: Position,
+  onFailure?: (failure: { status: number; code: string; message: string }) => void,
+): Promise<boolean> {
   if (!supabase) return false;
-  const { error } = await supabase.from('recycler_locations').upsert({
+  const { error, status } = await supabase.from('recycler_locations').upsert({
     user_id: userId,
     location: `SRID=4326;POINT(${position.longitude} ${position.latitude})`,
   });
+  if (error) onFailure?.({ status, code: error.code, message: error.message });
   return !error;
 }
 

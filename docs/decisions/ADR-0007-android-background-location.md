@@ -40,3 +40,20 @@ Related gaps: `GAP-021`, `GAP-025`.
 - The privacy text in the Android app changed. It is not the signed consent that `GAP-021` asks for.
 - Depends on Google Play services for location, as the plugin already does.
 - Android 14 and later let the user swipe the notification away; the service goes on.
+
+## First Trial (2026-12-29): background sharing does not work
+
+Reported by the maintainer on a real phone: with the app minimized or the screen locked, the last location keeps getting older, and on return it drops to 1 s. The notification is there. On screen, shift off, closing from recents, airplane mode, and GPS pass. **The cause is not known, and this design is not confirmed until it is.**
+
+A temporary diagnostic (Android app only, recycler screen) counts what happens while hidden: in Android, timer ticks, positions, and failures; in JavaScript, events from the timer and from the plugin (on time or held back), and uploads by result. Counts, times, and error codes only. Remove it once the cause is fixed: `recycler/backgroundDiagnostics.ts`, `recycler/DiagnosticsCard.tsx`, and the diagnostics in `ShiftHeartbeatPlugin.java`.
+
+Known causes of the same symptom, read on 2026-12-29. None is confirmed for this app:
+
+| Candidate | Source | What the card would show |
+| --- | --- | --- |
+| The web view is suspended while the native service goes on; its events are handled all at once on return | Plugin [#89](https://github.com/capacitor-community/background-geolocation/issues/89), [#114](https://github.com/capacitor-community/background-geolocation/issues/114); Capacitor [#6234](https://github.com/ionic-team/capacitor/issues/6234) (closed in a backlog cleanup). `useLegacyBridge` fixed it for several, not for all, and we already use it. Those reports speak of about 5 minutes. [Another app](https://github.com/NewspeedyNL/PidLane/issues/228) measured it after 1 minute on Android 16 | Ticks and positions go on; the page's clock stops; events "tarde" |
+| Requests from the web view are held back, not its code | Plugin [#14](https://github.com/capacitor-community/background-geolocation/issues/14). Uploads here use native HTTP | Events on time; uploads unanswered or failed |
+| The service was not promoted to the foreground, so Android gives no positions | Plugin [#119](https://github.com/capacitor-community/background-geolocation/issues/119), [#153](https://github.com/capacitor-community/background-geolocation/issues/153), both fixed before 2.0.1 | Ticks, but failures instead of positions |
+| The maker's battery saver stops the process | Plugin [#70](https://github.com/capacitor-community/background-geolocation/issues/70), [#152](https://github.com/capacitor-community/background-geolocation/issues/152) | Few or no ticks |
+
+The renderer of a web view is a separate process. Some projects blame its priority while hidden, but the [Android reference](https://developer.android.com/reference/android/webkit/WebView) gives the highest priority as the default, so this is not assumed.

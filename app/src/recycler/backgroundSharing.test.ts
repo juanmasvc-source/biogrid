@@ -118,7 +118,7 @@ describe('while sharing', () => {
 
   it('reports a phone lying still on every heartbeat', async () => {
     await beat();
-    expect(handlers.send).toHaveBeenCalledWith(HERE);
+    expect(handlers.send).toHaveBeenCalledWith(HERE, expect.any(Function));
     expect(handlers.report).toHaveBeenLastCalledWith('shared');
     for (let n = 2; n <= 5; n += 1) {
       await pass(30_000);
@@ -184,6 +184,23 @@ describe('while sharing', () => {
     page.visibilityState = 'hidden';
     await beat({ problem: 'unavailable' });
     expect(handlers.check).toHaveBeenCalledOnce();
+  });
+
+  it('counts for the diagnostics what happens while hidden', async () => {
+    const { readDiagnostics } = await import('./backgroundDiagnostics');
+    page.visibilityState = 'hidden';
+    handlers.send.mockImplementationOnce(async (_, onFailure) => {
+      onFailure({ status: 403, code: '42501' });
+      return false;
+    });
+    await beat();
+    await moved();
+    await pass(30_000);
+    await beat();
+    const js = readDiagnostics();
+    expect([js.beat.count, js.plugin.count, js.skippedRecent.count]).toEqual([2, 1, 1]);
+    expect([js.started.count, js.succeeded.count, js.failed.count]).toEqual([2, 1, 1]);
+    expect(js.codes).toEqual({ 'HTTP 403 42501': 1 });
   });
 
   it('stops the service and the heartbeat, and sends nothing afterwards', async () => {

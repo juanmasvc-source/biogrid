@@ -260,10 +260,15 @@ describe('in the Android app', () => {
   });
 
   it('sends for the signed-in recycler and shows the status', async () => {
+    const onFailure = vi.fn();
     await open(false);
     await act(() => shift.changeShift(true));
-    await act(async () => void (await handlers().send({ latitude: 0, longitude: 0 })));
-    expect(api.sendLocation).toHaveBeenCalledWith('user-1', { latitude: 0, longitude: 0 });
+    await act(async () => void (await handlers().send({ latitude: 0, longitude: 0 }, onFailure)));
+    expect(api.sendLocation).toHaveBeenCalledWith(
+      'user-1',
+      { latitude: 0, longitude: 0 },
+      onFailure,
+    );
     await act(async () => handlers().report('foreground_only'));
     expect(shift.location).toBe('foreground_only');
   });

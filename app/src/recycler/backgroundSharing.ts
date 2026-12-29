@@ -8,24 +8,12 @@
  */
 import { registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 import type { BackgroundGeolocationPlugin } from '@capacitor-community/background-geolocation';
+import { countEvent, countSkipped, countUpload, type UploadFailure } from './backgroundDiagnostics';
 import { getPosition, type Position } from './position';
+import { Heartbeat, type Beat } from './shiftHeartbeat';
 import type { LocationStatus } from './shiftRules';
 
-interface Beat {
-  latitude?: number;
-  longitude?: number;
-  problem?: 'denied' | 'unavailable';
-}
-
-interface ShiftHeartbeatPlugin {
-  prepare(): Promise<{ location: boolean; notifications: boolean }>;
-  start(options: { intervalMs: number }): Promise<void>;
-  stop(): Promise<{ wasRunning: boolean }>;
-  addListener(name: 'beat', listener: (beat: Beat) => void): Promise<PluginListenerHandle>;
-}
-
 const Geolocation = registerPlugin<BackgroundGeolocationPlugin>('BackgroundGeolocation');
-const Heartbeat = registerPlugin<ShiftHeartbeatPlugin>('ShiftHeartbeat');
 
 export const BEAT_MS = 30_000;
 /** With both sources reporting, one upload per this long is enough. */
@@ -37,7 +25,7 @@ const WATCHER_KEY = 'biogrid.locationWatcher';
 
 export interface SharingHandlers {
   /** Uploads a position; false when the server did not take it. */
-  send: (position: Position) => Promise<boolean>;
+  send: (position: Position, onFailure: (failure: UploadFailure) => void) => Promise<boolean>;
   report: (status: LocationStatus) => void;
   /** Asks the server whether the shift is still on. */
   check: () => void;
@@ -124,14 +112,21 @@ export function startBackgroundSharing({ send, report, check }: SharingHandlers)
   let sharedAs: LocationStatus = 'shared';
 
   async function upload(position: Position) {
-    if (session.stopped || sending || Date.now() - lastSentAt < MIN_GAP_MS) return;
+    if (session.stopped) return;
+    if (sending) return countSkipped('skippedBusy');
+    if (Date.now() - lastSentAt < MIN_GAP_MS) return countSkipped('skippedRecent');
     sending = true;
     lastSentAt = Date.now();
     let sent = false;
+    let failure: UploadFailure | undefined;
+    const finished = countUpload();
     try {
-      sent = await send(position);
+      sent = await send(position, (reason) => {
+        failure = reason;
+      });
     } finally {
       sending = false;
+      finished(sent, failure);
     }
     if (session.stopped) return;
     report(sent ? sharedAs : 'send_failed');
@@ -139,8 +134,9 @@ export function startBackgroundSharing({ send, report, check }: SharingHandlers)
     if (!sent) check();
   }
 
-  function onBeat({ latitude, longitude, problem }: Beat) {
+  function onBeat({ latitude, longitude, problem, at, hidden }: Beat) {
     if (session.stopped) return;
+    countEvent('beat', at, hidden);
     if (latitude !== undefined && longitude !== undefined) void upload({ latitude, longitude });
     else if (problem) report(problem);
     // The web view's own timers may be slow in the background, and with no
@@ -187,6 +183,7 @@ export function startBackgroundSharing({ send, report, check }: SharingHandlers)
       // Errors are ignored here: the heartbeat says why there is no position.
       (location) => {
         if (location) {
+          countEvent('plugin', location.time ?? undefined);
           void upload({ latitude: location.latitude, longitude: location.longitude });
         }
       },
