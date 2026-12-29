@@ -1,9 +1,12 @@
+import { isNativeApp } from '../lib/platform';
 import type { Notice } from './offerRules';
 
 export type LocationStatus =
   /** Waiting for the browser permission, the GPS, or the first upload. */
   | 'locating'
   | 'shared'
+  /** Android app without the notification permission: only with the app open. */
+  | 'foreground_only'
   | 'denied'
   | 'unavailable'
   | 'send_failed';
@@ -28,19 +31,32 @@ export function shiftEndedNotice(state: Exclude<ShiftState, 'on'>): Notice {
 }
 
 /** What the recycler needs to know about their location; null when off shift. */
-export function shiftNotice(onShift: boolean, location: LocationStatus): Notice | null {
+export function shiftNotice(
+  onShift: boolean,
+  location: LocationStatus,
+  native = isNativeApp,
+): Notice | null {
   if (!onShift) return null;
   switch (location) {
     case 'locating':
       return { text: 'Buscando tu ubicación…', tone: 'neutral' };
     case 'shared':
       return {
-        text: 'Ubicación activa. Mantén esta pantalla abierta para recibir ofertas.',
+        text: native
+          ? 'Ubicación activa, también con la app minimizada. Para ver las ofertas, abre BioGrid.'
+          : 'Ubicación activa. Mantén esta pantalla abierta para recibir ofertas.',
         tone: 'ok',
+      };
+    case 'foreground_only':
+      return {
+        text: 'Sin permiso de notificaciones, tu ubicación se comparte solo con BioGrid abierto. Actívalas en Ajustes > Aplicaciones > BioGrid > Notificaciones y vuelve a intentar.',
+        tone: 'warn',
       };
     case 'denied':
       return {
-        text: 'No diste permiso para usar tu ubicación, así que no recibirás ofertas. Actívalo en los ajustes del navegador y vuelve a intentar.',
+        text: native
+          ? 'BioGrid no tiene permiso para usar tu ubicación precisa, así que no recibirás ofertas. Permítelo en Ajustes > Aplicaciones > BioGrid > Permisos y vuelve a intentar.'
+          : 'No diste permiso para usar tu ubicación, así que no recibirás ofertas. Actívalo en los ajustes del navegador y vuelve a intentar.',
         tone: 'err',
       };
     case 'unavailable':

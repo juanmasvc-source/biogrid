@@ -9,6 +9,15 @@ vi.mock('./recyclerApi', () => api);
 const gps = vi.hoisted(() => ({ getPosition: vi.fn() }));
 vi.mock('./position', () => gps);
 vi.mock('./offerAlert', () => ({ enableOfferAlert: vi.fn() }));
+/** Web by default; the Android app is the last group of tests. */
+const platform = vi.hoisted(() => ({ native: false }));
+vi.mock('../lib/platform', () => ({
+  get isNativeApp() {
+    return platform.native;
+  },
+}));
+const background = vi.hoisted(() => ({ shareInBackground: vi.fn(), stop: vi.fn() }));
+vi.mock('./sharing', () => background);
 
 type Shift = ReturnType<typeof import('./useShift').useShift>;
 let shift: Shift;
@@ -50,6 +59,8 @@ beforeEach(async () => {
   vi.resetModules();
   vi.useFakeTimers();
   vi.clearAllMocks();
+  platform.native = false;
+  background.shareInBackground.mockReturnValue(background.stop);
   stored = new Map();
   listeners = new Map();
   // There is no DOM library here: just enough for React to run effects.
@@ -228,5 +239,70 @@ describe('the switch', () => {
     await act(async () => answer('off'));
     expect(shift.onShift).toBe(true);
     expect(notice()).toBeNull();
+  });
+});
+
+describe('in the Android app', () => {
+  type Handlers = Parameters<typeof import('./sharing').shareInBackground>[0];
+  const handlers = () => background.shareInBackground.mock.lastCall![0] as Handlers;
+
+  beforeEach(() => {
+    platform.native = true;
+  });
+
+  it('shares in the background only while on shift, without the web reports', async () => {
+    await open(false);
+    expect(background.shareInBackground).not.toHaveBeenCalled();
+    await act(() => shift.changeShift(true));
+    expect(background.shareInBackground).toHaveBeenCalledOnce();
+    await pass(120_000);
+    expect(gps.getPosition).not.toHaveBeenCalled();
+  });
+
+  it('sends for the signed-in recycler and shows the status', async () => {
+    await open(false);
+    await act(() => shift.changeShift(true));
+    await act(async () => void (await handlers().send({ latitude: 0, longitude: 0 })));
+    expect(api.sendLocation).toHaveBeenCalledWith('user-1', { latitude: 0, longitude: 0 });
+    await act(async () => handlers().report('foreground_only'));
+    expect(shift.location).toBe('foreground_only');
+  });
+
+  it('stops when the shift is turned off', async () => {
+    await open(false);
+    await act(() => shift.changeShift(true));
+    expect(background.stop).not.toHaveBeenCalled();
+    await act(() => shift.changeShift(false));
+    expect(background.stop).toHaveBeenCalledOnce();
+  });
+
+  it.each(['off', 'closed_stale', 'other_device'] as const)(
+    'stops when the server says the shift is %s',
+    async (state) => {
+      api.syncShift.mockResolvedValue('on');
+      await open(true);
+      api.syncShift.mockResolvedValue(state);
+      // What the heartbeat does in the background.
+      await act(async () => handlers().check());
+      expect(shift.onShift).toBe(false);
+      expect(background.stop).toHaveBeenCalledOnce();
+    },
+  );
+
+  it('keeps sharing when the shift-off does not reach the server', async () => {
+    api.syncShift.mockResolvedValue('on');
+    await open(true);
+    api.updateShift.mockResolvedValue('No hay conexión.');
+    await act(() => shift.changeShift(false));
+    expect(shift.onShift).toBe(true);
+    expect(background.stop).not.toHaveBeenCalled();
+  });
+
+  it('starts again on "Volver a intentar"', async () => {
+    await open(false);
+    await act(() => shift.changeShift(true));
+    await act(async () => shift.retryLocation());
+    expect(background.stop).toHaveBeenCalledOnce();
+    expect(background.shareInBackground).toHaveBeenCalledTimes(2);
   });
 });

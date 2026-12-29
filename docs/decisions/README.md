@@ -13,6 +13,7 @@ This directory stores **Architecture Decision Records (ADRs)** for **BioGrid**. 
 | [ADR-0004](ADR-0004-frontend-hosting-cloudflare-workers.md) | Frontend Hosting on Cloudflare Workers Static Assets | Accepted | 2026-12-23 |
 | [ADR-0005](ADR-0005-native-android-app-capacitor.md) | Native Android App with Capacitor for Offers While the App Is Closed | Accepted | 2026-12-28 |
 | [ADR-0006](ADR-0006-shift-lifecycle.md) | The Server Decides Whether a Shift Is On | Accepted | 2026-12-28 |
+| [ADR-0007](ADR-0007-android-background-location.md) | Background Location in the Android App | Proposed | 2026-12-29 |
 
 ---
 

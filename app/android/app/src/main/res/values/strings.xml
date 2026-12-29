@@ -4,4 +4,8 @@
     <string name="title_activity_main">BioGrid</string>
     <string name="package_name">com.gridmakers.biogrid</string>
     <string name="custom_url_scheme">com.gridmakers.biogrid</string>
+    <!-- Read by the background geolocation plugin (ADR-0007). -->
+    <string name="capacitor_background_geolocation_notification_channel_name">Ubicación en turno</string>
+    <string name="capacitor_background_geolocation_notification_icon">drawable/ic_stat_biogrid</string>
+    <string name="capacitor_background_geolocation_notification_color">#0F8A4C</string>
 </resources>

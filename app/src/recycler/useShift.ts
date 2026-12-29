@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { isNativeApp } from '../lib/platform';
 import { singleFlight } from '../lib/singleFlight';
 import { enableOfferAlert } from './offerAlert';
 import type { Notice } from './offerRules';
 import { getPosition } from './position';
 import { sendLocation, syncShift, updateShift } from './recyclerApi';
+import { shareInBackground } from './sharing';
 import { forgetShift, recallShift, rememberShift } from './shiftMemory';
 import { RESUMED_NOTICE, shiftEndedNotice, type LocationStatus } from './shiftRules';
 
@@ -11,7 +13,8 @@ const REPORT_MS = 60_000;
 export const SHIFT_SYNC_MS = 30_000;
 
 /**
- * Shift switch, and location reports while on shift with the app open. The
+ * Shift switch, and location reports while on shift: with the app open on the
+ * web, and also minimized in the Android app (`backgroundSharing.ts`). The
  * server decides whether the shift is on: the screen asks when it opens, when
  * it comes back to the foreground, and every `SHIFT_SYNC_MS`.
  */
@@ -125,6 +128,13 @@ export function useShift(userId: string, initialOnShift: boolean) {
 
   useEffect(() => {
     if (!onShift) return;
+    if (isNativeApp) {
+      return shareInBackground({
+        send: (position) => sendLocation(userId, position),
+        report: setLocation,
+        check: () => void sync(),
+      });
+    }
     let active = true;
     let reporting = false;
 

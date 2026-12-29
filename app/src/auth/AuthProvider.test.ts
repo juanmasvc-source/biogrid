@@ -32,6 +32,8 @@ const fake = vi.hoisted(() => {
 });
 vi.mock('../lib/supabase', () => ({ supabase: { auth: fake.auth, from: fake.from } }));
 vi.mock('../recycler/recyclerApi', () => ({ endShift: fake.endShift }));
+const sharing = vi.hoisted(() => ({ stopSharing: vi.fn() }));
+vi.mock('../recycler/sharing', () => sharing);
 
 let context: AuthContextValue;
 let root: Root;
@@ -44,6 +46,7 @@ const session: Session = { user: { id: 'user-1' } };
 beforeEach(async () => {
   vi.resetModules();
   vi.clearAllMocks();
+  sharing.stopSharing.mockReset();
   fake.steps.length = 0;
   stored = new Map([['biogrid.shiftOn', 'user-1']]);
   // There is no DOM library here: just enough for React to run effects.
@@ -138,6 +141,20 @@ describe('a saved session', () => {
 });
 
 describe('sign out', () => {
+  it('stops the location sharing before asking the server', async () => {
+    await announce(session);
+    sharing.stopSharing.mockImplementation(() => fake.steps.push('stop sharing'));
+    await act(async () => void (await context.signOut()));
+    expect(fake.steps.slice(1, 4)).toEqual(['stop sharing', 'end shift', 'sign out']);
+  });
+
+  it('stops it too when the session ends by itself', async () => {
+    await announce(session);
+    expect(sharing.stopSharing).not.toHaveBeenCalled();
+    await announce(null);
+    expect(sharing.stopSharing).toHaveBeenCalled();
+  });
+
   it('turns the shift off, then signs out', async () => {
     await announce(session);
     fake.steps.length = 0;

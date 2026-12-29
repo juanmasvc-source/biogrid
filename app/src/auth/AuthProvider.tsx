@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { supabase } from '../lib/supabase';
 import { endShift } from '../recycler/recyclerApi';
+import { stopSharing } from '../recycler/sharing';
 import { forgetShift } from '../recycler/shiftMemory';
 import { AuthContext, type AuthContextValue, type AuthState } from './authContext';
 import { endShiftThenSignOut } from './endShiftThenSignOut';
@@ -51,7 +52,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { data } = supabase.auth.onAuthStateChange((_event, session) => {
       setUserId(session?.user.id ?? null);
       // The same person may sign in again: their shift must be read afresh.
-      if (!session) setLoaded(null);
+      if (!session) {
+        setLoaded(null);
+        // Also when the session ends by itself (revoked or expired).
+        stopSharing();
+      }
     });
     return () => data.subscription.unsubscribe();
   }, []);
@@ -89,6 +94,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     const client = supabase;
     if (!client) return null;
+    // At the tap, before waiting for the server.
+    stopSharing();
     // For any role and any screen: ending a shift that is not on does nothing.
     const { error } = await endShiftThenSignOut(
       userId ? () => endShift(userId) : null,
