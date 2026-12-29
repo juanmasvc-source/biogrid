@@ -2,7 +2,6 @@ package com.gridmakers.biogrid;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import com.gridmakers.biogrid.ReportApi.Outcome;
@@ -89,18 +88,13 @@ public class ReportApiTest {
         socket.close();
     }
 
-    private void expect(Outcome outcome, String code, ReportApi.Result result) {
-        assertEquals(outcome, result.outcome);
-        assertEquals(code, result.code);
-    }
-
     @Test
     public void asksForATokenOnceAndReportsWithIt() {
         answers.add(ISSUED);
         answers.add("200 \"ok\"");
         answers.add("200 \"too_soon\"");
-        expect(Outcome.SENT, null, api.report(0.0001, -0.002));
-        expect(Outcome.SENT, null, api.report(null, null));
+        assertEquals(Outcome.SENT, api.report(0.0001, -0.002));
+        assertEquals(Outcome.SENT, api.report(null, null));
 
         assertEquals(3, requests.size());
         assertTrue(requests.get(0).startsWith("POST /rest/v1/rpc/issue_report_token "));
@@ -116,21 +110,21 @@ public class ReportApiTest {
     @Test
     public void endsWithoutAnActiveShift() {
         answers.add("200 null");
-        expect(Outcome.ENDED, null, api.report(0.0, 0.0));
+        assertEquals(Outcome.ENDED, api.report(0.0, 0.0));
         assertEquals(1, requests.size());
     }
 
     @Test
     public void endsWhenTheSessionIsNoLongerValid() {
         answers.add("401 {\"code\":\"PGRST301\",\"message\":\"JWT expired\"}");
-        expect(Outcome.ENDED, null, api.report(0.0, 0.0));
+        assertEquals(Outcome.ENDED, api.report(0.0, 0.0));
     }
 
     @Test
     public void endsWhenTheServerSaysSo() {
         answers.add(ISSUED);
         answers.add("200 \"ended\"");
-        expect(Outcome.ENDED, null, api.report(0.0, 0.0));
+        assertEquals(Outcome.ENDED, api.report(0.0, 0.0));
     }
 
     @Test
@@ -139,9 +133,9 @@ public class ReportApiTest {
         answers.add(ISSUED);
         answers.add("503 upstream secret");
         answers.add("200 \"ok\"");
-        expect(Outcome.FAILED, "HTTP 404 PGRST202", api.report(0.0, 0.0));
-        expect(Outcome.FAILED, "HTTP 503", api.report(0.0, 0.0));
-        expect(Outcome.SENT, null, api.report(0.0, 0.0));
+        assertEquals(Outcome.FAILED, api.report(0.0, 0.0));
+        assertEquals(Outcome.FAILED, api.report(0.0, 0.0));
+        assertEquals(Outcome.SENT, api.report(0.0, 0.0));
         assertEquals(4, requests.size());
     }
 
@@ -149,17 +143,17 @@ public class ReportApiTest {
     public void neverFollowsARedirect() {
         answers.add(ISSUED);
         answers.add("302 ");
-        expect(Outcome.FAILED, "HTTP 302", api.report(0.0, 0.0));
+        assertEquals(Outcome.FAILED, api.report(0.0, 0.0));
         assertEquals(2, requests.size());
     }
 
     @Test
-    public void saysWhenThereIsNoConnection() throws IOException {
+    public void failsWithoutAConnection() throws IOException {
         // A port that nobody listens on any more.
         ServerSocket unused = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"));
         unused.close();
         ReportApi offline = new ReportApi("http://127.0.0.1:" + unused.getLocalPort(), "anon-key", "access-token");
-        expect(Outcome.FAILED, "SIN_RED", offline.report(0.0, 0.0));
+        assertEquals(Outcome.FAILED, offline.report(0.0, 0.0));
     }
 
     @Test(timeout = 8_000)
@@ -167,47 +161,23 @@ public class ReportApiTest {
         answers.add(STALL);
         answers.add(ISSUED);
         answers.add("200 \"ok\"");
-        ReportApi.Result[] first = new ReportApi.Result[1];
+        Outcome[] first = new Outcome[1];
         Thread thread = new Thread(() -> first[0] = api.report(0.0, 0.0));
         thread.start();
         assertTrue(stalled.await(5, TimeUnit.SECONDS));
         api.abort().run();
-        expect(Outcome.SENT, null, api.report(0.0, 0.0));
+        assertEquals(Outcome.SENT, api.report(0.0, 0.0));
         thread.join(5_000);
-        assertEquals(Outcome.FAILED, first[0].outcome);
+        assertEquals(Outcome.FAILED, first[0]);
     }
 
     @Test
     public void sendsNothingOnceClosed() {
         answers.add(ISSUED);
         answers.add("200 \"ok\"");
-        expect(Outcome.SENT, null, api.report(0.0, 0.0));
+        assertEquals(Outcome.SENT, api.report(0.0, 0.0));
         api.close().run();
-        expect(Outcome.FAILED, "DETENIDO", api.report(0.0, 0.0));
+        assertEquals(Outcome.FAILED, api.report(0.0, 0.0));
         assertEquals(2, requests.size());
-    }
-
-    @Test
-    public void diagnosticsCountOnlyWhileHiddenAndSinceTheLastReset() {
-        ShiftDiagnostics counted = new ShiftDiagnostics();
-        counted.tick();
-        assertEquals(0, counted.sendStarted());
-        counted.setHidden(true);
-        counted.tick();
-        int before = counted.sendStarted();
-        counted.sendFinished(before, 40, null);
-        int failing = counted.sendStarted();
-        counted.sendFinished(failing, 90, "SIN_RED");
-        assertEquals(1, counted.ticks.count);
-        assertEquals(2, counted.started.count);
-        assertEquals(1, counted.succeeded.count);
-        assertEquals(Integer.valueOf(1), counted.sendCodes.get("SIN_RED"));
-        assertEquals(90, counted.slowestMs);
-
-        int stale = counted.sendStarted();
-        counted.reset();
-        counted.sendFinished(stale, 10, null);
-        assertEquals(0, counted.succeeded.count);
-        assertNull(counted.sendCodes.get("SIN_RED"));
     }
 }

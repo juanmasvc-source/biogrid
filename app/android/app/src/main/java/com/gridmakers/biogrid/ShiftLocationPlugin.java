@@ -4,13 +4,10 @@ import android.Manifest;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.content.Context;
-import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.PowerManager;
-import android.webkit.WebView;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
@@ -19,7 +16,6 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
-import java.util.Map;
 
 /**
  * Lets the web code start and stop {@link ShiftLocationService} (ADR-0007). The
@@ -102,71 +98,6 @@ public class ShiftLocationPlugin extends Plugin {
             ShiftLocationService.stop(getContext());
             call.resolve();
         });
-    }
-
-    /** TEMPORARY (ADR-0007): what the service did while the app was hidden. */
-    @PluginMethod
-    public void diagnostics(PluginCall call) {
-        handler.post(() -> {
-            ShiftDiagnostics counted = ShiftDiagnostics.INSTANCE;
-            PowerManager power = getContext().getSystemService(PowerManager.class);
-            PackageInfo webView = WebView.getCurrentWebViewPackage();
-            JSObject result = new JSObject();
-            result.put("sharing", ShiftLocationService.isSharing());
-            result.put("since", counted.since);
-            result.put("hiddenMs", counted.hiddenMs());
-            result.put("shownAt", counted.shownAt);
-            result.put("ticks", counter(counted.ticks));
-            result.put("fixes", counter(counted.fixes));
-            result.put("noFix", counter(counted.noFix));
-            result.put("started", counter(counted.started));
-            result.put("succeeded", counter(counted.succeeded));
-            result.put("failed", counter(counted.failed));
-            result.put("skipped", counter(counted.skipped));
-            result.put("fixReasons", reasons(counted.fixReasons));
-            result.put("sendCodes", reasons(counted.sendCodes));
-            result.put("slowestMs", counted.slowestMs);
-            result.put("android", Build.VERSION.RELEASE);
-            result.put("webView", webView == null ? "?" : webView.versionName);
-            result.put("batterySaver", power.isPowerSaveMode());
-            result.put("batteryUnrestricted", power.isIgnoringBatteryOptimizations(getContext().getPackageName()));
-            call.resolve(result);
-        });
-    }
-
-    @PluginMethod
-    public void resetDiagnostics(PluginCall call) {
-        handler.post(() -> {
-            ShiftDiagnostics.INSTANCE.reset();
-            call.resolve();
-        });
-    }
-
-    private static JSObject counter(ShiftDiagnostics.Counter counter) {
-        JSObject data = new JSObject();
-        data.put("count", counter.count);
-        data.put("lastAt", counter.lastAt);
-        return data;
-    }
-
-    private static JSObject reasons(Map<String, Integer> counts) {
-        JSObject data = new JSObject();
-        for (Map.Entry<String, Integer> reason : counts.entrySet()) {
-            data.put(reason.getKey(), reason.getValue().intValue());
-        }
-        return data;
-    }
-
-    @Override
-    protected void handleOnStop() {
-        super.handleOnStop();
-        ShiftDiagnostics.INSTANCE.setHidden(true);
-    }
-
-    @Override
-    protected void handleOnStart() {
-        super.handleOnStart();
-        ShiftDiagnostics.INSTANCE.setHidden(false);
     }
 
     @Override

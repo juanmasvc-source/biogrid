@@ -1,7 +1,6 @@
-import { lazy, Suspense, useState } from 'react';
+import { useState } from 'react';
 import { useAuth, type Profile } from '../auth/authContext';
 import { AppHeader } from '../components/AppHeader';
-import { isNativeApp } from '../lib/platform';
 import { AlertUnlock } from '../recycler/AlertUnlock';
 import { LeavePickupCard } from '../recycler/LeavePickupCard';
 import { leaveShift, type LeaveAction, type LeaveChoice } from '../recycler/leaveShift';
@@ -12,11 +11,6 @@ import { QrPickupCard } from '../recycler/QrPickupCard';
 import { ShiftCard } from '../recycler/ShiftCard';
 import { useRecyclerWork } from '../recycler/useRecyclerWork';
 import { useShift } from '../recycler/useShift';
-
-/** Temporary (ADR-0007); the web build does not carry it. */
-const DiagnosticsCard = isNativeApp
-  ? lazy(() => import('../recycler/DiagnosticsCard'))
-  : null;
 
 export function RecyclerPage() {
   const { state } = useAuth();
@@ -137,12 +131,6 @@ function RecyclerHome({ profile }: { profile: Profile }) {
               ? 'Recibirás nuevas ofertas cuando termines esta recolección.'
               : 'Esperando una nueva recolección…'}
           </p>
-        )}
-
-        {DiagnosticsCard && (
-          <Suspense fallback={null}>
-            <DiagnosticsCard />
-          </Suspense>
         )}
       </main>
     </>

@@ -5,7 +5,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
-import java.net.SocketTimeoutException;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.regex.Matcher;
@@ -27,22 +26,9 @@ final class ReportApi {
         FAILED,
     }
 
-    static final class Result {
-
-        final Outcome outcome;
-        /** Why it failed: a short code, never the server's text. */
-        final String code;
-
-        private Result(Outcome outcome, String code) {
-            this.outcome = outcome;
-            this.code = code;
-        }
-    }
-
     private static final int TIMEOUT_MS = 10_000;
     private static final int MAX_ANSWER_BYTES = 4_096;
     private static final Pattern TOKEN = Pattern.compile("\"([0-9a-f]{64})\"");
-    private static final Pattern ERROR_CODE = Pattern.compile("\"code\"\\s*:\\s*\"([A-Za-z0-9]{1,10})\"");
 
     private final String baseUrl;
     private final String anonKey;
@@ -63,44 +49,38 @@ final class ReportApi {
      * Sends a position, or with nulls only asks whether the shift goes on. Asks
      * for the report token first when there is none. One call at a time.
      */
-    Result report(Double latitude, Double longitude) {
+    Outcome report(Double latitude, Double longitude) {
         int mine = attempt;
         try {
             String token = reportToken;
             if (token == null) {
                 String access = accessToken;
-                if (access == null) return new Result(Outcome.FAILED, "DETENIDO");
+                if (access == null) return Outcome.FAILED;
                 Answer answer = post(mine, "issue_report_token", access, "{}");
                 // The session expired or was revoked. Only the web code can renew it.
-                if (answer.status == 401 || answer.status == 403) return new Result(Outcome.ENDED, null);
-                if (answer.status != 200) return failed(answer);
+                if (answer.status == 401 || answer.status == 403) return Outcome.ENDED;
+                if (answer.status != 200) return Outcome.FAILED;
                 Matcher issued = TOKEN.matcher(answer.body.trim());
                 // null: this session has no active shift.
-                if (!issued.matches()) return new Result(Outcome.ENDED, null);
+                if (!issued.matches()) return Outcome.ENDED;
                 token = issued.group(1);
                 if (!keepToken(mine, token)) throw new IOException();
             }
             String body =
                 "{\"p_token\":\"" + token + "\",\"p_lat\":" + latitude + ",\"p_lng\":" + longitude + "}";
             Answer answer = post(mine, "report_location", anonKey, body);
-            if (answer.status != 200) return failed(answer);
+            if (answer.status != 200) return Outcome.FAILED;
             switch (answer.body.trim()) {
                 case "\"ok\"":
                 case "\"too_soon\"":
-                    return new Result(Outcome.SENT, null);
+                    return Outcome.SENT;
                 case "\"ended\"":
-                    return new Result(Outcome.ENDED, null);
-                case "\"invalid\"":
-                    return new Result(Outcome.FAILED, "invalid");
+                    return Outcome.ENDED;
                 default:
-                    return new Result(Outcome.FAILED, "RESPUESTA");
+                    return Outcome.FAILED;
             }
-        } catch (SocketTimeoutException exception) {
-            return new Result(Outcome.FAILED, "TIEMPO_AGOTADO");
-        } catch (IOException exception) {
-            return new Result(Outcome.FAILED, "SIN_RED");
-        } catch (RuntimeException exception) {
-            return new Result(Outcome.FAILED, exception.getClass().getSimpleName());
+        } catch (IOException | RuntimeException exception) {
+            return Outcome.FAILED;
         }
     }
 
@@ -129,11 +109,6 @@ final class ReportApi {
         accessToken = null;
         reportToken = null;
         return abort();
-    }
-
-    private static Result failed(Answer answer) {
-        Matcher code = ERROR_CODE.matcher(answer.body);
-        return new Result(Outcome.FAILED, "HTTP " + answer.status + (code.find() ? " " + code.group(1) : ""));
     }
 
     private static final class Answer {

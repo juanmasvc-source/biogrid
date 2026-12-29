@@ -17,10 +17,8 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
-import android.os.SystemClock;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.ServiceCompat;
-import com.google.android.gms.common.api.ApiException;
 import com.google.android.gms.location.CurrentLocationRequest;
 import com.google.android.gms.location.LocationServices;
 import com.google.android.gms.location.Priority;
@@ -59,7 +57,6 @@ public class ShiftLocationService extends Service {
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService network = Executors.newCachedThreadPool();
-    private final ShiftDiagnostics diagnostics = ShiftDiagnostics.INSTANCE;
     private PowerManager.WakeLock wakeLock;
     private int lastStartId;
     /** Null while not sharing. */
@@ -69,8 +66,6 @@ public class ShiftLocationService extends Service {
     private final class Send {
 
         final ReportApi with = api;
-        final long startedAt = SystemClock.elapsedRealtime();
-        final int counted = diagnostics.sendStarted();
         final String statusWhenSent;
 
         Send(String statusWhenSent) {
@@ -95,10 +90,6 @@ public class ShiftLocationService extends Service {
         next = null;
         if (current != null) current.stopSharing();
         context.stopService(new Intent(context, ShiftLocationService.class));
-    }
-
-    static boolean isSharing() {
-        return current != null && current.api != null;
     }
 
     static void createChannel(Context context) {
@@ -183,7 +174,7 @@ public class ShiftLocationService extends Service {
     /** Forgets the tokens and cuts any request. Safe to call when not sharing. */
     private void stopSharing() {
         handler.removeCallbacksAndMessages(null);
-        if (sending != null) finish(sending, null, "DETENIDO");
+        sending = null;
         if (api != null) network.execute(api.close());
         api = null;
         if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
@@ -194,7 +185,6 @@ public class ShiftLocationService extends Service {
         public void run() {
             // With a timeout, so it cannot outlive the ticks by much.
             wakeLock.acquire(INTERVAL_MS * 3);
-            diagnostics.tick();
             handler.postDelayed(this, INTERVAL_MS);
             locate();
         }
@@ -203,12 +193,12 @@ public class ShiftLocationService extends Service {
     /** Asks the phone where it is now, so that a phone lying still reports too. */
     private void locate() {
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-            withoutPosition("denied", "denied");
+            withoutPosition("denied");
             return;
         }
         LocationManager manager = getSystemService(LocationManager.class);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && !manager.isLocationEnabled()) {
-            withoutPosition("unavailable", "location_off");
+            withoutPosition("unavailable");
             return;
         }
         CurrentLocationRequest request = new CurrentLocationRequest.Builder()
@@ -225,61 +215,46 @@ public class ShiftLocationService extends Service {
                     if (api != asked) return;
                     Location location = task.isSuccessful() ? task.getResult() : null;
                     if (location == null) {
-                        withoutPosition("unavailable", failureReason(task.getException()));
+                        withoutPosition("unavailable");
                         return;
                     }
-                    diagnostics.fix();
                     send(location.getLatitude(), location.getLongitude(), "shared");
                 });
         } catch (SecurityException exception) {
-            withoutPosition("denied", "SecurityException");
+            withoutPosition("denied");
         }
     }
 
-    /** A code, never the message of the exception. */
-    private static String failureReason(Exception exception) {
-        if (exception == null) return "no_position";
-        if (exception instanceof ApiException) return "ApiException " + ((ApiException) exception).getStatusCode();
-        return exception.getClass().getSimpleName();
-    }
-
-    private void withoutPosition(String status, String reason) {
-        diagnostics.noFix(reason);
+    private void withoutPosition(String status) {
         emit(status);
         // Still asks whether the shift goes on: nothing else would notice its end.
         send(null, null, status);
     }
 
     private void send(Double latitude, Double longitude, String statusWhenSent) {
-        if (sending != null) {
-            diagnostics.skipped();
-            return;
-        }
+        if (sending != null) return;
         Send send = new Send(statusWhenSent);
         sending = send;
         network.execute(() -> {
-            ReportApi.Result result = send.with.report(latitude, longitude);
-            handler.post(() -> finish(send, result, result.code));
+            ReportApi.Outcome outcome = send.with.report(latitude, longitude);
+            handler.post(() -> finish(send, outcome));
         });
         handler.postDelayed(
             () -> {
                 if (sending != send) return;
                 network.execute(send.with.abort());
-                finish(send, null, "TIEMPO_AGOTADO");
+                sending = null;
                 emit("send_failed");
             },
             SEND_DEADLINE_MS
         );
     }
 
-    /** {@code result} is null when nobody waits for the answer any more. */
-    private void finish(Send send, ReportApi.Result result, String code) {
+    private void finish(Send send, ReportApi.Outcome outcome) {
         // Already given up.
         if (sending != send) return;
         sending = null;
-        diagnostics.sendFinished(send.counted, SystemClock.elapsedRealtime() - send.startedAt, code);
-        if (result == null) return;
-        switch (result.outcome) {
+        switch (outcome) {
             case SENT:
                 emit(send.statusWhenSent);
                 break;
