@@ -191,3 +191,35 @@ Known and not changed:
 | H19 | No screen open anywhere | — | In `biogrid-dev` the row stays on until a screen opens, and gets no offers after 3 min. In production the cron job ends it | `S:D13` `C` |
 | H20 | Phone locked, hidden tab, or Android app in the background | Location may stop | If it stops for more than 10 min, the shift ends. Expected until background location (`ADR-0005`, part 2) | `C` |
 | H21 | Two tabs in one browser | Each kept its own switch | Both follow the server within 30 s | `C` |
+
+## 9. Background location in the Android app (`ADR-0007`)
+
+Written before the code, on 2026-12-29. It states what should happen; "Verified by" says what has actually been checked. The web app and the installed PWA behave as in section 8.
+
+| # | Scenario | Expected in the Android app | Verified by |
+| --- | --- | --- | --- |
+| B01 | Shift off | Nothing is shared and there is no notification | — |
+| B02 | Shift on | Asks for location and notifications; a persistent notification in Spanish; first location within seconds | — |
+| B03 | Shift turned off | Sharing and notification stop; the server deletes the location | — |
+| B04 | Shift turned off without internet | The server does not get it: the shift stays on, sharing goes on, and the screen says the change failed | — |
+| B05 | Sign out | Sharing stops at the tap, before the server answers | — |
+| B06 | The server turns the shift off (stale, another device, by hand) | Sharing stops at the next heartbeat (30 s) or refused location, and the screen says why | — |
+| B07 | App minimized (Home, another app) | A location at least every 60 s, also after 5 minutes | — |
+| B08 | Screen off or locked | As B07 | — |
+| B09 | Phone lying still | As B07: the app asks for the position every 30 s, whether or not it moved | — |
+| B10 | App closed from recents | Sharing and notification stop. No offers after 3 min; the shift ends after 10 min. Reopening before that shares again | — |
+| B11 | Android or the maker's battery saver kills the app | As B10 | — |
+| B12 | Back button on the main screen | Android 12+: the app goes to the background (as B07). Older: it may close (as B10) | — |
+| B13 | No internet | Nothing is queued. The screen says the location was not sent and retries. Back within 10 min: goes on. Later: the server has ended the shift and sharing stops | — |
+| B14 | Location (GPS) switched off | No position is sent, never an old one. The screen asks to switch it on. The shift ends after 10 min and sharing stops | — |
+| B15 | Location permission denied | No notification and nothing shared; the screen says how to allow it. The shift ends after 10 min | — |
+| B16 | Only approximate location allowed | Treated as B15: the screen asks for precise location | — |
+| B17 | Notifications denied or blocked | Shares only while the app is on screen, and the screen says so. Never in the background without a notification | — |
+| B18 | Permission revoked during the shift | Android closes the app (as B10); on reopening it asks again | — |
+| B19 | Access token expires (about 1 hour) | The next send renews it, also in the background | — |
+| B20 | Token expires without internet | The session is kept and renewed when the connection returns | — |
+| B21 | Session revoked | The app signs out and sharing stops; the server ends the shift after 10 min | — |
+| B22 | Phone restarted or new APK installed | Sharing does not start by itself; as B10 | — |
+| B23 | Accepted pickup, shift turned off | Sharing stops; the pickup stays and the QR still works | — |
+| B24 | The web view is reloaded while sharing | The heartbeat and notification left behind are removed before anything else | — |
+| B25 | Offer while the app is minimized | The phone stays eligible, but **there is no notification until part 3**: an unseen offer expires in 30 s and goes to the next recycler | — |
