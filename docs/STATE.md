@@ -9,15 +9,15 @@
 - **Confirmed by the maintainer on a real Android phone (2026-12-28, app installed as a PWA):** GPS location, offer arrival, QR scan with the camera, and "Recogida" on the kitchen screen. The first alert sounded, but it was unpleasant and seemed like two offers, and the vibration was barely felt.
 - **New offer alert (2026-12-28):** one rising chime and a long vibration, repeated every 3 seconds until the offer is answered or closes, and an "Activar sonido y vibración" button on shift while the browser still waits for a tap. The maintainer confirmed that the sound, the vibration, and the "Actualizar" notice work on a real Android phone.
 - **Android app (`ADR-0005`, part 1 of 3):** the test APK (`biogrid-test-apk` artifact, 30 days, points to `biogrid-dev`) passed on the maintainer's phone on 2026-12-28: icon, sign-in, location, offer with sound and vibration, QR camera, map, Back button, and header. **Failed:** the shift turned on by itself after signing in.
-- **Android part 2 (`ADR-0007`, `Proposed`):** background location is built: foreground service with a notification, a 30-second native heartbeat, native HTTP. Tests: 240 in total. **First phone trial (maintainer, 2026-12-29): with the app minimized or locked, no location arrives, although the notification is there; cause unknown.** On screen, shift off, closing from recents, airplane mode, and GPS pass. The APK now has a temporary diagnostic card (trial 13). The tests use fake native plugins.
+- **Android part 2 (`ADR-0007`, `Proposed`):** the version in `main` **does not send the location with the app hidden**. Cause, from the maintainer's diagnostic on Android 14 (2026-12-29): JavaScript timers stop about 1 minute after hiding the app and one upload hangs until it is opened again. **Second design in the branch `feat/native-location-reports`, not merged:** our own foreground service sends the location with native HTTP and a token per shift (`0015`, **not applied anywhere**). Tests: 230 app tests, 107 SQL checks, and unit tests of the native requests. Not tried on a phone. The SQL checks ran only on a local temporary Postgres 19 with PostGIS and stand-ins for Supabase's `auth` schema.
 - **Shift lifecycle (`ADR-0006`, `Accepted`):** the app changes and `0014` are merged into `main`. After those 97 checks, `run_all_checks.sql` began resetting Bin Alpha's location inside each check; that line has not been run.
 - **Separate review (reported by the maintainer):** on a local copy with PostgreSQL 16 and PostGIS, the 86 checks and 182,000 actions with 24 sessions passed without deadlocks or invalid states.
 - **Not tested yet:** the shift fix on any device, and anything on an iPhone.
 - **Extra fake users in `biogrid-dev`** (created by the maintainer): `kitchen2.dev`, `recycler2.dev`, `recycler3.dev` (`@example.invalid`).
 
 **Next steps (in order):**
-1. **Maintainer: run trial 13 with the diagnostic APK** (`docs/TEST-MATRIX.md`, section 6) and send the card's numbers. **Background location fails on a real phone** (2026-12-29): the location goes stale while the app is minimized or locked. Do not redesign before those numbers; candidates in `ADR-0007`.
-2. **Fix the cause, remove the temporary diagnostic, and repeat trial 12.** Then the maintainer accepts or changes `ADR-0007`. The signed consent of `GAP-021` is still to be written.
+1. **Maintainer: review `0015`**, apply it in `biogrid-dev`, and run `run_all_checks.sql` (107 rows, all `PASS`).
+2. **Maintainer: trials 12 and 13 with the APK of the branch** (`docs/TEST-MATRIX.md`, section 6). If they pass: merge, apply `0015` in production before any app that uses it, extend the immutability rule to `0015`, remove the temporary diagnostic, and accept `ADR-0007`. The signed consent of `GAP-021` is still to be written.
 3. **Android part 3:** notifications with FCM; the maintainer creates the Firebase project.
 4. **Trial on an iPhone** with the web app: installation, location, camera, and sound (iPhones do not vibrate).
 5. Team-dependent critical-path items in `docs/GAPS.md` (user interviews, lab outreach, regulatory consultation).
@@ -90,7 +90,7 @@
 
 ## In Progress
 
-- **MVP:** Android app, part 2: background location failed its first phone trial; a temporary diagnostic will show where it stops (see "Resume here").
+- **MVP:** Android app, part 2: native location reports in `feat/native-location-reports`, waiting for the review of `0015` (see "Resume here").
 
 ---
 
@@ -103,6 +103,7 @@
 
 ## Recent Decisions
 
+- **2026-12-29:** The maintainer decided that sending in the background must be fully native, with a report token per shift (`ADR-0007`, `0015`). Agent choices to confirm: at most one stored location every 10 s; the service asks for the token itself, so it never passes through the web code; with no position it still asks whether the shift goes on.
 - **2026-12-29:** Background location (`ADR-0007`, `Proposed`, agent choices to confirm): `@capacitor-community/background-geolocation` plus a small native heartbeat; no background sharing without the notification; closing the app stops it; no `ACCESS_BACKGROUND_LOCATION`.
 - **2026-12-28:** The maintainer set the shift rules: a password sign-in and signing out leave it off; reopening keeps it only with a location at most 10 minutes old, and says so; the server ends shifts without a location for 10 minutes; accepted pickups stay and pending offers are declined. Design in `ADR-0006`, `Accepted` with its two agent choices (one device per shift; reopening ends a shift that never sent a location). The immutability rule now covers `0001`–`0014`.
 - **2026-12-28:** The maintainer chose a native Android app with Capacitor instead of Web Push, in three parts (`ADR-0005`). The maintainer kept the application id `com.gridmakers.biogrid`. Agent choices to confirm: no service worker in the app, Android backup off.
@@ -140,5 +141,5 @@
 
 ## Next Steps
 
-1. **MVP:** find why background location stops (trial 13), fix it, and try the shift fix on a phone.
+1. **MVP:** review and apply `0015`, try the native location service on a phone, and merge it.
 2. **MVP:** FCM notifications (`ADR-0005`, part 3).

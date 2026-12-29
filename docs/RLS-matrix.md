@@ -14,6 +14,8 @@ This document summarizes the PostgreSQL privileges (`GRANT`), Row Level Security
 - [supabase/migrations/0013_waiting_notice_and_request_privacy.sql](../supabase/migrations/0013_waiting_notice_and_request_privacy.sql) *(see section 5)*
 - Verification scripts (manual run only): [supabase/tests/rls_checks.sql](../supabase/tests/rls_checks.sql), [supabase/tests/dispatch_checks.sql](../supabase/tests/dispatch_checks.sql), [supabase/tests/run_all_checks.sql](../supabase/tests/run_all_checks.sql) (see [supabase/tests/README.md](../supabase/tests/README.md))
 
+`0014` is described in section 6, and `0015` (**not applied**), which gives `anon` its only access, in section 7.
+
 Related documents: [ADR-0001](decisions/ADR-0001-mvp-technology-stack.md) (`Accepted`), [ADR-0002](decisions/ADR-0002-rbac-and-location-privacy.md) (`Accepted`), `GAP-002`, `GAP-005`, `GAP-007`, `GAP-009`, `GAP-010`, `GAP-011`, `GAP-021`, `GAP-024`.
 
 ---
@@ -164,3 +166,18 @@ New events: `waiting_for_recycler`, `pickup_deadline_passed` (no actor), `pickup
 | `process_expired_offers()` | Unchanged | Unchanged | Ends stale shifts first. |
 
 `offer_closed:shift_ended` has no actor when the server ends the shift during somebody else's sweep.
+
+## 7. Changes in `0015` (`ADR-0007`; **not applied anywhere**)
+
+The Android app reports the location from native code, with a token instead of a login session.
+
+| Object | Access | Caller check | Change |
+| --- | --- | --- | --- |
+| Schema `public` | `USAGE` for `anon` | — | New. Until now `anon` had no access at all. PostgREST needs it to call a function. |
+| `shift_report_tokens` | No role | RLS on, no policies | New. One row per recycler: SHA-256 of the token, login session, and time of the last report. |
+| `issue_report_token()` | `authenticated` | `recycler`; the shift is on, not stale, and belongs to the caller's session, which still exists | Returns a new token and replaces the earlier one, or `NULL`. |
+| `report_location(p_token, p_lat, p_lng)` | **`anon` only** | The token | Stores the location of the token's owner. Returns `ok`, `too_soon`, `invalid`, or `ended`; never raises an error, so no log quotes its arguments. Without coordinates it only answers. |
+| `shift_session_is_live(uuid, text)`, `min_report_interval()` | None | Internal | The conditions above; 10 seconds. |
+| `trg_fn_profiles_revoke_report_token()` | None (trigger) | Before any write to `profiles.on_shift` | Deletes the token. |
+
+`0015` ends with a check that fails the migration if `anon` could call any other function or read any table of `public`. Check `G12` repeats it. **Every new function must still `REVOKE ALL ... FROM PUBLIC, anon`.**

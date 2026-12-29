@@ -11,14 +11,16 @@ Covers dispatch, collection, and weighing with migrations `0012` and `0013` (`AD
 > - Confirmed by the maintainer on 2026-12-28, with the Android test APK: icon, sign-in, location, offer with sound and vibration, QR scan with the camera, the map, the Back button, and the header. **Failed:** the shift turned on by itself after signing in (section 8).
 > - Confirmed by the maintainer on 2026-12-28: `0014` applied in `biogrid-dev`, and `run_all_checks.sql` there gave **97 rows, all `PASS`**.
 > - **Not run yet:** the line added afterwards that resets Bin Alpha's location inside each check.
-> - **Not tested yet:** anything on an iPhone, and background location (section 9) on any phone or emulator.
+> - **`0015` is not applied anywhere.** Its checks (`T01`–`T08`, `G11`, `G12`) and the 97 earlier rows passed on 2026-12-29 on a local temporary Postgres 19 with PostGIS and stand-ins for Supabase's `auth` schema, not in `biogrid-dev`.
+> - **Not tested yet:** anything on an iPhone, and the native background location (section 9) on any phone or emulator.
 
 ## How to read "Verified by"
 
 | Mark | Meaning | Status |
 | --- | --- | --- |
 | `V:file` | Automated test in `app/src/**/file.test.ts(x)` | **Run, passes** |
-| `S:id` | Check in `supabase/tests/run_all_checks.sql` | **Run in `biogrid-dev`, all `PASS`** |
+| `S:id` | Check in `supabase/tests/run_all_checks.sql` | **Run in `biogrid-dev`, all `PASS`**, except `T01`–`T08`, `G11` and `G12` (see above) |
+| `J:File` | Unit test of the native requests (`app/android/app/src/test/`), without a phone | **Run by the APK workflow, passes** |
 | `C` | Code review only | Read, not run |
 | `M:n` | Manual trial in section 6 | See the result of each trial |
 
@@ -146,8 +148,8 @@ Results confirmed by the maintainer on 2026-12-23, except trials 4 and 9 (2026-1
 9. **Camera scan** (passed on Android; iPhone not tested)**:** collect an accepted pickup by scanning the bin QR with a real phone.
 10. **Android app** (passed on 2026-12-28 except the shift turned on by itself after sign-in)**:** install the test APK (`docs/DEPLOY.md`, section 8). Sign in; turn the shift on and allow location; receive an offer and check sound and vibration (tap "Activar sonido y vibración" if it appears); collect by scanning the QR and allow the camera; try "Abrir en el mapa" and the Back button; and check that the header is not hidden under the status bar.
 11. **Shift lifecycle** (**not tested**)**:** (a) turn the shift on, close the app without signing out, sign in again: off. (b) Turn it on, kill the app, reopen within 10 minutes: on, with "Tu turno sigue activo". (c) Same, reopen after 11 minutes: off, with a notice. (d) Turn the GPS off with the app open for 11 minutes: the shift turns off. (e) Turn it on in a second device: the first one shows off. (f) Repeat (b) with an accepted pickup after 11 minutes: the pickup is still there.
-12. **Background location** (tried by the maintainer on 2026-12-29: **(b) and (c) fail**, the location goes stale while the app is minimized or the screen is locked, although the notification is there; on screen, shift off, closing from recents, airplane mode and GPS pass; (e), (i), (j) and (k) were not reported; install the new APK, `docs/DEPLOY.md`, section 8). Watch the time of the fake recycler's row in `recycler_locations` in the `biogrid-dev` table editor (the time only; never copy the coordinates anywhere): it must never fall more than 60 s behind. (a) Turn the shift on and allow location and notifications: the notification appears. (b) Minimize for 10 minutes. (c) Lock the screen and leave the phone still for 10 minutes. (d) Turn the shift off: the notification goes and the row is deleted. (e) Sign out while on shift. (f) Close from recents: the notification goes; reopen within 10 minutes: shared again. (g) Airplane mode for 2 minutes, then off; and once for 11 minutes. (h) GPS off for 2 minutes, then on. (i) Deny notifications: the warning, and no updates while minimized. (j) Leave it on shift over an hour, minimized, so the access token is renewed. (k) Turn the shift off from the SQL editor while minimized: sharing stops within a minute.
-13. **Background diagnostics** (temporary card on the recycler screen of the Android app, `ADR-0007`; **not tested**). With the shift on, tap "Reiniciar contadores", lock the screen for 10 minutes without touching the phone, unlock, and note the card within a few seconds. Reading it: few native ticks, Android stopped our process; ticks but failures, Android gives no position; positions but events that come "tarde" or never, and the page's own clock stopped, the web view was suspended; events on time but uploads failed or unanswered, the network or the server (see the code). Repeat on the home screen.
+12. **Background location** (the first design failed (b) and (c) on 2026-12-29; **the native design is not tested**; it needs `0015` in `biogrid-dev` and the new APK, `docs/DEPLOY.md`, section 8). Watch the time of the fake recycler's row in `recycler_locations` in the `biogrid-dev` table editor (the time only; never copy the coordinates anywhere): it must never fall more than 60 s behind. (a) Turn the shift on and allow location and notifications: the notification appears. (b) Minimize for 10 minutes. (c) Lock the screen and leave the phone still for 10 minutes. (d) Turn the shift off: the notification goes and the row is deleted. (e) Sign out while on shift. (f) Close from recents: the notification goes; reopen within 10 minutes: shared again. (g) Airplane mode for 2 minutes, then off; and once for 11 minutes. (h) GPS off for 2 minutes, then on. (i) Deny notifications: the warning, and no updates while minimized. (j) Leave it on shift over an hour, minimized, so the access token is renewed. (k) Turn the shift off from the SQL editor while minimized: the notification goes within a minute. (l) While minimized, sign in as the same recycler on another device: the notification goes within a minute.
+13. **Background diagnostics** (temporary card on the recycler screen of the Android app, `ADR-0007`). It found the cause of the first failure on 2026-12-29. Now it counts the native service (**not tested**). With the shift on, tap "Reiniciar contadores", lock the screen for 10 minutes without touching the phone, unlock, and note the card within a few seconds. Expect about 20 ticks, positions, and successful uploads, the last of each less than 45 s before the return. Few ticks: Android stopped our process. "Sin posición": Android gives no position. Failed uploads: see the code (`HTTP 404` means that `0015` is missing). Repeat on the home screen.
 
 ## 7. Findings of the review
 
@@ -201,27 +203,31 @@ Written before the code, on 2026-12-29. It states what should happen; "Verified 
 | # | Scenario | Expected in the Android app | Verified by |
 | --- | --- | --- | --- |
 | B01 | Shift off | Nothing is shared and there is no notification | `V:useShift` `M:12` |
-| B02 | Shift on | Asks for location and notifications; a persistent notification in Spanish; first location within seconds | `V:backgroundSharing` (notification text); dialogs `M:12` |
+| B02 | Shift on | Asks for location and notifications; a persistent notification in Spanish; first location within seconds | `V:backgroundSharing` (order of the calls); dialogs and notification `M:12` |
 | B03 | Shift turned off | Sharing and notification stop; the server deletes the location | `V:useShift` `V:backgroundSharing` `M:12` |
 | B04 | Shift turned off without internet | The server does not get it: the shift stays on, sharing goes on, and the screen says the change failed | `V:useShift` |
 | B05 | Sign out | Sharing stops at the tap, before the server answers | `V:AuthProvider` `M:12` |
-| B06 | The server turns the shift off (stale, another device, by hand) | Sharing stops at the next heartbeat (30 s) or refused location, and the screen says why | `V:useShift` `V:backgroundSharing` |
-| B07 | App minimized (Home, another app) | A location at least every 60 s, also after 5 minutes | `C` `M:12`; **fails on a real phone (2026-12-29)** |
-| B08 | Screen off or locked | As B07 | `C` `M:12`; **fails on a real phone (2026-12-29)** |
-| B09 | Phone lying still | As B07: the app asks for the position every 30 s, whether or not it moved | `V:backgroundSharing` (with a fake native timer) `C` `M:12`; **not reached: B07 and B08 fail** |
+| B06 | The server turns the shift off (stale, another device, by hand) | The next report (30 s) is answered `ended`: the service and its notification stop, also with the app hidden. The screen says why on return | `S:T04` `J:ReportApi` `V:useShift` `V:backgroundSharing` `M:12` |
+| B07 | App minimized (Home, another app) | A location at least every 60 s, also after 5 minutes | `C` `M:12`; the first design failed (2026-12-29), **the native one is not tested** |
+| B08 | Screen off or locked | As B07 | `C` `M:12`; as B07 |
+| B09 | Phone lying still | As B07: the app asks for the position every 30 s, whether or not it moved | `C` `M:12` |
 | B10 | App closed from recents | Sharing and notification stop. No offers after 3 min; the shift ends after 10 min. Reopening before that shares again | `C` `S:S05` `M:12` |
 | B11 | Android or the maker's battery saver kills the app | As B10 | `C` |
 | B12 | Back button on the main screen | Android 12+: the app goes to the background (as B07). Older: it may close (as B10) | `C` `M:12` |
-| B13 | No internet | Nothing is queued. The screen says the location was not sent and retries. Back within 10 min: goes on. Later: the server has ended the shift and sharing stops | `V:backgroundSharing` `S:S05` `S:S08` `M:12` |
-| B14 | Location (GPS) switched off | No position is sent, never an old one. The screen asks to switch it on. The shift ends after 10 min and sharing stops | `V:backgroundSharing` `C` `M:12` |
+| B13 | No internet | Nothing is queued. The screen says the location was not sent and retries. Back within 10 min: goes on. Later: the server has ended the shift and sharing stops | `J:ReportApi` `S:S05` `S:T04` `M:12` |
+| B14 | Location (GPS) switched off | No position is sent, never an old one. The screen asks to switch it on. The shift ends after 10 min; the service, which keeps asking, stops | `S:T04` `S:T06` `C` `M:12` |
 | B15 | Location permission denied | No notification and nothing shared; the screen says how to allow it. The shift ends after 10 min | `V:backgroundSharing` `M:12` |
 | B16 | Only approximate location allowed | Treated as B15: the screen asks for precise location | `C` |
 | B17 | Notifications denied or blocked | Shares only while the app is on screen, and the screen says so. Never in the background without a notification | `V:backgroundSharing` `M:12` |
 | B18 | Permission revoked during the shift | Android closes the app (as B10); on reopening it asks again | `C` |
-| B19 | Access token expires (about 1 hour) | The next send renews it, also in the background | `C` (library code read) `M:12` |
+| B19 | Access token expires (about 1 hour) | No effect on sharing: the report token lasts as long as the shift | `J:ReportApi` `C` `M:12` |
 | B20 | Token expires without internet | The session is kept and renewed when the connection returns | `C` |
-| B21 | Session revoked | The app signs out and sharing stops; the server ends the shift after 10 min | `V:AuthProvider` |
+| B21 | Session revoked | The report token stops working, so the service stops; the app signs out; the server ends the shift after 10 min | `S:T04` `V:AuthProvider` |
 | B22 | Phone restarted or new APK installed | Sharing does not start by itself; as B10 | `C` |
 | B23 | Accepted pickup, shift turned off | Sharing stops; the pickup stays and the QR still works | `S:S02` `V:leaveShift` |
-| B24 | The web view is reloaded while sharing | The heartbeat and notification left behind are removed before anything else | `V:backgroundSharing` |
+| B24 | The web view is reloaded while sharing | The service left behind is stopped before anything else | `V:backgroundSharing` |
 | B25 | Offer while the app is minimized | The phone stays eligible, but **there is no notification until part 3**: an unseen offer expires in 30 s and goes to the next recycler | `C` |
+| B26 | A request hangs (weak signal, stalled DNS) | Given up after 20 s; the next report goes on | `J:ReportApi` `C` |
+| B27 | Someone gets a report token | It writes one recycler's location, during that shift only. It reads nothing | `S:T02` `S:T03` `S:T04` `S:G12` |
+| B28 | Android discards the hidden screen but not the app | Sharing goes on, with its notification. Opening the app starts it again | `C` |
+| B29 | App version without `0015` in the database | The screen says that the location could not be sent; the shift ends after 10 min | `J:ReportApi` |
