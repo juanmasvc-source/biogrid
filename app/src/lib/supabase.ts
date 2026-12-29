@@ -1,7 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from './database.types';
-import { withDeadline } from './deadlineFetch';
-import { isNativeApp } from './platform';
 
 const rawUrl =
   typeof import.meta.env.VITE_SUPABASE_URL === 'string'
@@ -31,14 +29,11 @@ export const envStatus = {
 } as const;
 
 export const supabase: SupabaseClient<Database> | null = envStatus.isConfigured
-  ? createClient<Database>(
-      rawUrl,
-      rawAnonKey,
-      isNativeApp
-        ? { global: { fetch: withDeadline((input, init) => fetch(input, init), 20_000) } }
-        : undefined,
-    )
+  ? createClient<Database>(rawUrl, rawAnonKey)
   : null;
+
+/** Public values, for the requests that the Android app sends without this client. */
+export const supabaseProject = { url: rawUrl, anonKey: rawAnonKey };
 
 export type ReachabilityResult =
   | { state: 'not_configured'; detail: string }

@@ -1,10 +1,12 @@
 /**
- * Hand-written database types, derived from supabase/migrations/0001-0014.
+ * Hand-written database types, derived from supabase/migrations/0001-0015.
  * Update this file in the same change as any migration that alters the schema.
  *
  * Insert and Update types list only the columns that `authenticated` may
  * write (column GRANTs). `never` means clients cannot perform that operation.
  * PostGIS `geography` columns are typed `unknown`: clients must not read them.
+ * Left out on purpose: `shift_report_tokens`, `issue_report_token` and
+ * `report_location` (0015), used only by the native Android code.
  */
 
 export type UserRole = 'kitchen' | 'recycler' | 'plant' | 'distributor' | 'admin';

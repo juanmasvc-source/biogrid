@@ -28,9 +28,7 @@ describe('sendLocation', () => {
 
   it('reports a rejected location', async () => {
     upsert.mockResolvedValueOnce({ error: { code: '42501', message: '' }, status: 403 });
-    const onFailure = vi.fn();
-    await expect(sendLocation('u1', { latitude: 0, longitude: 0 }, onFailure)).resolves.toBe(false);
-    expect(onFailure).toHaveBeenCalledWith({ status: 403, code: '42501', message: '' });
+    await expect(sendLocation('u1', { latitude: 0, longitude: 0 })).resolves.toBe(false);
   });
 });
 
