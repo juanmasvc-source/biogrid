@@ -9,15 +9,15 @@
 - **Confirmed by the maintainer on a real Android phone (2026-12-28, app installed as a PWA):** GPS location, offer arrival, QR scan with the camera, and "Recogida" on the kitchen screen. The first alert sounded, but it was unpleasant and seemed like two offers, and the vibration was barely felt.
 - **New offer alert (2026-12-28):** one rising chime and a long vibration, repeated every 3 seconds until the offer is answered or closes, and an "Activar sonido y vibración" button on shift while the browser still waits for a tap. The maintainer confirmed that the sound, the vibration, and the "Actualizar" notice work on a real Android phone.
 - **Android app (`ADR-0005`, part 1 of 3):** the test APK (`biogrid-test-apk` artifact, 30 days, points to `biogrid-dev`) passed on the maintainer's phone on 2026-12-28: icon, sign-in, location, offer with sound and vibration, QR camera, map, Back button, and header. **Failed:** the shift turned on by itself after signing in.
-- **Android part 2 (`ADR-0007`, `Proposed`):** background location is built: foreground service with a notification, a 30-second native heartbeat, native HTTP. 35 new app tests (231 in total). **Not tried on any phone or emulator**: the tests use fake native plugins.
+- **Android part 2 (`ADR-0007`, `Proposed`):** background location is built: foreground service with a notification, a 30-second native heartbeat, native HTTP. Tests: 240 in total. **First phone trial (maintainer, 2026-12-29): with the app minimized or locked, no location arrives, although the notification is there; cause unknown.** On screen, shift off, closing from recents, airplane mode, and GPS pass. The APK now has a temporary diagnostic card (trial 13). The tests use fake native plugins.
 - **Shift lifecycle (`ADR-0006`, `Accepted`):** the app changes and `0014` are merged into `main`. After those 97 checks, `run_all_checks.sql` began resetting Bin Alpha's location inside each check; that line has not been run.
 - **Separate review (reported by the maintainer):** on a local copy with PostgreSQL 16 and PostGIS, the 86 checks and 182,000 actions with 24 sessions passed without deadlocks or invalid states.
 - **Not tested yet:** the shift fix on any device, and anything on an iPhone.
 - **Extra fake users in `biogrid-dev`** (created by the maintainer): `kitchen2.dev`, `recycler2.dev`, `recycler3.dev` (`@example.invalid`).
 
 **Next steps (in order):**
-1. **Maintainer: try the new APK on a phone** (`docs/TEST-MATRIX.md`, section 6, trials 12 and 11).
-2. **Maintainer: accept or change `ADR-0007`.** The signed consent of `GAP-021` is still to be written.
+1. **Maintainer: run trial 13 with the diagnostic APK** (`docs/TEST-MATRIX.md`, section 6) and send the card's numbers. **Background location fails on a real phone** (2026-12-29): the location goes stale while the app is minimized or locked. Do not redesign before those numbers; candidates in `ADR-0007`.
+2. **Fix the cause, remove the temporary diagnostic, and repeat trial 12.** Then the maintainer accepts or changes `ADR-0007`. The signed consent of `GAP-021` is still to be written.
 3. **Android part 3:** notifications with FCM; the maintainer creates the Firebase project.
 4. **Trial on an iPhone** with the web app: installation, location, camera, and sound (iPhones do not vibrate).
 5. Team-dependent critical-path items in `docs/GAPS.md` (user interviews, lab outreach, regulatory consultation).
@@ -90,7 +90,7 @@
 
 ## In Progress
 
-- **MVP:** Android app, part 2 (background location) waits for a trial on a phone (see "Resume here").
+- **MVP:** Android app, part 2: background location failed its first phone trial; a temporary diagnostic will show where it stops (see "Resume here").
 
 ---
 
@@ -140,5 +140,5 @@
 
 ## Next Steps
 
-1. **MVP:** try background location and the shift fix on a phone.
+1. **MVP:** find why background location stops (trial 13), fix it, and try the shift fix on a phone.
 2. **MVP:** FCM notifications (`ADR-0005`, part 3).

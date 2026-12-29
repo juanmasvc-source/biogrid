@@ -384,6 +384,23 @@ h1 {
   padding-left: 20px;
 }
 
+.diagnostics table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+
+.diagnostics th,
+.diagnostics td {
+  padding: 4px 6px 4px 0;
+  text-align: left;
+  vertical-align: top;
+}
+
+.diagnostics tbody th {
+  font-weight: 400;
+}
+
 .offer {
   border: 2px solid var(--green);
 }
