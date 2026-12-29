@@ -1,40 +1,28 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-/** The two native plugins, faked. What they do on a phone is not covered here. */
-const native = vi.hoisted(() => {
-  const state = {
-    beat: null as null | ((beat: object) => void),
-    moved: null as null | ((location?: object, error?: Error) => void),
-  };
-  const geolocation = { addWatcher: vi.fn(), removeWatcher: vi.fn() };
-  const heartbeat = { prepare: vi.fn(), start: vi.fn(), stop: vi.fn(), addListener: vi.fn() };
-  const removeListener = vi.fn();
-  return { state, geolocation, heartbeat, removeListener };
-});
-vi.mock('@capacitor/core', () => ({
-  registerPlugin: (name: string) =>
-    name === 'ShiftHeartbeat' ? native.heartbeat : native.geolocation,
+/** The native plugin, faked. What the service does on a phone is not covered here. */
+const native = vi.hoisted(() => ({
+  emit: null as null | ((event: { status: string }) => void),
+  plugin: { prepare: vi.fn(), start: vi.fn(), stop: vi.fn(), addListener: vi.fn() },
+  removeListener: vi.fn(),
 }));
+vi.mock('@capacitor/core', () => ({ registerPlugin: () => native.plugin }));
 const gps = vi.hoisted(() => ({ getPosition: vi.fn() }));
 vi.mock('./position', () => gps);
+const auth = vi.hoisted(() => ({ getSession: vi.fn() }));
+vi.mock('../lib/supabase', () => ({
+  supabase: { auth },
+  supabaseProject: { url: 'https://example.invalid', anonKey: 'anon-key' },
+}));
 
 type Sharing = typeof import('./backgroundSharing');
 let sharing: Sharing;
-let stored: Map<string, string>;
 let page: { visibilityState: string };
 let onVisibility: Set<() => void>;
 const handlers = { send: vi.fn(), report: vi.fn(), check: vi.fn() };
 
 const HERE = { latitude: 0, longitude: 0 };
 const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
-const beat = async (data: object = HERE) => {
-  native.state.beat?.(data);
-  await pass(0);
-};
-const moved = async () => {
-  native.state.moved?.(HERE);
-  await pass(0);
-};
 async function start() {
   sharing.startBackgroundSharing(handlers);
   await pass(0);
@@ -48,9 +36,7 @@ beforeEach(async () => {
   vi.resetModules();
   vi.useFakeTimers();
   vi.resetAllMocks();
-  native.state.beat = null;
-  native.state.moved = null;
-  stored = new Map();
+  native.emit = null;
   onVisibility = new Set();
   page = { visibilityState: 'visible' };
   vi.stubGlobal('window', globalThis);
@@ -61,21 +47,14 @@ beforeEach(async () => {
       removeEventListener: (_: string, run: () => void) => void onVisibility.delete(run),
     }),
   );
-  vi.stubGlobal('localStorage', {
-    getItem: (key: string) => stored.get(key) ?? null,
-    setItem: (key: string, value: string) => void stored.set(key, value),
-    removeItem: (key: string) => void stored.delete(key),
-  });
-  native.heartbeat.prepare.mockResolvedValue({ location: true, notifications: true });
-  native.heartbeat.stop.mockResolvedValue({ wasRunning: false });
-  native.heartbeat.addListener.mockImplementation(async (_, listener) => {
-    native.state.beat = listener;
+  native.plugin.prepare.mockResolvedValue({ location: true, notifications: true });
+  native.plugin.start.mockResolvedValue(undefined);
+  native.plugin.stop.mockResolvedValue(undefined);
+  native.plugin.addListener.mockImplementation(async (_, listener) => {
+    native.emit = listener;
     return { remove: native.removeListener };
   });
-  native.geolocation.addWatcher.mockImplementation(async (_, callback) => {
-    native.state.moved = callback;
-    return 'watcher-1';
-  });
+  auth.getSession.mockResolvedValue({ data: { session: { access_token: 'access-token' } } });
   handlers.send.mockResolvedValue(true);
   gps.getPosition.mockResolvedValue(HERE);
   sharing = await import('./backgroundSharing');
@@ -86,28 +65,42 @@ afterEach(() => {
 });
 
 describe('starting', () => {
-  it('shows a notification in Spanish and starts the 30-second heartbeat', async () => {
+  it('hands the session to the native service and sends nothing itself', async () => {
     await start();
-    expect(native.geolocation.addWatcher.mock.calls[0][0]).toMatchObject({
-      backgroundTitle: 'BioGrid: turno activo',
-      backgroundMessage: 'Compartiendo tu ubicación. Apaga el turno para detenerla.',
-      requestPermissions: false,
+    expect(native.plugin.start).toHaveBeenCalledWith({
+      url: 'https://example.invalid',
+      anonKey: 'anon-key',
+      accessToken: 'access-token',
     });
-    expect(native.heartbeat.start).toHaveBeenCalledWith({ intervalMs: 30_000 });
-    expect(stored.get('biogrid.locationWatcher')).toBe('watcher-1');
+    page.visibilityState = 'hidden';
+    await pass(600_000);
+    expect(handlers.send).not.toHaveBeenCalled();
+    expect(gps.getPosition).not.toHaveBeenCalled();
   });
 
-  it('shares nothing and shows no notification without precise location', async () => {
-    native.heartbeat.prepare.mockResolvedValue({ location: false, notifications: true });
+  it('listens before it starts, so the first status is not lost', async () => {
+    await start();
+    expect(native.plugin.addListener.mock.invocationCallOrder[0]).toBeLessThan(
+      native.plugin.start.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('does not start the service without precise location', async () => {
+    native.plugin.prepare.mockResolvedValue({ location: false, notifications: true });
     await start();
     expect(handlers.report).toHaveBeenCalledWith('denied');
-    expect(native.geolocation.addWatcher).not.toHaveBeenCalled();
-    expect(native.heartbeat.start).not.toHaveBeenCalled();
-    expect(handlers.send).not.toHaveBeenCalled();
+    expect(native.plugin.start).not.toHaveBeenCalled();
   });
 
-  it('reports a plugin that fails', async () => {
-    native.geolocation.addWatcher.mockRejectedValue(new Error('no plugin'));
+  it('does not start the service without a login session', async () => {
+    auth.getSession.mockResolvedValue({ data: { session: null } });
+    await start();
+    expect(handlers.report).toHaveBeenCalledWith('send_failed');
+    expect(native.plugin.start).not.toHaveBeenCalled();
+  });
+
+  it('says so when Android refuses the service', async () => {
+    native.plugin.start.mockRejectedValue(new Error('not on screen'));
     await start();
     expect(handlers.report).toHaveBeenCalledWith('unavailable');
   });
@@ -116,138 +109,78 @@ describe('starting', () => {
 describe('while sharing', () => {
   beforeEach(start);
 
-  it('reports a phone lying still on every heartbeat', async () => {
-    await beat();
-    expect(handlers.send).toHaveBeenCalledWith(HERE, expect.any(Function));
-    expect(handlers.report).toHaveBeenLastCalledWith('shared');
-    for (let n = 2; n <= 5; n += 1) {
-      await pass(30_000);
-      await beat();
-      expect(handlers.send).toHaveBeenCalledTimes(n);
-    }
-  });
-
-  it('uploads once when both sources report close together', async () => {
-    await beat();
-    await moved();
-    await pass(20_000);
-    await moved();
-    expect(handlers.send).toHaveBeenCalledOnce();
-    await pass(5_000);
-    await moved();
-    expect(handlers.send).toHaveBeenCalledTimes(2);
-  });
-
-  it('never leaves 60 seconds between uploads, whatever moves in between', async () => {
-    const sentAt: number[] = [];
-    handlers.send.mockImplementation(async () => {
-      sentAt.push(Date.now());
-      return true;
-    });
-    for (let second = 0; second < 600; second += 1) {
-      if (second % 30 === 0) await beat();
-      // Updates from movement, stopping and starting at odd moments.
-      if (second % 97 < 40 && second % 7 === 0) await moved();
-      await pass(1_000);
-    }
-    const gaps = sentAt.slice(1).map((at, i) => at - sentAt[i]);
-    expect(Math.max(...gaps)).toBeLessThanOrEqual(60_000);
-  });
-
-  it('does not send a second upload while one is in flight', async () => {
-    handlers.send.mockReturnValue(new Promise(() => {}));
-    await beat();
-    await pass(30_000);
-    await beat();
-    expect(handlers.send).toHaveBeenCalledOnce();
-  });
-
-  it('asks the server when an upload is refused, and tries again later', async () => {
-    handlers.send.mockResolvedValueOnce(false);
-    await beat();
-    expect(handlers.report).toHaveBeenLastCalledWith('send_failed');
-    expect(handlers.check).toHaveBeenCalledOnce();
-    await pass(30_000);
-    await beat();
-    expect(handlers.report).toHaveBeenLastCalledWith('shared');
-  });
-
-  it.each(['denied', 'unavailable'] as const)('sends nothing when location is %s', async (problem) => {
-    await beat({ problem });
-    expect(handlers.send).not.toHaveBeenCalled();
-    expect(handlers.report).toHaveBeenLastCalledWith(problem);
-  });
-
-  it('asks the server on each heartbeat only in the background', async () => {
-    await beat({ problem: 'unavailable' });
+  it.each(['shared', 'send_failed', 'denied', 'unavailable'])('shows the status %s', (status) => {
+    native.emit?.({ status });
+    expect(handlers.report).toHaveBeenLastCalledWith(status);
     expect(handlers.check).not.toHaveBeenCalled();
-    page.visibilityState = 'hidden';
-    await beat({ problem: 'unavailable' });
+  });
+
+  it('asks the server when the service says that the shift is over', () => {
+    native.emit?.({ status: 'ended' });
     expect(handlers.check).toHaveBeenCalledOnce();
+    expect(handlers.report).toHaveBeenLastCalledWith('send_failed');
   });
 
-  it('counts for the diagnostics what happens while hidden', async () => {
-    const { readDiagnostics } = await import('./backgroundDiagnostics');
-    page.visibilityState = 'hidden';
-    handlers.send.mockImplementationOnce(async (_, onFailure) => {
-      onFailure({ status: 403, code: '42501' });
-      return false;
-    });
-    await beat();
-    await moved();
-    await pass(30_000);
-    await beat();
-    const js = readDiagnostics();
-    expect([js.beat.count, js.plugin.count, js.skippedRecent.count]).toEqual([2, 1, 1]);
-    expect([js.started.count, js.succeeded.count, js.failed.count]).toEqual([2, 1, 1]);
-    expect(js.codes).toEqual({ 'HTTP 403 42501': 1 });
+  it('stops the service at once and ignores what it says afterwards', async () => {
+    sharing.stopBackgroundSharing();
+    expect(native.plugin.stop).toHaveBeenCalledOnce();
+    await pass(0);
+    expect(native.removeListener).toHaveBeenCalledOnce();
+    native.emit?.({ status: 'shared' });
+    expect(handlers.report).not.toHaveBeenCalled();
   });
 
-  it('stops the service and the heartbeat, and sends nothing afterwards', async () => {
-    await stop();
-    expect(native.heartbeat.stop).toHaveBeenCalled();
-    expect(native.removeListener).toHaveBeenCalled();
-    expect(native.geolocation.removeWatcher).toHaveBeenCalledWith({ id: 'watcher-1' });
-    expect(stored.size).toBe(0);
-    await beat();
-    await moved();
-    expect(handlers.send).not.toHaveBeenCalled();
+  it('starts again after the previous one has stopped', async () => {
+    await start();
+    const order = (mock: { mock: { invocationCallOrder: number[] } }) =>
+      Math.max(...mock.mock.invocationCallOrder);
+    expect(native.plugin.start).toHaveBeenCalledTimes(2);
+    expect(order(native.plugin.stop)).toBeLessThan(order(native.plugin.start));
   });
 });
 
 describe('stopping before the native side has answered', () => {
   it('does not start after the permission dialog', async () => {
     let allow!: (value: object) => void;
-    native.heartbeat.prepare.mockReturnValue(new Promise((resolve) => (allow = resolve)));
+    native.plugin.prepare.mockReturnValue(new Promise((resolve) => (allow = resolve)));
     await start();
     await stop();
     allow({ location: true, notifications: true });
     await pass(0);
-    expect(native.geolocation.addWatcher).not.toHaveBeenCalled();
-    expect(native.heartbeat.start).not.toHaveBeenCalled();
+    expect(native.plugin.start).not.toHaveBeenCalled();
   });
 
-  it('removes a watcher that was still being added', async () => {
-    let added!: (id: string) => void;
-    native.geolocation.addWatcher.mockReturnValue(new Promise((resolve) => (added = resolve)));
+  it('does not start when the session arrives late', async () => {
+    let answer!: (value: object) => void;
+    auth.getSession.mockReturnValue(new Promise((resolve) => (answer = resolve)));
     await start();
     await stop();
-    added('watcher-2');
+    answer({ data: { session: { access_token: 'access-token' } } });
     await pass(0);
-    expect(native.heartbeat.start).not.toHaveBeenCalled();
-    expect(native.geolocation.removeWatcher).toHaveBeenCalledWith({ id: 'watcher-2' });
+    expect(native.plugin.start).not.toHaveBeenCalled();
+  });
+
+  it('stops again a service that was still starting', async () => {
+    let started!: () => void;
+    native.plugin.start.mockReturnValue(new Promise<void>((resolve) => (started = resolve)));
+    await start();
+    await stop();
+    native.plugin.stop.mockClear();
+    started();
+    await pass(0);
+    expect(native.plugin.stop).toHaveBeenCalledOnce();
+    expect(native.removeListener).toHaveBeenCalledOnce();
   });
 });
 
 describe('without the notification permission', () => {
   beforeEach(async () => {
-    native.heartbeat.prepare.mockResolvedValue({ location: true, notifications: false });
+    native.plugin.prepare.mockResolvedValue({ location: true, notifications: false });
     await start();
   });
 
   it('shares with the app on screen only, and says so', async () => {
-    expect(native.geolocation.addWatcher).not.toHaveBeenCalled();
-    expect(native.heartbeat.start).not.toHaveBeenCalled();
+    expect(native.plugin.start).not.toHaveBeenCalled();
     expect(handlers.send).toHaveBeenCalledOnce();
     expect(handlers.report).toHaveBeenLastCalledWith('foreground_only');
     page.visibilityState = 'hidden';
@@ -259,6 +192,13 @@ describe('without the notification permission', () => {
     expect(handlers.send).toHaveBeenCalledTimes(2);
   });
 
+  it('asks the server when a location is refused', async () => {
+    handlers.send.mockResolvedValue(false);
+    await pass(60_000);
+    expect(handlers.report).toHaveBeenLastCalledWith('send_failed');
+    expect(handlers.check).toHaveBeenCalledOnce();
+  });
+
   it('stops', async () => {
     await stop();
     await pass(600_000);
@@ -267,21 +207,8 @@ describe('without the notification permission', () => {
   });
 });
 
-describe('after a reload of the web view', () => {
-  beforeEach(() => stored.set('biogrid.locationWatcher', 'watcher-0'));
-
-  it('removes what was left running', async () => {
-    native.heartbeat.stop.mockResolvedValue({ wasRunning: true });
-    sharing.clearLeftoverSharing();
-    await pass(0);
-    expect(native.geolocation.removeWatcher).toHaveBeenCalledWith({ id: 'watcher-0' });
-    expect(stored.size).toBe(0);
-  });
-
-  it('does not touch the service in a new process', async () => {
-    sharing.clearLeftoverSharing();
-    await pass(0);
-    expect(native.geolocation.removeWatcher).not.toHaveBeenCalled();
-    expect(stored.size).toBe(0);
-  });
+it('stops a service left behind by a reload of the web view', async () => {
+  sharing.clearLeftoverSharing();
+  await pass(0);
+  expect(native.plugin.stop).toHaveBeenCalledOnce();
 });

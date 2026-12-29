@@ -66,9 +66,9 @@ jobs:
           npm ci
           npm run android:sync
 
-      - name: Compile the APK
+      - name: Test the native code and compile the APK
         working-directory: app/android
-        run: ./gradlew assembleDebug --no-daemon
+        run: ./gradlew :app:testDebugUnitTest :app:assembleDebug --no-daemon
 
       - name: Check permissions and that there is no service worker
         working-directory: app/android
@@ -86,13 +86,15 @@ jobs:
             exit 1
           fi
           manifest=$("$aapt2" dump xmltree --file AndroidManifest.xml "$apk")
-          if ! grep -A4 'BackgroundGeolocationService' <<<"$manifest" | grep -q 'exported(0x01010010)=false'; then
-            echo "::error::The location service is exported."
-            exit 1
-          fi
+          service=$(grep -A6 'biogrid.ShiftLocationService' <<<"$manifest" || true)
+          # 0x00000008 is the "location" foreground service type.
+          for attribute in 'exported(0x01010010)=false' 'foregroundServiceType(0x01010599)=0x00000008' 'stopWithTask(0x0101036a)=true'; do
+            grep -q "$attribute" <<<"$service" ||
+              { echo "::error::The location service lacks $attribute."; echo "$service"; exit 1; }
+          done
           if ! unzip -p "$apk" assets/capacitor.config.json | jq -e \
-            '.loggingBehavior == "none" and .android.useLegacyBridge and .plugins.CapacitorHttp.enabled' >/dev/null; then
-            echo "::error::The APK config lacks the background location settings (ADR-0007)."
+            '.loggingBehavior == "none" and (.plugins.CapacitorHttp.enabled | not)' >/dev/null; then
+            echo "::error::The APK config must turn off bridge logs and CapacitorHttp (ADR-0007)."
             exit 1
           fi
           if unzip -l "$apk" | grep -q 'assets/public/sw.js'; then

@@ -35,11 +35,12 @@
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
 
-        <!-- The plugin exports it; no other app needs to reach it (ADR-0007). -->
+        <!-- Location while on shift (ADR-0007). Closing the app from recents stops it. -->
         <service
-            android:name="com.equimaps.capacitor_background_geolocation.BackgroundGeolocationService"
+            android:name=".ShiftLocationService"
             android:exported="false"
-            tools:replace="android:exported" />
+            android:foregroundServiceType="location"
+            android:stopWithTask="true" />
     </application>
 
     <!-- Permissions -->

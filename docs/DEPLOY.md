@@ -116,13 +116,15 @@ The Android app ([ADR-0005](decisions/ADR-0005-native-android-app-capacitor.md))
 
 Without them the workflow fails and names what is missing. It also refuses a secret key; if one was entered, rotate it, because the log shows it. **The repository is public:** anyone signed in to GitHub can read the logs and download the APK.
 
-**Build:** it runs on every push to `main` that changes `app/`, or by hand in **Actions > Android test APK > Run workflow**.
+**Build:** it runs on every push to `main` that changes `app/`, or by hand in **Actions > Android test APK > Run workflow** (any branch). It also runs the unit tests of the native code.
 
 **Install:**
 
 1. Open the finished run and download the `biogrid-test-apk` artifact (a zip with `app-debug.apk`). It is kept for 30 days.
 2. Open the APK on the phone and allow installing from that source.
 3. A new APK may be signed with a different debug key. If Android refuses to update, uninstall the app first and sign in again.
+
+**Database:** the version with the native location service needs `0015` in the database it points to; without it, no location is sent. It is applied in `biogrid-dev` (2026-12-29) and **pending in production**.
 
 The app does not update itself. It uses the phone's real GPS, so a fake bin must be near the phone (section 4). Trials: `docs/TEST-MATRIX.md`, section 6, trials 10 and 12.
 

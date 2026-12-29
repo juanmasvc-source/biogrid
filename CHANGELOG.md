@@ -7,7 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- MVP (2026-12-29): `ADR-0007` is `Accepted`. The native background location passed on a real phone (maintainer): a phone locked for 10 minutes (21 of 21 uploads), minimized for more than an hour, turning the shift off, closing from recents, airplane mode, GPS off, another device, signing out, and an offer received while minimized. `0015` is applied in `biogrid-dev` (107 rows, all `PASS`) and pending in production.
+- MVP (2026-12-29): background location no longer depends on JavaScript (`ADR-0007`, second design). Our own foreground service finds the position every 30 s and sends it with native HTTP, and gives up a stalled request after 20 s. New `supabase/migrations/0015_shift_report_tokens.sql`: a random token per shift, stored only as a hash and revoked with the shift or its login session; `report_location()` for `anon` writes only the location of the token's owner. Removed `@capacitor-community/background-geolocation`, `CapacitorHttp`, `useLegacyBridge`, and `lib/deadlineFetch.ts`. 10 new SQL checks (107 rows), unit tests for the native requests. The web app behaves as before.
+
+### Removed
+- MVP (2026-12-29): The temporary background diagnostic of the Android app: the card, the native counters, the failure codes that only the card showed, and their tests.
+
 ### Fixed
+- MVP (2026-12-29): Cause of the background location failure, from the maintainer's diagnostic on Android 14: JavaScript timers stop about 1 minute after the app is hidden, and one upload stays unanswered until the app is opened again, which blocked every later one. Recorded in `ADR-0007`; the fix is the change above.
 - MVP (2026-12-28): `run_all_checks.sql` sets Bin Alpha's location inside each check, so a fake bin moved in `biogrid-dev` for a phone trial no longer fails the checks; the move is kept, because every check rolls back.
 - MVP (2026-12-28): The shift turned itself on after sign-in (reported by the maintainer on the first Android test). A password sign-in now ends it, signing out ends it from any screen, and the recycler screen shows it as on only after the server confirms it. New `supabase/migrations/0014_shift_lifecycle.sql` (applied in `biogrid-dev`, and in production on 2026-12-29): the server ends shifts without a location for 10 minutes, declines their pending offer, keeps accepted pickups, refuses locations from a stale shift or another session, and works without `pg_cron`. Added `ADR-0006` (`Accepted`), 11 SQL checks (97 rows, 94 check ids; all `PASS` in `biogrid-dev`, confirmed by the maintainer) and app tests for each scenario (`docs/TEST-MATRIX.md`, section 8).
 

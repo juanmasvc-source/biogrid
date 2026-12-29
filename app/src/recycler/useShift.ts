@@ -130,7 +130,7 @@ export function useShift(userId: string, initialOnShift: boolean) {
     if (!onShift) return;
     if (isNativeApp) {
       return shareInBackground({
-        send: (position, onFailure) => sendLocation(userId, position, onFailure),
+        send: (position) => sendLocation(userId, position),
         report: setLocation,
         check: () => void sync(),
       });
