@@ -3,12 +3,12 @@
 -- ============================================================================
 -- BioGrid automated SQL checks (RLS, dispatch, custody, reception).
 --
--- Prerequisites: migrations 0001-0004, 0006, 0007 and 0010-0014,
+-- Prerequisites: migrations 0001-0004, 0006, 0007 and 0010-0015,
 -- supabase/seed.sql, dev_setup.sql (0005 is not needed; 0008 does nothing
 -- without pg_cron).
 --
--- EXPECTED: 97 rows (94 check ids; R01 reports 4 rows, R01a-R01d). EVERY row
--- must PASS. S04-S11, G09, G10 and D19 need 0014. The W and L checks,
+-- EXPECTED: 107 rows (104 check ids; R01 reports 4 rows, R01a-R01d). EVERY row
+-- must PASS. T01-T08, G11 and G12 need 0015. S04-S11, G09, G10 and D19 need 0014. The W and L checks,
 -- S01-S03, R12, G07, G08 and D18 need 0012 and 0013. Without 0011, D13-D15 and D17 fail. Without 0010, O01-O05 fail.
 -- Without 0007, G06 fails. Without 0006, RLS checks fail with 42P17 (infinite
 -- recursion in policy) and the G checks and Q08 fail because a user without a
@@ -29,7 +29,8 @@
 --            authenticated user without a profile (0006), and plant-only
 --            policy helpers (0007), O = recycler offer RPCs (0010),
 --            W = one offer per recycler and waiting queue, L = pickup deadline
---            and release, S = the shift (0012-0014).
+--            and release, S = the shift (0012-0014), T = location reports with a
+--            shift token (0015).
 --
 -- Limitation: one session cannot test true concurrency. D03-D06 cover the
 -- "two recyclers" rule sequentially and through the unique index, and W01-W04
@@ -3006,7 +3007,412 @@ END;
 $t$;
 
 -- ============================================================================
--- 13. Result table (must stay the last statement)
+-- 13. T: location reports with a shift token (0015)
+-- ============================================================================
+
+-- Fixture plus a login session with its shift on. Returns a report token.
+CREATE OR REPLACE FUNCTION pg_temp.bg_token(p_uid uuid, p_session uuid)
+RETURNS text
+LANGUAGE plpgsql
+AS $f$
+DECLARE
+  v_token text;
+BEGIN
+  INSERT INTO auth.sessions (id, user_id) VALUES (p_session, p_uid) ON CONFLICT DO NOTHING;
+  PERFORM pg_temp.bg_session(p_uid, p_session::text);
+  SET LOCAL ROLE authenticated;
+  UPDATE public.profiles SET on_shift = true WHERE id = p_uid;
+  v_token := public.issue_report_token();
+  RESET ROLE;
+  RETURN v_token;
+END;
+$f$;
+
+-- What the Android app sends: no login session, only the token.
+CREATE OR REPLACE FUNCTION pg_temp.bg_report_location(
+  p_token text, p_lat double precision DEFAULT NULL, p_lng double precision DEFAULT NULL
+)
+RETURNS text
+LANGUAGE plpgsql
+AS $f$
+DECLARE
+  v_answer text;
+BEGIN
+  PERFORM set_config('request.jwt.claims', '{"role":"anon"}', true);
+  PERFORM set_config('request.jwt.claim.sub', '', true);
+  SET LOCAL ROLE anon;
+  v_answer := public.report_location(p_token, p_lat, p_lng);
+  RESET ROLE;
+  RETURN v_answer;
+END;
+$f$;
+
+-- FAKE location of a user as 'lat lng', or 'none'.
+CREATE OR REPLACE FUNCTION pg_temp.bg_where(p_uid uuid)
+RETURNS text
+LANGUAGE sql
+AS $f$
+  SELECT COALESCE((
+    SELECT extensions.ST_Y(rl.location::extensions.geometry)::text
+      || ' ' || extensions.ST_X(rl.location::extensions.geometry)::text
+    FROM public.recycler_locations AS rl
+    WHERE rl.user_id = p_uid
+  ), 'none');
+$f$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text; v_token text; v_hashed boolean; v_leak integer;
+  v_other text; v_no_session text; v_off text; v_stale text;
+  c_r1 constant uuid := '99999999-0000-4000-8000-000000000002';
+  c_sa constant uuid := '99999999-0000-4000-8000-0000000000a1';
+  c_sb constant uuid := '99999999-0000-4000-8000-0000000000b1';
+BEGIN
+  BEGIN
+    PERFORM pg_temp.bg_fixture();
+    v_token := pg_temp.bg_token(c_r1, c_sa);
+    SELECT t.token_hash = sha256(convert_to(v_token, 'UTF8')) INTO v_hashed
+    FROM public.shift_report_tokens AS t WHERE t.user_id = c_r1;
+    SELECT count(*) INTO v_leak FROM public.shift_report_tokens AS t
+    WHERE strpos(t::text, v_token) > 0;
+
+    INSERT INTO auth.sessions (id, user_id) VALUES (c_sb, c_r1);
+    PERFORM pg_temp.bg_session(c_r1, c_sb::text);
+    SET LOCAL ROLE authenticated;
+    v_other := COALESCE(public.issue_report_token(), 'null');
+    RESET ROLE;
+    PERFORM pg_temp.bg_claims(c_r1);
+    SET LOCAL ROLE authenticated;
+    v_no_session := COALESCE(public.issue_report_token(), 'null');
+    RESET ROLE;
+    PERFORM pg_temp.bg_age_shift(c_r1, interval '20 minutes', interval '11 minutes');
+    PERFORM pg_temp.bg_session(c_r1, c_sa::text);
+    SET LOCAL ROLE authenticated;
+    v_stale := COALESCE(public.issue_report_token(), 'null');
+    UPDATE public.profiles SET on_shift = false WHERE id = c_r1;
+    v_off := COALESCE(public.issue_report_token(), 'null');
+    RESET ROLE;
+
+    v_ok := v_token ~ '^[0-9a-f]{64}$' AND v_hashed AND v_leak = 0
+      AND v_other = 'null' AND v_no_session = 'null' AND v_stale = 'null' AND v_off = 'null';
+    -- Never print a token, not even one that is rolled back.
+    v_msg := format('issued=%s hashed=%s stored as is=%s refused: other session=%s no session=%s stale=%s off=%s',
+      v_token IS NOT NULL, v_hashed, v_leak,
+      v_other = 'null', v_no_session = 'null', v_stale = 'null', v_off = 'null');
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('T01', 'a token is issued only to the session with the active shift, and only its hash is stored', 'issued and hashed; refused four times', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text; v_token text; v_answers text[] := ARRAY[]::text[];
+  v_r1 text; v_r2 text; v_fresh boolean;
+  c_r1 constant uuid := '99999999-0000-4000-8000-000000000002';
+  c_r2 constant uuid := '99999999-0000-4000-8000-000000000003';
+BEGIN
+  BEGIN
+    PERFORM pg_temp.bg_fixture();
+    v_token := pg_temp.bg_token(c_r1, '99999999-0000-4000-8000-0000000000a1');
+    PERFORM pg_temp.bg_age_shift(c_r1, interval '20 minutes', interval '9 minutes');
+    v_answers := v_answers || pg_temp.bg_report_location(v_token, 0.003, 0.002);
+    v_r1 := pg_temp.bg_where(c_r1);
+    v_r2 := pg_temp.bg_where(c_r2);
+    SELECT rl.updated_at = now() INTO v_fresh
+    FROM public.recycler_locations AS rl WHERE rl.user_id = c_r1;
+    v_ok := v_answers = ARRAY['ok'] AND v_r1 = '0.003 0.002' AND v_r2 = '0.004 0.004' AND v_fresh;
+    v_msg := format('answer=%s R1=[%s] R2=[%s] stamped=%s', v_answers, v_r1, v_r2, v_fresh);
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('T02', 'report_location stores the location of the token''s owner only', 'ok; R1 moved (FAKE), R2 untouched', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text; v_t1 text; v_t2 text; v_answers text[] := ARRAY[]::text[];
+  v_r1 text; v_r2 text;
+  c_r1 constant uuid := '99999999-0000-4000-8000-000000000002';
+  c_r2 constant uuid := '99999999-0000-4000-8000-000000000003';
+BEGIN
+  BEGIN
+    PERFORM pg_temp.bg_fixture();
+    v_t1 := pg_temp.bg_token(c_r1, '99999999-0000-4000-8000-0000000000a1');
+    v_t2 := pg_temp.bg_token(c_r2, '99999999-0000-4000-8000-0000000000a2');
+    UPDATE public.profiles SET on_shift = false WHERE id = c_r1;
+    -- R1's token gives nothing while R2 is on shift, and R2's still works.
+    v_answers := v_answers || pg_temp.bg_report_location(v_t1, 0.003, 0.002);
+    v_r1 := pg_temp.bg_where(c_r1);
+    v_r2 := pg_temp.bg_where(c_r2);
+    v_answers := v_answers || pg_temp.bg_report_location(v_t2, 0.003, 0.002);
+    v_ok := v_t1 <> v_t2 AND v_answers = ARRAY['ended', 'ok']
+      AND v_r1 = 'none' AND v_r2 = '0.004 0.004' AND pg_temp.bg_where(c_r2) = '0.003 0.002';
+    v_msg := format('answers=%s after R1''s token: R1=[%s] R2=[%s]', v_answers, v_r1, v_r2);
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('T03', 'a token never serves another recycler', 'R1''s ended, R2''s ok; R2 untouched by R1''s', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text; v_case text; v_token text;
+  v_before text; v_after text; v_results text[] := ARRAY[]::text[]; v_locations integer := 0; v_n integer;
+  c_r1 constant uuid := '99999999-0000-4000-8000-000000000002';
+  c_sa constant uuid := '99999999-0000-4000-8000-0000000000a1';
+  c_sb constant uuid := '99999999-0000-4000-8000-0000000000b1';
+BEGIN
+  BEGIN
+    INSERT INTO auth.sessions (id, user_id) VALUES (c_sb, c_r1);
+    FOREACH v_case IN ARRAY ARRAY[
+      'turned off', 'off and on again', 'swept as stale', 'stale, not swept yet',
+      'on in another session', 'signed out', 'session expired'
+    ] LOOP
+      PERFORM pg_temp.bg_fixture();
+      v_token := pg_temp.bg_token(c_r1, c_sa);
+      v_before := pg_temp.bg_report_location(v_token);
+      PERFORM pg_temp.bg_session(c_r1, c_sa::text);
+      CASE v_case
+        WHEN 'turned off' THEN
+          UPDATE public.profiles SET on_shift = false WHERE id = c_r1;
+        WHEN 'off and on again' THEN
+          UPDATE public.profiles SET on_shift = false WHERE id = c_r1;
+          UPDATE public.profiles SET on_shift = true WHERE id = c_r1;
+        WHEN 'swept as stale' THEN
+          PERFORM pg_temp.bg_age_shift(c_r1, interval '20 minutes', interval '11 minutes');
+          PERFORM public.process_expired_offers();
+        WHEN 'stale, not swept yet' THEN
+          PERFORM pg_temp.bg_age_shift(c_r1, interval '20 minutes', interval '11 minutes');
+        WHEN 'on in another session' THEN
+          PERFORM pg_temp.bg_session(c_r1, c_sb::text);
+          UPDATE public.profiles SET on_shift = true WHERE id = c_r1;
+        WHEN 'signed out' THEN
+          DELETE FROM auth.sessions WHERE id = c_sa;
+        WHEN 'session expired' THEN
+          UPDATE auth.sessions SET not_after = now() - interval '1 minute' WHERE id = c_sa;
+      END CASE;
+      DELETE FROM public.recycler_locations WHERE user_id = c_r1 AND v_case <> 'stale, not swept yet';
+      v_after := pg_temp.bg_report_location(v_token, 0.003, 0.002);
+      SELECT count(*) INTO v_n FROM public.recycler_locations AS rl
+      WHERE rl.user_id = c_r1 AND rl.updated_at = now();
+      v_locations := v_locations + v_n;
+      v_results := v_results || format('%s: %s>%s', v_case, v_before, v_after);
+      UPDATE auth.sessions SET not_after = NULL WHERE id = c_sa;
+    END LOOP;
+    v_ok := v_locations = 0 AND cardinality(v_results) = 7
+      AND NOT EXISTS (SELECT 1 FROM unnest(v_results) AS r (line) WHERE r.line NOT LIKE '%: ok>ended');
+    v_msg := format('%s; locations stored=%s', array_to_string(v_results, ', '), v_locations);
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('T04', 'a token does not outlive its shift or its login session', 'ok>ended seven times, nothing stored', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text; v_first text; v_second text; v_rows integer;
+  v_answers text[] := ARRAY[]::text[];
+  c_r1 constant uuid := '99999999-0000-4000-8000-000000000002';
+  c_sa constant uuid := '99999999-0000-4000-8000-0000000000a1';
+BEGIN
+  BEGIN
+    PERFORM pg_temp.bg_fixture();
+    v_first := pg_temp.bg_token(c_r1, c_sa);
+    v_answers := v_answers || pg_temp.bg_report_location(v_first, 0.003, 0.002);
+    PERFORM pg_temp.bg_session(c_r1, c_sa::text);
+    SET LOCAL ROLE authenticated;
+    v_second := public.issue_report_token();
+    RESET ROLE;
+    v_answers := v_answers || pg_temp.bg_report_location(v_first);
+    -- The new token does not reset the frequency limit.
+    v_answers := v_answers || pg_temp.bg_report_location(v_second, 0.003, 0.002);
+    SELECT count(*) INTO v_rows FROM public.shift_report_tokens WHERE user_id = c_r1;
+    v_ok := v_answers = ARRAY['ok', 'ended', 'too_soon'] AND v_rows = 1;
+    v_msg := format('answers=%s rows=%s', v_answers, v_rows);
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('T05', 'one token per recycler: a new one replaces the earlier one', 'ok, ended, too_soon; 1 row', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text; v_token text; v_answers text[] := ARRAY[]::text[];
+  v_where text;
+  c_r1 constant uuid := '99999999-0000-4000-8000-000000000002';
+BEGIN
+  BEGIN
+    PERFORM pg_temp.bg_fixture();
+    v_token := pg_temp.bg_token(c_r1, '99999999-0000-4000-8000-0000000000a1');
+    v_answers := v_answers || pg_temp.bg_report_location(v_token, 90.1, 0);
+    v_answers := v_answers || pg_temp.bg_report_location(v_token, 0, -180.1);
+    v_answers := v_answers || pg_temp.bg_report_location(v_token, 'NaN', 0);
+    v_answers := v_answers || pg_temp.bg_report_location(v_token, 0, 'Infinity');
+    v_answers := v_answers || pg_temp.bg_report_location(v_token, 0, NULL);
+    v_answers := v_answers || pg_temp.bg_report_location(v_token);
+    v_where := pg_temp.bg_where(c_r1);
+    v_ok := v_answers = ARRAY['invalid', 'invalid', 'invalid', 'invalid', 'invalid', 'ok']
+      AND v_where = '0.002 0.002';
+    v_msg := format('answers=%s R1=[%s]', v_answers, v_where);
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('T06', 'coordinates out of range are not stored; without any, it only answers', 'invalid five times, ok; location unchanged', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text; v_token text; v_answers text[] := ARRAY[]::text[];
+  v_kept text; v_moved text;
+  c_r1 constant uuid := '99999999-0000-4000-8000-000000000002';
+BEGIN
+  BEGIN
+    PERFORM pg_temp.bg_fixture();
+    v_token := pg_temp.bg_token(c_r1, '99999999-0000-4000-8000-0000000000a1');
+    v_answers := v_answers || pg_temp.bg_report_location(v_token, 0.003, 0.002);
+    v_answers := v_answers || pg_temp.bg_report_location(v_token, 0.005, 0.005);
+    v_kept := pg_temp.bg_where(c_r1);
+    UPDATE public.shift_report_tokens
+    SET last_reported_at = last_reported_at - public.min_report_interval()
+    WHERE user_id = c_r1;
+    v_answers := v_answers || pg_temp.bg_report_location(v_token, 0.005, 0.005);
+    v_moved := pg_temp.bg_where(c_r1);
+    v_ok := v_answers = ARRAY['ok', 'too_soon', 'ok'] AND v_kept = '0.003 0.002'
+      AND v_moved = '0.005 0.005' AND public.min_report_interval() = interval '10 seconds';
+    v_msg := format('answers=%s kept=[%s] moved=[%s]', v_answers, v_kept, v_moved);
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('T07', 'at most one location is stored every 10 seconds', 'ok, too_soon, ok', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text; v_answers text[] := ARRAY[]::text[]; v_token text; v_guess text;
+  c_r1 constant uuid := '99999999-0000-4000-8000-000000000002';
+BEGIN
+  BEGIN
+    PERFORM pg_temp.bg_fixture();
+    v_token := pg_temp.bg_token(c_r1, '99999999-0000-4000-8000-0000000000a1');
+    FOREACH v_guess IN ARRAY ARRAY[
+      NULL, '', repeat('0', 64), upper(v_token) || ' ', c_r1::text,
+      encode(sha256(convert_to(v_token, 'UTF8')), 'hex')
+    ] LOOP
+      v_answers := v_answers || pg_temp.bg_report_location(v_guess, 0.003, 0.002);
+    END LOOP;
+    v_ok := v_answers = array_fill('ended'::text, ARRAY[6]) AND pg_temp.bg_where(c_r1) = '0.002 0.002';
+    v_msg := format('answers=%s', v_answers);
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('T08', 'a missing, wrong, or already hashed token gives nothing away', 'ended six times, without an error', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text;
+  v_uid uuid; v_states text[] := ARRAY[]::text[];
+BEGIN
+  BEGIN
+    FOREACH v_uid IN ARRAY ARRAY['99999999-0000-4000-8000-000000000001', '99999999-0000-4000-8000-0000000000ff']::uuid[] LOOP
+      PERFORM pg_temp.bg_session(v_uid, 'session-a');
+      SET LOCAL ROLE authenticated;
+      BEGIN
+        PERFORM public.issue_report_token();
+        v_states := v_states || 'no error'::text;
+      EXCEPTION WHEN OTHERS THEN
+        v_states := v_states || SQLSTATE;
+      END;
+      RESET ROLE;
+    END LOOP;
+    v_ok := v_states = ARRAY['42501', '42501'];
+    v_msg := format('states=%s', v_states);
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('G11', 'only recyclers can ask for a report token', 'ERROR 42501 twice (kitchen, user without a profile)', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text; v_anon text; v_open text;
+BEGIN
+  BEGIN
+    -- Everything anon can call, read, or write in public.
+    SELECT string_agg(x.object, ', ')
+    INTO v_anon
+    FROM (
+      SELECT f.proname::text AS object
+      FROM pg_catalog.pg_proc AS f
+      WHERE f.pronamespace = 'public'::regnamespace
+        AND f.prorettype NOT IN ('trigger'::regtype, 'event_trigger'::regtype)
+        AND has_function_privilege('anon', f.oid, 'EXECUTE')
+      UNION ALL
+      SELECT c.relname::text
+      FROM pg_catalog.pg_class AS c
+      WHERE c.relnamespace = 'public'::regnamespace
+        AND c.relkind IN ('r', 'p', 'v', 'm', 'f')
+        AND (
+          has_table_privilege('anon', c.oid, 'SELECT, INSERT, UPDATE, DELETE')
+          OR has_any_column_privilege('anon', c.oid, 'SELECT, INSERT, UPDATE')
+        )
+    ) AS x;
+    SELECT string_agg(x.object, ', ')
+    INTO v_open
+    FROM (
+      SELECT f.object
+      FROM unnest(ARRAY[
+        'public.report_location(text, double precision, double precision)',
+        'public.shift_session_is_live(uuid, text)',
+        'public.min_report_interval()'
+      ]) AS f (object)
+      WHERE has_function_privilege('authenticated', f.object, 'EXECUTE')
+      UNION ALL
+      SELECT 'shift_report_tokens'
+      WHERE has_table_privilege('authenticated', 'public.shift_report_tokens', 'SELECT, INSERT, UPDATE, DELETE')
+        OR has_any_column_privilege('authenticated', 'public.shift_report_tokens', 'SELECT, INSERT, UPDATE')
+    ) AS x;
+    v_ok := v_anon = 'report_location' AND v_open IS NULL;
+    v_msg := format('anon: %s; signed-in users: %s', COALESCE(v_anon, 'none'), COALESCE(v_open, 'none'));
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('G12', 'anon reaches report_location and nothing else; nobody reads the tokens', 'anon: report_location; signed-in users: none', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+-- ============================================================================
+-- 14. Result table (must stay the last statement)
 -- ============================================================================
 SELECT
   r.id,
