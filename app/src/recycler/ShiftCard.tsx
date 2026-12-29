@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { isNativeApp } from '../lib/platform';
 import { canRetryLocation, shiftNotice } from './shiftRules';
 import type { useShift } from './useShift';
 
@@ -36,7 +37,19 @@ export function ShiftCard({
         <div className="privacy">
           <p>Usamos tu ubicación para ofrecerte recolecciones cercanas:</p>
           <ul>
-            <li>Solo mientras estás en turno y con la app abierta.</li>
+            {isNativeApp ? (
+              <>
+                <li>
+                  Solo mientras estás en turno, también con la app minimizada o la pantalla
+                  apagada.
+                </li>
+                <li>Mientras se comparte verás una notificación.</li>
+                <li>Si cierras la app desde las recientes, deja de compartirse.</li>
+                <li>Se guarda en servidores fuera del Ecuador (Estados Unidos).</li>
+              </>
+            ) : (
+              <li>Solo mientras estás en turno y con la app abierta.</li>
+            )}
             <li>Se borra cuando terminas tu turno.</li>
             <li>El turno se apaga si pasan 10 minutos sin recibir tu ubicación.</li>
             <li>Las cocinas y otras recicladoras no ven tu posición exacta.</li>
@@ -46,7 +59,11 @@ export function ShiftCard({
 
       {!onShift && explaining && (
         <>
-          <p>Tu navegador te pedirá permiso para usar la ubicación.</p>
+          <p>
+            {isNativeApp
+              ? 'Tu teléfono te pedirá permiso para la ubicación y las notificaciones.'
+              : 'Tu navegador te pedirá permiso para usar la ubicación.'}
+          </p>
           <div className="offer-actions">
             <button
               type="button"

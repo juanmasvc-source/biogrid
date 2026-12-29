@@ -124,7 +124,7 @@ Without them the workflow fails and names what is missing. It also refuses a sec
 2. Open the APK on the phone and allow installing from that source.
 3. A new APK may be signed with a different debug key. If Android refuses to update, uninstall the app first and sign in again.
 
-The app does not update itself. It uses the phone's real GPS, so a fake bin must be near the phone (section 4). Trials: `docs/TEST-MATRIX.md`, section 6, trial 10.
+The app does not update itself. It uses the phone's real GPS, so a fake bin must be near the phone (section 4). Trials: `docs/TEST-MATRIX.md`, section 6, trials 10 and 12.
 
 ## 9. Sources (Cloudflare documentation, read on 2026-12-23; Capacitor documentation, [capacitorjs.com/docs](https://capacitorjs.com/docs/getting-started), read on 2026-12-28)
 

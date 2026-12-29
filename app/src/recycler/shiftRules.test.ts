@@ -29,6 +29,23 @@ describe('shiftNotice', () => {
   );
 });
 
+describe('shiftNotice in the Android app', () => {
+  it('says that sharing goes on while minimized', () => {
+    expect(shiftNotice(true, 'shared', true)?.text).toContain('minimizada');
+  });
+
+  it('sends to the phone settings, not the browser, when location is denied', () => {
+    expect(shiftNotice(true, 'denied', true)?.text).toContain('Ajustes > Aplicaciones');
+  });
+
+  it('warns that without notifications it only shares on screen', () => {
+    const notice = shiftNotice(true, 'foreground_only', true);
+    expect(notice).toMatchObject({ tone: 'warn' });
+    expect(notice?.text).toContain('solo con BioGrid abierto');
+    expect(canRetryLocation('foreground_only')).toBe(true);
+  });
+});
+
 describe('parseLatLon', () => {
   it('reads latitude first', () => {
     expect(parseLatLon('0.0020, 0.0030')).toEqual({ latitude: 0.002, longitude: 0.003 });

@@ -76,10 +76,25 @@ jobs:
           apk=app/build/outputs/apk/debug/app-debug.apk
           aapt2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
           permissions=$("$aapt2" dump permissions "$apk")
-          for name in CAMERA ACCESS_COARSE_LOCATION ACCESS_FINE_LOCATION VIBRATE; do
+          for name in CAMERA ACCESS_COARSE_LOCATION ACCESS_FINE_LOCATION VIBRATE \
+            FOREGROUND_SERVICE FOREGROUND_SERVICE_LOCATION POST_NOTIFICATIONS WAKE_LOCK; do
             grep -q "android.permission.$name'" <<<"$permissions" ||
               { echo "::error::The APK lacks the $name permission."; exit 1; }
           done
+          if grep -q "android.permission.ACCESS_BACKGROUND_LOCATION" <<<"$permissions"; then
+            echo "::error::The APK asks for ACCESS_BACKGROUND_LOCATION."
+            exit 1
+          fi
+          manifest=$("$aapt2" dump xmltree --file AndroidManifest.xml "$apk")
+          if ! grep -A4 'BackgroundGeolocationService' <<<"$manifest" | grep -q 'exported(0x01010010)=false'; then
+            echo "::error::The location service is exported."
+            exit 1
+          fi
+          if ! unzip -p "$apk" assets/capacitor.config.json | jq -e \
+            '.loggingBehavior == "none" and .android.useLegacyBridge and .plugins.CapacitorHttp.enabled' >/dev/null; then
+            echo "::error::The APK config lacks the background location settings (ADR-0007)."
+            exit 1
+          fi
           if unzip -l "$apk" | grep -q 'assets/public/sw.js'; then
             echo "::error::The APK carries a service worker."
             exit 1

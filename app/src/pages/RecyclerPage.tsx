@@ -122,7 +122,10 @@ function RecyclerHome({ profile }: { profile: Profile }) {
 
         <ShiftCard shift={shift} onEndShift={() => void endShift()} />
 
-        {shift.onShift && shift.location === 'shared' && !offer && !failed && (
+        {shift.onShift &&
+          (shift.location === 'shared' || shift.location === 'foreground_only') &&
+          !offer &&
+          !failed && (
           <p className="hint">
             {pickups.length > 0
               ? 'Recibirás nuevas ofertas cuando termines esta recolección.'

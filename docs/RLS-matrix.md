@@ -152,7 +152,7 @@ All use `SET search_path = ''` and `SECURITY DEFINER`, with `REVOKE ALL FROM PUB
 
 New events: `waiting_for_recycler`, `pickup_deadline_passed` (no actor), `pickup_released`, and `offer_closed:shift_ended` (the recycler). A request that returns to `pending_offer` is logged without an actor.
 
-## 6. Changes in `0014` (`ADR-0006`; applied in `biogrid-dev`, pending in production)
+## 6. Changes in `0014` (`ADR-0006`; applied in `biogrid-dev`, and in production on 2026-12-29)
 
 | Object | `GRANT EXECUTE` | Caller check | Change |
 | --- | --- | --- | --- |
