@@ -10,16 +10,16 @@ Covers dispatch, collection, and weighing with migrations `0012` and `0013` (`AD
 > - Also confirmed by the maintainer on 2026-12-28, on a real Android phone: the new offer sound and vibration, and the "Actualizar" notice.
 > - Confirmed by the maintainer on 2026-12-28, with the Android test APK: icon, sign-in, location, offer with sound and vibration, QR scan with the camera, the map, the Back button, and the header. **Failed:** the shift turned on by itself after signing in (section 8).
 > - Confirmed by the maintainer on 2026-12-28: `0014` applied in `biogrid-dev`, and `run_all_checks.sql` there gave **97 rows, all `PASS`**.
-> - **Not run yet:** the line added afterwards that resets Bin Alpha's location inside each check.
-> - **`0015` is not applied anywhere.** Its checks (`T01`–`T08`, `G11`, `G12`) and the 97 earlier rows passed on 2026-12-29 on a local temporary Postgres 19 with PostGIS and stand-ins for Supabase's `auth` schema, not in `biogrid-dev`.
-> - **Not tested yet:** anything on an iPhone, and the native background location (section 9) on any phone or emulator.
+> - Confirmed by the maintainer on 2026-12-29: `0015` applied in `biogrid-dev`, and `run_all_checks.sql` there gave **107 rows, all `PASS`**. `0015` is **not applied in production**.
+> - Confirmed by the maintainer on 2026-12-29, on a real phone: the native background location (trials 12 and 13).
+> - **Not tested yet:** anything on an iPhone, the parts of trial 12 marked as not reported, and two real sessions racing on `0015`.
 
 ## How to read "Verified by"
 
 | Mark | Meaning | Status |
 | --- | --- | --- |
 | `V:file` | Automated test in `app/src/**/file.test.ts(x)` | **Run, passes** |
-| `S:id` | Check in `supabase/tests/run_all_checks.sql` | **Run in `biogrid-dev`, all `PASS`**, except `T01`–`T08`, `G11` and `G12` (see above) |
+| `S:id` | Check in `supabase/tests/run_all_checks.sql` | **Run in `biogrid-dev`, all `PASS`** |
 | `J:File` | Unit test of the native requests (`app/android/app/src/test/`), without a phone | **Run by the APK workflow, passes** |
 | `C` | Code review only | Read, not run |
 | `M:n` | Manual trial in section 6 | See the result of each trial |
@@ -148,8 +148,9 @@ Results confirmed by the maintainer on 2026-12-23, except trials 4 and 9 (2026-1
 9. **Camera scan** (passed on Android; iPhone not tested)**:** collect an accepted pickup by scanning the bin QR with a real phone.
 10. **Android app** (passed on 2026-12-28 except the shift turned on by itself after sign-in)**:** install the test APK (`docs/DEPLOY.md`, section 8). Sign in; turn the shift on and allow location; receive an offer and check sound and vibration (tap "Activar sonido y vibración" if it appears); collect by scanning the QR and allow the camera; try "Abrir en el mapa" and the Back button; and check that the header is not hidden under the status bar.
 11. **Shift lifecycle** (**not tested**)**:** (a) turn the shift on, close the app without signing out, sign in again: off. (b) Turn it on, kill the app, reopen within 10 minutes: on, with "Tu turno sigue activo". (c) Same, reopen after 11 minutes: off, with a notice. (d) Turn the GPS off with the app open for 11 minutes: the shift turns off. (e) Turn it on in a second device: the first one shows off. (f) Repeat (b) with an accepted pickup after 11 minutes: the pickup is still there.
-12. **Background location** (the first design failed (b) and (c) on 2026-12-29; **the native design is not tested**; it needs `0015` in `biogrid-dev` and the new APK, `docs/DEPLOY.md`, section 8). Watch the time of the fake recycler's row in `recycler_locations` in the `biogrid-dev` table editor (the time only; never copy the coordinates anywhere): it must never fall more than 60 s behind. (a) Turn the shift on and allow location and notifications: the notification appears. (b) Minimize for 10 minutes. (c) Lock the screen and leave the phone still for 10 minutes. (d) Turn the shift off: the notification goes and the row is deleted. (e) Sign out while on shift. (f) Close from recents: the notification goes; reopen within 10 minutes: shared again. (g) Airplane mode for 2 minutes, then off; and once for 11 minutes. (h) GPS off for 2 minutes, then on. (i) Deny notifications: the warning, and no updates while minimized. (j) Leave it on shift over an hour, minimized, so the access token is renewed. (k) Turn the shift off from the SQL editor while minimized: the notification goes within a minute. (l) While minimized, sign in as the same recycler on another device: the notification goes within a minute.
-13. **Background diagnostics** (temporary card on the recycler screen of the Android app, `ADR-0007`). It found the cause of the first failure on 2026-12-29. Now it counts the native service (**not tested**). With the shift on, tap "Reiniciar contadores", lock the screen for 10 minutes without touching the phone, unlock, and note the card within a few seconds. Expect about 20 ticks, positions, and successful uploads, the last of each less than 45 s before the return. Few ticks: Android stopped our process. "Sin posición": Android gives no position. Failed uploads: see the code (`HTTP 404` means that `0015` is missing). Repeat on the home screen.
+12. **Background location** (**passed with the native design on 2026-12-29**, reported by the maintainer: (a) to (h), (j), and (l); how long airplane mode and GPS were off was not said. **Not reported:** (i) and (k). The first design had failed (b) and (c) that day. It needs `0015` in `biogrid-dev`). Watch the time of the fake recycler's row in `recycler_locations` in the `biogrid-dev` table editor (the time only; never copy the coordinates anywhere): it must never fall more than 60 s behind. (a) Turn the shift on and allow location and notifications: the notification appears. (b) Minimize for 10 minutes. (c) Lock the screen and leave the phone still for 10 minutes. (d) Turn the shift off: the notification goes and the row is deleted. (e) Sign out while on shift. (f) Close from recents: the notification goes; reopen within 10 minutes: shared again. (g) Airplane mode for 2 minutes, then off; and once for 11 minutes. (h) GPS off for 2 minutes, then on. (i) Deny notifications: the warning, and no updates while minimized. (j) Leave it on shift over an hour, minimized, so the access token is renewed. (k) Turn the shift off from the SQL editor while minimized: the notification goes within a minute. (l) While minimized, sign in as the same recycler on another device: the notification goes within a minute.
+13. **Background diagnostics** (passed on 2026-12-29: 21 of 21 uploads with the phone locked for 10 minutes; **the card was removed afterwards**). A temporary card counted what happened while the app was hidden. It found the cause of the first failure and confirmed the second design (`ADR-0007`).
+14. **Offer while minimized** (passed on 2026-12-29, reported by the maintainer)**:** with the shift on and the app minimized, the recycler receives an offer. There is still no notification of it (part 3, FCM).
 
 ## 7. Findings of the review
 
@@ -208,8 +209,8 @@ Written before the code, on 2026-12-29. It states what should happen; "Verified 
 | B04 | Shift turned off without internet | The server does not get it: the shift stays on, sharing goes on, and the screen says the change failed | `V:useShift` |
 | B05 | Sign out | Sharing stops at the tap, before the server answers | `V:AuthProvider` `M:12` |
 | B06 | The server turns the shift off (stale, another device, by hand) | The next report (30 s) is answered `ended`: the service and its notification stop, also with the app hidden. The screen says why on return | `S:T04` `J:ReportApi` `V:useShift` `V:backgroundSharing` `M:12` |
-| B07 | App minimized (Home, another app) | A location at least every 60 s, also after 5 minutes | `C` `M:12`; the first design failed (2026-12-29), **the native one is not tested** |
-| B08 | Screen off or locked | As B07 | `C` `M:12`; as B07 |
+| B07 | App minimized (Home, another app) | A location at least every 60 s, also after 5 minutes | `M:12` `M:13` (passed 2026-12-29; the first design had failed) |
+| B08 | Screen off or locked | As B07 | `M:12` `M:13` (passed 2026-12-29) |
 | B09 | Phone lying still | As B07: the app asks for the position every 30 s, whether or not it moved | `C` `M:12` |
 | B10 | App closed from recents | Sharing and notification stop. No offers after 3 min; the shift ends after 10 min. Reopening before that shares again | `C` `S:S05` `M:12` |
 | B11 | Android or the maker's battery saver kills the app | As B10 | `C` |
@@ -226,7 +227,7 @@ Written before the code, on 2026-12-29. It states what should happen; "Verified 
 | B22 | Phone restarted or new APK installed | Sharing does not start by itself; as B10 | `C` |
 | B23 | Accepted pickup, shift turned off | Sharing stops; the pickup stays and the QR still works | `S:S02` `V:leaveShift` |
 | B24 | The web view is reloaded while sharing | The service left behind is stopped before anything else | `V:backgroundSharing` |
-| B25 | Offer while the app is minimized | The phone stays eligible, but **there is no notification until part 3**: an unseen offer expires in 30 s and goes to the next recycler | `C` |
+| B25 | Offer while the app is minimized | The phone stays eligible, but **there is no notification until part 3**: an unseen offer expires in 30 s and goes to the next recycler | `M:14`; the expiry `S:D12` |
 | B26 | A request hangs (weak signal, stalled DNS) | Given up after 20 s; the next report goes on | `J:ReportApi` `C` |
 | B27 | Someone gets a report token | It writes one recycler's location, during that shift only. It reads nothing | `S:T02` `S:T03` `S:T04` `S:G12` |
 | B28 | Android discards the hidden screen but not the app | Sharing goes on, with its notification. Opening the app starts it again | `C` |

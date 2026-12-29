@@ -124,7 +124,7 @@ Without them the workflow fails and names what is missing. It also refuses a sec
 2. Open the APK on the phone and allow installing from that source.
 3. A new APK may be signed with a different debug key. If Android refuses to update, uninstall the app first and sign in again.
 
-**Database:** the version with the native location service needs `0015` in `biogrid-dev`; without it, no location is sent.
+**Database:** the version with the native location service needs `0015` in the database it points to; without it, no location is sent. It is applied in `biogrid-dev` (2026-12-29) and **pending in production**.
 
 The app does not update itself. It uses the phone's real GPS, so a fake bin must be near the phone (section 4). Trials: `docs/TEST-MATRIX.md`, section 6, trials 10 and 12.
 

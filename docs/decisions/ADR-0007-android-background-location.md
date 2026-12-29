@@ -1,6 +1,6 @@
 # ADR-0007: Background Location in the Android App
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-29, by the maintainer, after the trial on a real phone)
 - **Date:** 2026-12-29
 - **Implements:** [ADR-0005](ADR-0005-native-android-app-capacitor.md), part 2
 
@@ -48,7 +48,7 @@ Removed with the first design: `@capacitor-community/background-geolocation`, `C
 - More native code of our own to maintain. The request logic (`ReportApi`) has unit tests that run in the APK workflow; the service itself can only be tried on a phone.
 - **`anon` gets its first access to the database:** `USAGE` on schema `public` and `EXECUTE` on one function. `0015` refuses to apply if `anon` could reach anything else, but a future function created without `REVOKE ... FROM PUBLIC` would be open to `anon`; check `G12` would show it.
 - Anyone can call `report_location()` with made-up tokens. Guessing one is not feasible and the answer is always `ended`, but the calls themselves are not limited by us.
-- The new app version needs `0015`. Without it, the screen says that the location could not be sent, and the diagnostic shows `HTTP 404`.
+- The new app version needs `0015`. Without it, the screen says that the location could not be sent. Applied in `biogrid-dev` on 2026-12-29; **not yet in production**.
 - If the process that draws the web page is killed while hidden, Capacitor lets the whole app close, and sharing stops with it. Not seen so far.
 - The privacy text in the Android app changed. It is not the signed consent that `GAP-021` asks for.
 - Depends on Google Play services for location.
@@ -66,6 +66,8 @@ Removed with the first design: `@capacitor-community/background-geolocation`, `C
 
 So neither Android's location nor the maker's battery saver was the cause. The upload, and the 20 s deadline that should have ended it, both depended on the suspended web view. The same symptom is reported in plugin [#89](https://github.com/capacitor-community/background-geolocation/issues/89) and [#114](https://github.com/capacitor-community/background-geolocation/issues/114), Capacitor [#6234](https://github.com/ionic-team/capacitor/issues/6234), and, after 1 minute, by [another app](https://github.com/NewspeedyNL/PidLane/issues/228).
 
-**Second design:** not tried on a phone yet (`docs/TEST-MATRIX.md`, trials 12 and 13). The first trial had the community plugin asking for positions all the time; now only our request every 30 s does, so whether Android keeps giving positions must be seen again.
+**Second design: passed.** Reported by the maintainer on 2026-12-29 on a real phone, with `0015` in `biogrid-dev` (107 checks, all `PASS`): a phone locked for 10 minutes (21 of 21 uploads), minimized for more than an hour, turning the shift off, closing from recents, airplane mode, GPS off, another device, signing out, and an offer received while minimized. So Android keeps giving positions with only our request every 30 s.
 
-The diagnostic card stays until that trial passes. It now counts what the native service does while the app is hidden. Then remove `recycler/DiagnosticsCard.tsx`, `ShiftDiagnostics.java`, and their uses.
+Not reported, so still open: denied notifications, a shift ended by hand from the SQL editor, battery use, and other phone makers.
+
+The temporary diagnostic (the card, `ShiftDiagnostics.java`, and the failure codes that only it used) was removed after this trial.
