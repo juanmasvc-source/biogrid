@@ -155,8 +155,11 @@ public class ReportApiTest {
 
     @Test
     public void saysWhenThereIsNoConnection() throws IOException {
-        server.close();
-        expect(Outcome.FAILED, "SIN_RED", api.report(0.0, 0.0));
+        // A port that nobody listens on any more.
+        ServerSocket unused = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"));
+        unused.close();
+        ReportApi offline = new ReportApi("http://127.0.0.1:" + unused.getLocalPort(), "anon-key", "access-token");
+        expect(Outcome.FAILED, "SIN_RED", offline.report(0.0, 0.0));
     }
 
     @Test(timeout = 8_000)
