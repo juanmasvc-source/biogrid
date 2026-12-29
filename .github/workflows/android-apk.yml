@@ -87,8 +87,8 @@ jobs:
           fi
           manifest=$("$aapt2" dump xmltree --file AndroidManifest.xml "$apk")
           service=$(grep -A6 'biogrid.ShiftLocationService' <<<"$manifest" || true)
-          # 0x8 is the "location" foreground service type.
-          for attribute in 'exported(0x01010010)=false' 'foregroundServiceType(0x01010599)=0x8\b' 'stopWithTask(0x0101036a)=true'; do
+          # 0x00000008 is the "location" foreground service type.
+          for attribute in 'exported(0x01010010)=false' 'foregroundServiceType(0x01010599)=0x00000008' 'stopWithTask(0x0101036a)=true'; do
             grep -q "$attribute" <<<"$service" ||
               { echo "::error::The location service lacks $attribute."; echo "$service"; exit 1; }
           done
