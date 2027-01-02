@@ -1,5 +1,6 @@
 package com.gridmakers.biogrid;
 
+import android.app.KeyguardManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -9,6 +10,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.media.AudioAttributes;
 import android.net.Uri;
+import android.os.PowerManager;
 import android.service.notification.StatusBarNotification;
 import androidx.core.app.NotificationCompat;
 import java.util.ArrayDeque;
@@ -73,20 +75,31 @@ final class OfferNotifications {
             .setAction(Intent.ACTION_MAIN)
             .addCategory(Intent.CATEGORY_LAUNCHER)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        Notification notification = new NotificationCompat.Builder(context, CHANNEL_ID)
+        PendingIntent openOffer = PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE);
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_biogrid)
             .setColor(0xFF0F8A4C)
             .setContentTitle(context.getString(R.string.offer_title))
             .setContentText(context.getString(R.string.offer_text))
-            .setContentIntent(PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE))
+            .setContentIntent(openOffer)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setAutoCancel(true)
-            .setTimeoutAfter(openForMs)
-            .build();
+            .setTimeoutAfter(openForMs);
+        // Keeps the floating window on screen until the offer is over. Android only
+        // opens the activity by itself when the phone is locked or its screen is off,
+        // which would remove the notification behind the lock: never ask for it then.
+        if (isInUse(context)) builder.setFullScreenIntent(openOffer, true);
+        Notification notification = builder.build();
         // Repeats the sound and the vibration until it is opened or removed.
         notification.flags |= Notification.FLAG_INSISTENT;
         manager(context).notify(offerId, NOTIFICATION_ID, notification);
+    }
+
+    /** The screen is on and the phone is not locked. */
+    private static boolean isInUse(Context context) {
+        return context.getSystemService(PowerManager.class).isInteractive()
+            && !context.getSystemService(KeyguardManager.class).isKeyguardLocked();
     }
 
     /** The offer was answered, cancelled, or ran out. */

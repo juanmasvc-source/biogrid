@@ -99,7 +99,8 @@ jobs:
           aapt2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
           permissions=$("$aapt2" dump permissions "$apk")
           for name in CAMERA ACCESS_COARSE_LOCATION ACCESS_FINE_LOCATION VIBRATE \
-            FOREGROUND_SERVICE FOREGROUND_SERVICE_LOCATION POST_NOTIFICATIONS WAKE_LOCK; do
+            FOREGROUND_SERVICE FOREGROUND_SERVICE_LOCATION POST_NOTIFICATIONS WAKE_LOCK \
+            USE_FULL_SCREEN_INTENT; do
             grep -q "android.permission.$name'" <<<"$permissions" ||
               { echo "::error::The APK lacks the $name permission."; exit 1; }
           done
