@@ -3,12 +3,12 @@
 -- ============================================================================
 -- BioGrid automated SQL checks (RLS, dispatch, custody, reception).
 --
--- Prerequisites: migrations 0001-0004, 0006, 0007 and 0010-0018,
+-- Prerequisites: migrations 0001-0004, 0006, 0007 and 0010-0019,
 -- supabase/seed.sql, dev_setup.sql (0005 is not needed; 0008 does nothing
 -- without pg_cron).
 --
--- EXPECTED: 136 rows (133 check ids; R01 reports 4 rows, R01a-R01d). EVERY row
--- must PASS. U01-U08, G17 and G18 need 0018. C01-C08, G15 and G16 need 0017. N01-N07, G13 and G14 need 0016, and so do D01, D08, D09, D12, O02 and
+-- EXPECTED: 144 rows (141 check ids; R01 reports 4 rows, R01a-R01d). EVERY row
+-- must PASS. F01-F06, G19 and G20 need 0019. U01-U08, G17 and G18 need 0018. C01-C08, G15 and G16 need 0017. N01-N07, G13 and G14 need 0016, and so do D01, D08, D09, D12, O02 and
 -- S03 (60-second offers). T01-T08, G11 and G12 need 0015. S04-S11, G09, G10 and D19 need 0014. The W and L checks,
 -- S01-S03, R12, G07, G08 and D18 need 0012 and 0013. Without 0011, D13-D15 and D17 fail. Without 0010, O01-O05 fail.
 -- Without 0007, G06 fails. Without 0006, RLS checks fail with 42P17 (infinite
@@ -33,7 +33,8 @@
 --            and release, S = the shift (0012-0014), T = location reports with a
 --            shift token (0015), N = push notifications of offers (0016),
 --            C = contamination rejection at pickup (0017), U = unattended pickups for
---            the plant screen (0018).
+--            the plant screen (0018), F = late and repeated sends from the
+--            offline queue (0019).
 --
 -- Limitation: one session cannot test true concurrency. D03-D06 cover the
 -- "two recyclers" rule sequentially and through the unique index, and W01-W04
@@ -4535,7 +4536,350 @@ END;
 $t$;
 
 -- ============================================================================
--- 17. Result table (must stay the last statement)
+-- 17. F: late and repeated sends from the offline queue (0019)
+-- ============================================================================
+
+-- save_bin_state() for Bin Alpha as the fake kitchen: 'saved', or the reason.
+CREATE OR REPLACE FUNCTION pg_temp.bg_save(
+  p_level public.fill_level, p_clean boolean, p_base timestamptz, p_request uuid, p_change uuid,
+  OUT outcome text, OUT version timestamptz
+)
+LANGUAGE plpgsql
+AS $f$
+BEGIN
+  PERFORM pg_temp.bg_claims('99999999-0000-4000-8000-000000000001');
+  SET LOCAL ROLE authenticated;
+  SELECT s.outcome, s.version INTO outcome, version
+  FROM public.save_bin_state('22222222-2222-4222-8222-222222222201', p_level, p_clean, p_base, p_request, p_change) AS s;
+  RESET ROLE;
+  PERFORM pg_temp.bg_claims(NULL);
+END;
+$f$;
+
+-- collect_pickup() as one of the fake users.
+CREATE OR REPLACE FUNCTION pg_temp.bg_collect(p_uid uuid, p_request uuid, p_qr text)
+RETURNS text
+LANGUAGE plpgsql
+AS $f$
+DECLARE
+  v_answer text;
+BEGIN
+  PERFORM pg_temp.bg_claims(p_uid);
+  SET LOCAL ROLE authenticated;
+  v_answer := public.collect_pickup(p_request, p_qr);
+  RESET ROLE;
+  PERFORM pg_temp.bg_claims(NULL);
+  RETURN v_answer;
+END;
+$f$;
+
+-- Bin Alpha as the kitchen sees it: version and last request.
+CREATE OR REPLACE FUNCTION pg_temp.bg_seen(OUT version timestamptz, OUT request uuid)
+LANGUAGE sql
+AS $f$
+  SELECT b.updated_at, (
+    SELECT r.id FROM public.pickup_requests AS r WHERE r.bin_id = b.id ORDER BY r.created_at DESC LIMIT 1
+  )
+  FROM public.bins AS b WHERE b.id = '22222222-2222-4222-8222-222222222201';
+$f$;
+
+CREATE OR REPLACE FUNCTION pg_temp.bg_bin()
+RETURNS text
+LANGUAGE sql
+AS $f$
+  SELECT b.fill_level::text || ' ' || b.clean_confirmed::text
+  FROM public.bins AS b WHERE b.id = '22222222-2222-4222-8222-222222222201';
+$f$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text; v_seen record; v_a record; v_b record; v_c record; v_events integer;
+  c_one constant uuid := '77777777-0000-4000-8000-000000000001';
+  c_two constant uuid := '77777777-0000-4000-8000-000000000002';
+BEGIN
+  BEGIN
+    PERFORM pg_temp.bg_unattended_fixture();
+    v_seen := pg_temp.bg_seen();
+    v_a := pg_temp.bg_save('p75', false, v_seen.version, v_seen.request, c_one);
+    -- The reply was lost: the same send again.
+    v_b := pg_temp.bg_save('p75', false, v_seen.version, v_seen.request, c_one);
+    SELECT count(*) INTO v_events FROM public.events
+    WHERE entity_id = '22222222-2222-4222-8222-222222222201' AND type = 'fill_level_changed:p75' AND at = now();
+    -- The next change starts from the version of the first.
+    v_c := pg_temp.bg_save('p80_90', true, v_b.version, v_seen.request, c_two);
+    v_ok := v_a.outcome = 'saved' AND v_b.outcome = 'saved' AND v_a.version = v_b.version
+      AND v_events = 1 AND v_c.outcome = 'saved' AND v_c.version <> v_a.version
+      AND pg_temp.bg_bin() = 'p80_90 true' AND (pg_temp.bg_seen()).version = v_c.version;
+    v_msg := format('%s, %s (same version=%s), events=%s, next %s, bin %s', v_a.outcome, v_b.outcome, v_a.version = v_b.version, v_events, v_c.outcome, pg_temp.bg_bin());
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('F01', 'a bin change sent twice is saved once, and the next one continues from it', 'saved twice with one version and one event; then saved', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text; v_seen record; v_one record; v_steps text[] := ARRAY[]::text[];
+  c_bin constant uuid := '22222222-2222-4222-8222-222222222201';
+  c_one constant uuid := '77777777-0000-4000-8000-000000000001';
+  c_two constant uuid := '77777777-0000-4000-8000-000000000002';
+BEGIN
+  BEGIN
+    PERFORM pg_temp.bg_unattended_fixture();
+    v_seen := pg_temp.bg_seen();
+    -- An earlier app version, or another device, changes the bin directly.
+    PERFORM pg_temp.bg_claims('99999999-0000-4000-8000-000000000001');
+    SET LOCAL ROLE authenticated;
+    UPDATE public.bins SET fill_level = 'p50', clean_confirmed = false, updated_at = now() + interval '1 second' WHERE id = c_bin;
+    RESET ROLE;
+    v_steps := v_steps || ((pg_temp.bg_save('p80_90', true, v_seen.version, v_seen.request, c_one)).outcome || ' / ' || pg_temp.bg_bin());
+    -- Saved, then changed by someone else: repeating it does not undo that, and
+    -- its version is no base for the next change.
+    v_seen := pg_temp.bg_seen();
+    v_one := pg_temp.bg_save('p75', false, v_seen.version, v_seen.request, c_one);
+    UPDATE public.bins SET fill_level = 'empty', updated_at = now() + interval '2 seconds' WHERE id = c_bin;
+    v_one := pg_temp.bg_save('p75', false, v_seen.version, v_seen.request, c_one);
+    v_steps := v_steps || ('repeated ' || v_one.outcome || ' / ' || pg_temp.bg_bin());
+    v_steps := v_steps || ('next ' || (pg_temp.bg_save('p80_90', true, v_one.version, v_seen.request, c_two)).outcome || ' / ' || pg_temp.bg_bin());
+    v_msg := array_to_string(v_steps, '; ');
+    v_ok := v_msg = 'changed / p50 false; repeated saved / empty false; next changed / empty false';
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('F02', 'a late bin change never replaces a newer one', 'changed; the newer state stays every time', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+-- The bin row does not change when somebody asks, so the request counts too.
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text; v_seen record; v_a uuid; v_steps text[] := ARRAY[]::text[];
+  c_r1 constant uuid := '99999999-0000-4000-8000-000000000002';
+  c_one constant uuid := '77777777-0000-4000-8000-000000000001';
+BEGIN
+  BEGIN
+    PERFORM pg_temp.bg_unattended_fixture(true);
+    v_seen := pg_temp.bg_seen();
+    v_a := pg_temp.bg_new_request();
+    v_steps := v_steps || ('searching: ' || (pg_temp.bg_save('empty', false, v_seen.version, v_seen.request, c_one)).outcome);
+    PERFORM pg_temp.bg_claims(c_r1);
+    PERFORM public.accept_offer(pg_temp.bg_offer(v_a, 1));
+    v_steps := v_steps || ('accepted: ' || (pg_temp.bg_save('empty', false, v_seen.version, v_seen.request, c_one)).outcome);
+    PERFORM pg_temp.bg_collect(c_r1, v_a, 'FAKE-BIOGRID-BIN-001');
+    v_steps := v_steps || ('collected: ' || (pg_temp.bg_save('p80_90', true, v_seen.version, v_seen.request, c_one)).outcome || ' / ' || pg_temp.bg_bin());
+
+    PERFORM pg_temp.bg_unattended_fixture(true);
+    v_seen := pg_temp.bg_seen();
+    v_a := pg_temp.bg_new_request();
+    PERFORM pg_temp.bg_claims(c_r1);
+    PERFORM public.accept_offer(pg_temp.bg_offer(v_a, 1));
+    PERFORM public.reject_pickup(v_a, 'glass');
+    v_steps := v_steps || ('rejected: ' || (pg_temp.bg_save('p80_90', true, v_seen.version, v_seen.request, c_one)).outcome || ' / ' || pg_temp.bg_bin());
+
+    -- Asked from another device and nobody came: the bin row is untouched.
+    PERFORM pg_temp.bg_unattended_fixture();
+    v_seen := pg_temp.bg_seen();
+    PERFORM pg_temp.bg_new_request();
+    v_steps := v_steps || ('expired: ' || (pg_temp.bg_save('p50', false, v_seen.version, v_seen.request, c_one)).outcome || ' / ' || pg_temp.bg_bin());
+    v_seen := pg_temp.bg_seen();
+    v_steps := v_steps || ('seen: ' || (pg_temp.bg_save('p50', false, v_seen.version, v_seen.request, c_one)).outcome);
+
+    v_msg := array_to_string(v_steps, '; ');
+    v_ok := v_msg = 'searching: request_active; accepted: request_active; collected: collected / empty false; rejected: rejected / p80_90 false; expired: changed / p80_90 true; seen: saved';
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('F03', 'a request made meanwhile also counts as newer, and the answer says what happened', 'request_active twice, collected, rejected, changed; saved once it was seen', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text; v_a uuid; v_batches integer; v_events integer; v_steps text[] := ARRAY[]::text[];
+  c_r1 constant uuid := '99999999-0000-4000-8000-000000000002';
+BEGIN
+  BEGIN
+    PERFORM pg_temp.bg_unattended_fixture(true);
+    v_a := pg_temp.bg_new_request();
+    PERFORM pg_temp.bg_claims(c_r1);
+    PERFORM public.accept_offer(pg_temp.bg_offer(v_a, 1));
+    v_steps := v_steps || pg_temp.bg_collect(c_r1, v_a, 'not this bin');
+    v_steps := v_steps || pg_temp.bg_collect(c_r1, v_a, NULL);
+    v_steps := v_steps || pg_temp.bg_collect(c_r1, v_a, '  FAKE-BIOGRID-BIN-001 ');
+    v_steps := v_steps || pg_temp.bg_collect(c_r1, v_a, 'FAKE-BIOGRID-BIN-001');
+    -- Also off shift.
+    UPDATE public.profiles SET on_shift = false WHERE id = c_r1;
+    v_steps := v_steps || pg_temp.bg_collect(c_r1, v_a, 'FAKE-BIOGRID-BIN-001');
+    SELECT count(*) INTO v_batches FROM public.batches WHERE request_id = v_a;
+    SELECT count(*) INTO v_events FROM public.events AS e
+    JOIN public.batches AS b ON b.id = e.entity_id WHERE b.request_id = v_a AND e.type = 'batch_created';
+    v_msg := format('%s; batches=%s events=%s', array_to_string(v_steps, ', '), v_batches, v_events);
+    v_ok := v_msg = 'wrong_code, wrong_code, collected, collected, collected; batches=1 events=1';
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('F04', 'repeating a recorded QR code succeeds with a single batch', 'wrong_code twice, collected three times, 1 batch', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text; v_a uuid; v_steps text[] := ARRAY[]::text[];
+  c_r1 constant uuid := '99999999-0000-4000-8000-000000000002';
+  c_r2 constant uuid := '99999999-0000-4000-8000-000000000003';
+BEGIN
+  BEGIN
+    PERFORM pg_temp.bg_unattended_fixture(true);
+    UPDATE public.profiles SET on_shift = false WHERE id = c_r2;
+    v_a := pg_temp.bg_new_request();
+    PERFORM pg_temp.bg_claims(c_r1);
+    PERFORM public.accept_offer(pg_temp.bg_offer(v_a, 1));
+    PERFORM pg_temp.bg_pass('3 hours');
+    v_steps := v_steps || pg_temp.bg_collect(c_r1, v_a, 'FAKE-BIOGRID-BIN-001');
+    -- The sweep takes it away, and the same code arrives again.
+    PERFORM public.process_expired_offers();
+    v_steps := v_steps || pg_temp.bg_collect(c_r1, v_a, 'FAKE-BIOGRID-BIN-001');
+    v_msg := format('%s; batches=%s; bin %s', array_to_string(v_steps, ', '),
+      (SELECT count(*) FROM public.batches WHERE request_id = v_a), pg_temp.bg_bin());
+    v_ok := v_msg = 'overdue, not_active; batches=0; bin p80_90 true';
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('F05', 'a QR code that arrives after the deadline is refused, before and after the sweep', 'overdue, not_active, no batch', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text; v_a uuid; v_b uuid; v_steps text[] := ARRAY[]::text[];
+  c_r1 constant uuid := '99999999-0000-4000-8000-000000000002';
+  c_r2 constant uuid := '99999999-0000-4000-8000-000000000003';
+BEGIN
+  BEGIN
+    PERFORM pg_temp.bg_unattended_fixture(true);
+    UPDATE public.profiles SET on_shift = false WHERE id = c_r2;
+    v_a := pg_temp.bg_new_request();
+    PERFORM pg_temp.bg_claims(c_r1);
+    PERFORM public.accept_offer(pg_temp.bg_offer(v_a, 1));
+    v_steps := v_steps || ('other recycler ' || pg_temp.bg_collect(c_r2, v_a, 'FAKE-BIOGRID-BIN-001'));
+    PERFORM pg_temp.bg_collect(c_r1, v_a, 'FAKE-BIOGRID-BIN-001');
+    -- The same recycler accepts the same bin again, and the old code repeats.
+    PERFORM pg_temp.bg_pass('1 hour');
+    UPDATE public.bins SET fill_level = 'p80_90', clean_confirmed = true WHERE id = '22222222-2222-4222-8222-222222222201';
+    v_b := pg_temp.bg_new_request();
+    PERFORM pg_temp.bg_claims(c_r1);
+    PERFORM public.accept_offer(pg_temp.bg_offer(v_b, 1));
+    v_steps := v_steps || ('old code ' || pg_temp.bg_collect(c_r1, v_a, 'FAKE-BIOGRID-BIN-001'));
+    v_steps := v_steps || ('new pickup ' || (SELECT status::text FROM public.pickup_requests WHERE id = v_b));
+    -- Released: the code of that pickup no longer counts.
+    PERFORM pg_temp.bg_claims(c_r1);
+    PERFORM public.release_pickup(v_b);
+    v_steps := v_steps || ('released ' || pg_temp.bg_collect(c_r1, v_b, 'FAKE-BIOGRID-BIN-001'));
+    v_steps := v_steps || ('unknown ' || pg_temp.bg_collect(c_r1, '77777777-0000-4000-8000-0000000000ff', 'FAKE-BIOGRID-BIN-001'));
+    v_msg := array_to_string(v_steps, '; ');
+    v_ok := v_msg = 'other recycler not_active; old code collected; new pickup accepted; released not_active; unknown not_active';
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('F06', 'a code counts only for the pickup it was scanned for', 'an old code does not collect a later pickup of the same bin', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text; v_uid uuid; v_seen record; v_states text[] := ARRAY[]::text[];
+BEGIN
+  BEGIN
+    PERFORM pg_temp.bg_unattended_fixture();
+    v_seen := pg_temp.bg_seen();
+    -- Recycler, plant, distributor, no profile, no user.
+    FOREACH v_uid IN ARRAY ARRAY[
+      '99999999-0000-4000-8000-000000000002', '99999999-0000-4000-8000-000000000004',
+      '99999999-0000-4000-8000-000000000005', '99999999-0000-4000-8000-0000000000ff', NULL
+    ]::uuid[] LOOP
+      PERFORM pg_temp.bg_claims(v_uid);
+      SET LOCAL ROLE authenticated;
+      BEGIN
+        PERFORM * FROM public.save_bin_state('22222222-2222-4222-8222-222222222201', 'empty', false, v_seen.version, v_seen.request, gen_random_uuid());
+        v_states := v_states || 'no error'::text;
+      EXCEPTION WHEN OTHERS THEN
+        v_states := v_states || SQLSTATE;
+      END;
+      RESET ROLE;
+    END LOOP;
+    -- A kitchen on a bin of another organization.
+    INSERT INTO public.organizations (id, name, kind) VALUES ('77777777-0000-4000-8000-0000000000aa', 'FAKE DATA - Other', 'kitchen');
+    UPDATE public.bins SET org_id = '77777777-0000-4000-8000-0000000000aa' WHERE id = '22222222-2222-4222-8222-222222222201';
+    PERFORM pg_temp.bg_claims('99999999-0000-4000-8000-000000000001');
+    SET LOCAL ROLE authenticated;
+    BEGIN
+      PERFORM * FROM public.save_bin_state('22222222-2222-4222-8222-222222222201', 'empty', false, v_seen.version, v_seen.request, gen_random_uuid());
+      v_states := v_states || 'no error'::text;
+    EXCEPTION WHEN OTHERS THEN
+      v_states := v_states || SQLSTATE;
+    END;
+    -- Not a recycler.
+    BEGIN
+      PERFORM public.collect_pickup(v_seen.request, 'FAKE-BIOGRID-BIN-001');
+      v_states := v_states || 'no error'::text;
+    EXCEPTION WHEN OTHERS THEN
+      v_states := v_states || SQLSTATE;
+    END;
+    RESET ROLE;
+    v_ok := v_states = ARRAY['42501', '42501', '42501', '42501', '42501', '42501', '42501']
+      AND pg_temp.bg_bin() = 'p80_90 true';
+    v_msg := format('states=%s bin %s', v_states, pg_temp.bg_bin());
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('G19', 'only the bin''s own kitchen saves its state, and only a recycler collects', 'ERROR 42501 seven times, bin unchanged', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text; v_functions integer; v_open text;
+BEGIN
+  BEGIN
+    SELECT count(*) FILTER (WHERE p.prosecdef AND p.proconfig = ARRAY['search_path=""']
+        AND has_function_privilege('authenticated', p.oid, 'EXECUTE')
+        AND NOT has_function_privilege('anon', p.oid, 'EXECUTE'))
+    INTO v_functions
+    FROM pg_catalog.pg_proc AS p
+    WHERE p.pronamespace = 'public'::regnamespace AND p.proname IN ('save_bin_state', 'collect_pickup');
+    SELECT string_agg(r.role || ' ' || c.col || ' ' || v.privilege, ', ') INTO v_open
+    FROM (VALUES ('anon'), ('authenticated')) AS r (role)
+    CROSS JOIN (VALUES ('last_change_id'), ('last_change_at')) AS c (col)
+    CROSS JOIN (VALUES ('INSERT'), ('UPDATE')) AS v (privilege)
+    WHERE has_column_privilege(r.role, 'public.bins', c.col, v.privilege);
+    v_ok := v_functions = 2 AND v_open IS NULL;
+    v_msg := format('functions=%s open: %s', v_functions, COALESCE(v_open, 'none'));
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('G20', 'definer functions with a fixed search_path, closed to anon; clients cannot write the change columns', 'functions=2 open: none', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+-- ============================================================================
+-- 18. Result table (must stay the last statement)
 -- ============================================================================
 SELECT
   r.id,
