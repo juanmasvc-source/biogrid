@@ -23,7 +23,9 @@ import java.util.Deque;
 final class OfferNotifications {
 
     /** Android freezes the sound of a channel: changing it needs another id. */
-    private static final String CHANNEL_ID = "offers";
+    private static final String CHANNEL_ID = "offers_2";
+    /** Its sound was a resource number, which another build may give to something else. */
+    private static final String OLD_CHANNEL_ID = "offers";
     private static final int NOTIFICATION_ID = 2;
     private static final int REMEMBERED = 20;
     /** As in the app (offerAlert.ts). The last pause completes the 3 s of the chime. */
@@ -42,8 +44,10 @@ final class OfferNotifications {
             context.getString(R.string.offer_channel),
             NotificationManager.IMPORTANCE_HIGH
         );
+        // By name, never by R.raw: the channel keeps this address through updates of the
+        // app. res/raw/keep.xml stops the build from removing the file.
         Uri chime = Uri.parse(
-            ContentResolver.SCHEME_ANDROID_RESOURCE + "://" + context.getPackageName() + "/" + R.raw.offer_chime
+            ContentResolver.SCHEME_ANDROID_RESOURCE + "://" + context.getPackageName() + "/raw/offer_chime"
         );
         channel.setSound(
             chime,
@@ -55,6 +59,7 @@ final class OfferNotifications {
         channel.enableVibration(true);
         channel.setVibrationPattern(VIBRATION_MS);
         channel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+        manager(context).deleteNotificationChannel(OLD_CHANNEL_ID);
         manager(context).createNotificationChannel(channel);
     }
 

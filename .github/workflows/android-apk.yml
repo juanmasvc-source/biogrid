@@ -117,8 +117,12 @@ jobs:
           done
           grep -q 'biogrid.OfferMessagingService' <<<"$manifest" ||
             { echo "::error::The APK lacks the offer messaging service."; exit 1; }
+          resources=$("$aapt2" dump resources "$apk")
+          # The offers channel finds its sound by this name.
+          grep -q ' raw/offer_chime$' <<<"$resources" ||
+            { echo "::error::The APK lacks the sound raw/offer_chime."; exit 1; }
           # Only whether it is there: the values stay out of the log.
-          if ! "$aapt2" dump resources "$apk" | grep -q 'string/google_app_id'; then
+          if ! grep -q 'string/google_app_id' <<<"$resources"; then
             echo "::error::The APK was compiled without Firebase."
             exit 1
           fi
