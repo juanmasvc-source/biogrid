@@ -2,10 +2,13 @@
 
 ## Resume here
 
-**Next task (not started): prepare production, migrations `0015` and `0016`.** They are applied in `biogrid-dev` and pending in production (`biogrid`). Read `docs/DEPLOY.md`, section 9, first. No app points to production today. Do not start without the maintainer.
+**Next task (not started): the rest of production.** The production database (`biogrid`) now has `0001`–`0016`, but no app points to it and it sends no notifications. Pending, in this order, and not to be started without the maintainer:
+1. **Decide which database the production app points to**, web and Android, and at which address (a new ADR; `docs/DEPLOY.md`, section 6). Today every app uses `biogrid-dev`.
+2. **Decide between a release and a debug APK** for recyclers (`ADR-0009`).
+3. **Edge Function `offer-push` and its secrets in production** (`docs/DEPLOY.md`, section 9.7), with a separate Firebase project before real users.
 
 **Real state (2027-01-02, all in `main`):**
-- **Database:** `0001`–`0013` applied in production (`biogrid`) and in `biogrid-dev` (except `0005`, not needed there). `0014` applied in `biogrid-dev` and in production (confirmed by the maintainer on 2026-12-29). **`0015` applied in `biogrid-dev` (107 rows, all `PASS`, confirmed by the maintainer on 2026-12-29); pending in production. `0016` applied in `biogrid-dev` (116 rows, all `PASS`, confirmed by the maintainer on 2027-01-01); pending in production.**
+- **Database:** `0001`–`0016` applied in production (`biogrid`, PostgreSQL 17.12) and in `biogrid-dev` (except `0005`, not needed there). In `biogrid-dev`, all 116 checks are `PASS` (confirmed by the maintainer on 2027-01-01). In production (confirmed by the maintainer on 2027-01-02), `0015` was already applied (its table and 2 functions, seen with a read-only query) and `0016` was applied that day with "Success". **The checks and the seed were not run in production.**
 - **App:** login, kitchen, recycler (with QR collection) and plant screens, with the dispatch rules of `ADR-0003` (`Accepted`). **Deployed on Cloudflare Workers against `biogrid-dev`** (`ADR-0004`, `docs/DEPLOY.md`); every push to `main` deploys.
 - **Confirmed by the maintainer in `biogrid-dev`:** two kitchens at once (one offer and the waiting notice), "No puedo recoger", overdue pickup, ending the shift and signing out with an accepted pickup (keep, release, cancel), cancelling with an open offer, and closing the tab. Also QR collection with the typed code and the plant screen.
 - **Confirmed by the maintainer on a real Android phone (2026-12-28, app installed as a PWA):** GPS location, offer arrival, QR scan with the camera, and "Recogida" on the kitchen screen. The first alert sounded, but it was unpleasant and seemed like two offers, and the vibration was barely felt.
@@ -20,7 +23,7 @@
 - **Extra fake users in `biogrid-dev`** (created by the maintainer): `kitchen2.dev`, `recycler2.dev`, `recycler3.dev` (`@example.invalid`).
 
 **Next steps (in order):**
-1. **Prepare production: apply `0015` and `0016`** (maintainer) (`docs/DEPLOY.md`, section 9) before any Android app points to it. Today every app uses `biogrid-dev`.
+1. **The rest of production** (see above).
 2. **Signed consent** of `GAP-021`: still to be written.
 3. **Trial on an iPhone** with the web app: installation, location, camera, and sound (iPhones do not vibrate).
 4. Team-dependent critical-path items in `docs/GAPS.md` (user interviews, lab outreach, regulatory consultation).
@@ -95,19 +98,20 @@
 
 ## In Progress
 
-- Nothing. Next: prepare production (see "Resume here").
+- Nothing. Next: the rest of production (see "Resume here").
 
 ---
 
 ## Blockers & Open Decisions
 
 1. **Branch protection on GitHub:** Confirm `main` branch protection rules are enabled in repository settings before starting MVP PRs.
-2. **Open MVP design & ops items:** offers with the app closed (`GAP-025`, `ADR-0005` part 3), whether recyclers get a release build instead of a debug one (`ADR-0009`), DOM environment for component tests (`@testing-library/react` is installed but needs `jsdom` or similar, not approved yet), exhausted-queue operational notification (`GAP-002`), contamination rejection flow (`GAP-003`), tests before each deployment (CI), a separate production address, and map tile provider.
+2. **Open MVP design & ops items:** offers with the app closed (`GAP-025`, `ADR-0005` part 3), whether recyclers get a release build instead of a debug one (`ADR-0009`), DOM environment for component tests (`@testing-library/react` is installed but needs `jsdom` or similar, not approved yet), exhausted-queue operational notification (`GAP-002`), contamination rejection flow (`GAP-003`), tests before each deployment (CI), which database and address the production app uses, and map tile provider.
 
 ---
 
 ## Recent Decisions
 
+- **2027-01-02:** `0016` applied in production by the maintainer, who also found `0015` already applied there. Checks and seed are not run in production. Left for later: `offer-push` and its secrets there, the database of the production app, and a release or debug APK.
 - **2027-01-02:** Fixed APK signature (`ADR-0009`, `Accepted` by the maintainer after trial 18): signing after Gradle with `apksigner`; a random password kept next to the key in the backup; another artifact name when the key is missing.
 - **2026-12-29:** The maintainer accepted `ADR-0007` after the native design passed on a real phone. The immutability rule now covers `0001`–`0015`.
 - **2026-12-29:** The maintainer decided that sending in the background must be fully native, with a report token per shift (`ADR-0007`, `0015`). Agent choices to confirm: at most one stored location every 10 s; the service asks for the token itself, so it never passes through the web code; with no position it still asks whether the shift goes on.
@@ -148,4 +152,4 @@
 
 ## Next Steps
 
-1. **MVP:** prepare production: apply `0015` and `0016` (maintainer).
+1. **MVP:** the rest of production (see "Resume here").

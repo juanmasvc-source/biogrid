@@ -48,7 +48,7 @@ Removed with the first design: `@capacitor-community/background-geolocation`, `C
 - More native code of our own to maintain. The request logic (`ReportApi`) has unit tests that run in the APK workflow; the service itself can only be tried on a phone.
 - **`anon` gets its first access to the database:** `USAGE` on schema `public` and `EXECUTE` on one function. `0015` refuses to apply if `anon` could reach anything else, but a future function created without `REVOKE ... FROM PUBLIC` would be open to `anon`; check `G12` would show it.
 - Anyone can call `report_location()` with made-up tokens. Guessing one is not feasible and the answer is always `ended`, but the calls themselves are not limited by us.
-- The new app version needs `0015`. Without it, the screen says that the location could not be sent. Applied in `biogrid-dev` on 2026-12-29; **not yet in production**.
+- The new app version needs `0015`. Without it, the screen says that the location could not be sent. Applied in `biogrid-dev` on 2026-12-29, and in production (confirmed on 2027-01-02).
 - If the process that draws the web page is killed while hidden, Capacitor lets the whole app close, and sharing stops with it. Not seen so far.
 - The privacy text in the Android app changed. It is not the signed consent that `GAP-021` asks for.
 - Depends on Google Play services for location.

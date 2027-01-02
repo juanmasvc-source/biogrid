@@ -14,7 +14,7 @@ This document summarizes the PostgreSQL privileges (`GRANT`), Row Level Security
 - [supabase/migrations/0013_waiting_notice_and_request_privacy.sql](../supabase/migrations/0013_waiting_notice_and_request_privacy.sql) *(see section 5)*
 - Verification scripts (manual run only): [supabase/tests/rls_checks.sql](../supabase/tests/rls_checks.sql), [supabase/tests/dispatch_checks.sql](../supabase/tests/dispatch_checks.sql), [supabase/tests/run_all_checks.sql](../supabase/tests/run_all_checks.sql) (see [supabase/tests/README.md](../supabase/tests/README.md))
 
-`0014` is described in section 6, and `0015` (applied in `biogrid-dev`, pending in production), which gives `anon` its only access, in section 7.
+`0014` is described in section 6, and `0015` (applied in `biogrid-dev` and production), which gives `anon` its only access, in section 7.
 
 Related documents: [ADR-0001](decisions/ADR-0001-mvp-technology-stack.md) (`Accepted`), [ADR-0002](decisions/ADR-0002-rbac-and-location-privacy.md) (`Accepted`), `GAP-002`, `GAP-005`, `GAP-007`, `GAP-009`, `GAP-010`, `GAP-011`, `GAP-021`, `GAP-024`.
 
@@ -167,7 +167,7 @@ New events: `waiting_for_recycler`, `pickup_deadline_passed` (no actor), `pickup
 
 `offer_closed:shift_ended` has no actor when the server ends the shift during somebody else's sweep.
 
-## 7. Changes in `0015` (`ADR-0007`; applied in `biogrid-dev` on 2026-12-29, **pending in production**)
+## 7. Changes in `0015` (`ADR-0007`; applied in `biogrid-dev` on 2026-12-29, and in production, confirmed on 2027-01-02)
 
 The Android app reports the location from native code, with a token instead of a login session.
 
@@ -182,7 +182,7 @@ The Android app reports the location from native code, with a token instead of a
 
 `0015` ends with a check that fails the migration if `anon` could call any other function or read any table of `public`. Check `G12` repeats it. **Every new function must still `REVOKE ALL ... FROM PUBLIC, anon`.**
 
-## 8. Changes in `0016` (`ADR-0008`; applied in `biogrid-dev` on 2027-01-01, **pending in production**)
+## 8. Changes in `0016` (`ADR-0008`; applied in `biogrid-dev` on 2027-01-01 and in production on 2027-01-02)
 
 Notifications of offers. `anon` gets nothing new.
 

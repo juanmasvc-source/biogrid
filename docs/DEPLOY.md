@@ -89,7 +89,7 @@ While on shift, the phone's real position is stored in `biogrid-dev`. Tell the p
 ## 6. Rolling back and moving to production
 
 - **Roll back:** in the Worker's **Deployments** tab, return to an earlier version, or revert the commit on `main`. Open apps are offered the older version like any other update.
-- **Production:** not decided yet. Changing the two build variables and rebuilding is enough technically, but `biogrid-dev` and production should not share one address. Decide this in a new ADR before real users.
+- **Production:** the database has `0001`–`0016` (2027-01-02), but no app uses it. Which database and address the production app will use is not decided. Changing the two build variables and rebuilding is enough technically, but `biogrid-dev` and production should not share one address. Decide this in a new ADR before real users.
 
 ## 7. How this was tested (2026-12-23, last three rows 2026-12-28)
 
@@ -128,7 +128,7 @@ Without them the workflow fails and names what is missing. It also refuses a sec
 
 An artifact called `biogrid-test-apk-temporary-signature` was built without the signing key. Do not give it to anyone: it cannot update an installed app.
 
-**Database:** the version with the native location service needs `0015` in the database it points to; without it, no location is sent. It is applied in `biogrid-dev` (2026-12-29) and **pending in production**.
+**Database:** the version with the native location service needs `0015` in the database it points to; without it, no location is sent. It is applied in `biogrid-dev` (2026-12-29) and in production (confirmed on 2027-01-02).
 
 The app does not update itself. It uses the phone's real GPS, so a fake bin must be near the phone (section 4). Trials: `docs/TEST-MATRIX.md`, section 6, trials 10 and 12, and section 10.
 
@@ -217,7 +217,13 @@ Do not read `net.http_request_queue`: it holds the shared secret.
 
 **To stop all notifications at once,** delete `offer_push_url` in Vault. Dispatch goes on as before. **To change the shared secret,** set the new one in both places; meanwhile offers only ring in the open app.
 
-**Production:** repeat 9.2 and 9.3 there, after `0015`, with a new shared secret. Use a separate Firebase project (to decide before real users).
+### 9.7 Production (not started)
+
+`0015` and `0016` are applied in production (confirmed by the maintainer on 2027-01-02). Until the function and the secrets exist there, offers are dispatched as usual but without notifications.
+
+1. Create a **separate Firebase project** before real users, and repeat 9.1 there. The APK needs the `google-services.json` of that same project.
+2. Repeat 9.2 **from step 2**. Skip step 1: `0016` is already applied, and `run_all_checks.sql` is only for `biogrid-dev`.
+3. Repeat 9.3 with a **new** shared secret and the production function's address, then 9.4.
 
 ## 10. Sources (Cloudflare documentation, read on 2026-12-23; Capacitor documentation, [capacitorjs.com/docs](https://capacitorjs.com/docs/getting-started), read on 2026-12-28)
 
