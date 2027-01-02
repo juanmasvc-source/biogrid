@@ -1,6 +1,6 @@
 # ADR-0008: Push Notifications of Offers With FCM
 
-- **Status:** Proposed
+- **Status:** Accepted (by the maintainer on 2027-01-01, after trials 15 to 17)
 - **Date:** 2027-01-01
 - **Implements:** [ADR-0005](ADR-0005-native-android-app-capacitor.md), part 3
 - **Amends:** [ADR-0003](ADR-0003-dispatch-queue-and-pickup-deadline.md) (an offer lasts 60 s, not 30 s)
@@ -46,4 +46,4 @@ Related gaps: `GAP-021`, `GAP-025`. Scenarios, written first: `docs/TEST-MATRIX.
 - If Firebase changes the installation ID while the app is closed, offers do not ring until the app is opened.
 - The web app and iPhones get no push notifications.
 - **Google Play revokes `USE_FULL_SCREEN_INTENT`** on installation for apps that are not for calls or alarms, and the person can also turn it off. Nothing else depends on it: the notification, sound, and vibration stay as in trial 15, and the floating window is no longer guaranteed to last. At worst it hides after about 10 s, as in that trial; Android's documentation says that it lasts 60 s without the permission, which we have not tried. The test APK does not come from Google Play. Source, read on 2027-01-01: [full-screen intent limits](https://source.android.com/docs/core/permissions/fsi-limits).
-- **Tried on a phone:** trial 15 passed (maintainer, 2027-01-01, a POCO with Android 14). Decision 10 came later and passed trial 16 on the same phone and day, except without the full-screen permission, which was not reported. The channel `offers_2` came after both trials and has not been tried. The `Status` stays `Proposed` until the maintainer accepts it.
+- **Tried on a phone:** trial 15 passed (maintainer, 2027-01-01, a POCO with Android 14). Decision 10 came later and passed trial 16 on the same phone and day, except without the full-screen permission, which was not reported. The channel `offers_2` came after both and passed trial 17: our chime sounds, and Android shows it as `offer_chime`. **Not proven:** the change of channel when updating over an earlier version, because it was not reported whether the APK was installed over the previous one.

@@ -14,7 +14,7 @@ This directory stores **Architecture Decision Records (ADRs)** for **BioGrid**. 
 | [ADR-0005](ADR-0005-native-android-app-capacitor.md) | Native Android App with Capacitor for Offers While the App Is Closed | Accepted | 2026-12-28 |
 | [ADR-0006](ADR-0006-shift-lifecycle.md) | The Server Decides Whether a Shift Is On | Accepted | 2026-12-28 |
 | [ADR-0007](ADR-0007-android-background-location.md) | Background Location in the Android App | Accepted | 2026-12-29 |
-| [ADR-0008](ADR-0008-offer-push-notifications.md) | Push Notifications of Offers With FCM | Proposed | 2027-01-01 |
+| [ADR-0008](ADR-0008-offer-push-notifications.md) | Push Notifications of Offers With FCM | Accepted | 2027-01-01 |
 
 ---
 

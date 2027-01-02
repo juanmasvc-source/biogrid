@@ -13,7 +13,7 @@ Covers dispatch, collection, and weighing with migrations `0012` and `0013` (`AD
 > - Confirmed by the maintainer on 2026-12-29: `0015` applied in `biogrid-dev`, and `run_all_checks.sql` there gave **107 rows, all `PASS`**. `0015` is **not applied in production**.
 > - Confirmed by the maintainer on 2026-12-29, on a real phone: the native background location (trials 12 and 13).
 > - On 2027-01-01, `0016` and the 116 checks ran on a local PostgreSQL 19 with PostGIS (PGlite) and **imitations** of Supabase Auth, Vault, and `pg_net`: all `PASS`. The maintainer then set up `biogrid-dev` and passed trial 15 there; the 116 checks there were all `PASS` too (confirmed by the maintainer on 2027-01-01).
-> - **Not tested yet:** the sound channel `offers_2` on a phone (trial 17), an offer without the full-screen permission (N33), anything on an iPhone, the parts of trial 12 marked as not reported, and two real sessions racing on `0015`.
+> - **Not tested yet:** the change of sound channel when the app is updated over an earlier version (N34), an offer without the full-screen permission (N33), anything on an iPhone, the parts of trial 12 marked as not reported, and two real sessions racing on `0015`.
 
 ## How to read "Verified by"
 
@@ -236,7 +236,7 @@ Written before the code, on 2026-12-29. It states what should happen; "Verified 
 
 ## 10. Push notifications of offers in the Android app (`0016`, `ADR-0008`)
 
-Written before the code, on 2027-01-01. It states what should happen; "Verified by" says what has been checked. `E` is the test of the Edge Function, and `M:15` is the trial at the end of this section, **passed on 2027-01-01**. `M:16`, on the floating window, **passed the same day** except case (e), not reported. `M:17`, on the sound after an update, is **not done yet**.
+Written before the code, on 2027-01-01. It states what should happen; "Verified by" says what has been checked. `E` is the test of the Edge Function, and `M:15` is the trial at the end of this section, **passed on 2027-01-01**. `M:16`, on the floating window, **passed the same day** except case (e), not reported. `M:17`, on the sound of the new channel, **passed the same day**, but does not prove the change of channel in an update.
 
 | # | Scenario | Expected | Verified by |
 | --- | --- | --- | --- |
@@ -273,11 +273,11 @@ Written before the code, on 2027-01-01. It states what should happen; "Verified 
 | N31 | Offer, phone unlocked and in another app | The floating window stays until the offer is opened, swiped away, cancelled, or runs out | `C` `M:16` |
 | N32 | Offer, phone locked or screen off | As N02: the app does not open by itself, and the notification stays | `C` `M:16` |
 | N33 | Full-screen permission revoked (Google Play, or by hand) | Notification, sound, and vibration as before; the floating window may hide earlier | `C` (`M:16` (e) not reported) |
-| N34 | The app is updated | The channel "Ofertas" keeps our chime: it is addressed by name. The earlier channel, by number, is deleted | `C`; file in the APK checked by the workflow; `M:17` |
+| N34 | The app is updated | The channel "Ofertas" keeps our chime: it is addressed by name. The earlier channel, by number, is deleted | `C`; file in the APK checked by the workflow; the sound by `M:17`. **The change of channel in an update is not proven** |
 | N35 | Power button, or notification panel opened, while it rings | It goes silent and the notification stays. After unlocking, the floating window does not come back (Android behaviour, accepted) | `M:16` |
 
 **Trial 15, on a real phone** (**passed**: the maintainer reported that all 7 cases passed on a POCO with Android 14, 2027-01-01. The floating window hid after about 10 s, while the notification and the sound went on; N31 answers that. Needs `docs/DEPLOY.md`, section 9): turn the shift on and check that the screen says the notices are on. Then request a pickup from the kitchen with the app (a) minimized, (b) locked for 10 minutes, (c) closed from recents less than 3 minutes before, and (d) on screen. In (a), try: tapping it, accepting, letting it run out, cancelling from the kitchen, and a second offer right after declining. Then (e) block "Ofertas" in Android's settings, and (f) sign out and request again: silence.
 
 **Trial 16, floating window** (**passed** except (e), not reported: maintainer, a POCO with Android 14, 2027-01-01; in (d), with the offer arriving while locked, it rang, vibrated, and showed on the lock screen. See also N35): (a) phone unlocked, in another app: the window stays for the whole offer if nobody touches it, and goes away at the deadline; (b) the same, cancelling from the kitchen; (c) tap it: the app opens on the offer; (d) phone locked with the screen off, and again with the lock screen showing: it rings, the app does not open, and the notification stays; (e) turn off full-screen notifications for BioGrid in Android's special app access: it still rings.
 
-**Trial 17, sound after an update** (**not done**): install the new APK, over the previous one if Android allows it, and turn the shift on. Each APK of the workflow may have a different signature; if Android refuses, uninstall first, and then this trial covers the sound but not the change of channel in an update. In Android's settings for BioGrid there is only one "Ofertas", and its sound is not a number. Then request a pickup with the app minimized: our chime sounds.
+**Trial 17, sound of the new channel** (**passed**: maintainer, a POCO with Android 14, 2027-01-01. Our chime sounds, the floating window appears and stays, and "Sonido" shows `offer_chime`. Not reported: whether it was installed over the previous APK or after uninstalling, so the change of channel in an update is not proven): install the new APK, over the previous one if Android allows it, and turn the shift on. Each APK of the workflow may have a different signature; if Android refuses, uninstall first, and then this trial covers the sound but not the change of channel in an update. In Android's settings for BioGrid there is only one "Ofertas", and its sound is not a number. Then request a pickup with the app minimized: our chime sounds.

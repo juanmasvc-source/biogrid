@@ -2,7 +2,7 @@
 
 - **Status:** Accepted (by the maintainer on 2026-12-23)
 - **Date:** 2026-12-23
-- **Amended by:** [ADR-0008](ADR-0008-offer-push-notifications.md) on 2027-01-01 (proposed): an offer lasts 60 s
+- **Amended by:** [ADR-0008](ADR-0008-offer-push-notifications.md) on 2027-01-01: an offer lasts 60 s
 
 ## Context
 
