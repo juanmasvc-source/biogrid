@@ -2,7 +2,15 @@
 
 ## Resume here
 
-**Next: the rest of production (not started).** Contamination rejection at pickup is done and in `main` (see below). The production database (`biogrid`) has `0001`–`0017`, but no app points to it and it sends no notifications. Pending, in this order, and not to be started without the maintainer:
+**Current task, before production (2027-01-02): unattended pickups (`GAP-002`, `ADR-0011`, `Proposed`).** Built on the branch `feat/unattended-pickups`, **not merged**; `0018` is **not applied anywhere**. Checked on a local PostgreSQL 17 (136 checks `PASS`, races between sessions, 24 sessions for 30 s) and with 306 app tests, typecheck, lint, and build. Not tried in a browser or on a phone. In this order:
+1. The maintainer applies `0018` in `biogrid-dev` and runs `run_all_checks.sql` (136 rows, all `PASS`).
+2. Trial 20 (`docs/TEST-MATRIX.md`, section 12) with the app of the branch against `biogrid-dev`.
+3. Accept `ADR-0011`, and only then merge. **Never merge before step 1:** `main` deploys by itself.
+4. Apply `0018` in production before any app points to it.
+
+Pending in `GAP-002`: notifying the team, retry rules, and a maximum time for a full bin.
+
+**After that: the rest of production (not started).** The production database (`biogrid`) has `0001`–`0017`, but no app points to it and it sends no notifications. Pending, in this order, and not to be started without the maintainer:
 1. **Decide which database the production app points to**, web and Android, and at which address (a new ADR; `docs/DEPLOY.md`, section 6). Today every app uses `biogrid-dev`.
 2. **Decide between a release and a debug APK** for recyclers (`ADR-0009`).
 3. **Edge Function `offer-push` and its secrets in production** (`docs/DEPLOY.md`, section 9.7), with a separate Firebase project before real users.
@@ -24,7 +32,7 @@
 - **Extra fake users in `biogrid-dev`** (created by the maintainer): `kitchen2.dev`, `recycler2.dev`, `recycler3.dev` (`@example.invalid`).
 
 **Next steps (in order):**
-1. **The rest of production** (see above).
+1. **Unattended pickups**, then **the rest of production** (see above).
 2. **Signed consent** of `GAP-021`: still to be written.
 3. **Trial on an iPhone** with the web app: installation, location, camera, and sound (iPhones do not vibrate).
 4. Team-dependent critical-path items in `docs/GAPS.md` (user interviews, lab outreach, regulatory consultation).
@@ -100,19 +108,20 @@
 
 ## In Progress
 
-- Nothing in progress. Next: the rest of production (see "Resume here").
+- Unattended pickups, on `feat/unattended-pickups` (see "Resume here"). Next: the rest of production.
 
 ---
 
 ## Blockers & Open Decisions
 
 1. **Branch protection on GitHub:** Confirm `main` branch protection rules are enabled in repository settings before starting MVP PRs.
-2. **Open MVP design & ops items:** offers with the app closed (`GAP-025`, `ADR-0005` part 3), whether recyclers get a release build instead of a debug one (`ADR-0009`), DOM environment for component tests (`@testing-library/react` is installed but needs `jsdom` or similar, not approved yet), exhausted-queue operational notification (`GAP-002`), photo, plant rejection, and disputes for contamination (`GAP-003`), tests before each deployment (CI), which database and address the production app uses, and map tile provider.
+2. **Open MVP design & ops items:** offers with the app closed (`GAP-025`, `ADR-0005` part 3), whether recyclers get a release build instead of a debug one (`ADR-0009`), DOM environment for component tests (`@testing-library/react` is installed but needs `jsdom` or similar, not approved yet), notifying the team of unattended pickups (`GAP-002`), photo, plant rejection, and disputes for contamination (`GAP-003`), tests before each deployment (CI), which database and address the production app uses, and map tile provider.
 
 ---
 
 ## Recent Decisions
 
+- **2027-01-02:** The maintainer decided how unattended pickups work (`GAP-002`): a clear message and a button to ask again for the kitchen, a list on the plant screen fed by a function for the plant role only, no automatic retries, and no notifications to the team for now. Agent choices to confirm (`ADR-0011`): a bin marked "Vacío" also leaves the list; attempts are the kitchen's consecutive requests, not the recyclers asked; the time shown is that of the last request; the plant screen also runs the sweep.
 - **2027-01-02:** The maintainer accepted `ADR-0010` after trial 19, and asked to merge it. `0017` is applied in `biogrid-dev` and, later that day, in production. The immutability rule now covers `0001`–`0017`.
 - **2027-01-02:** The maintainer put contamination rejection at pickup (`GAP-003`) before production: reason from a short list, optional note, no batch, new confirmation by the kitchen; no photo and no plant rejection for now. Agent choices, accepted with `ADR-0010`: four reasons (plastic, glass, metal, other), note of 140 characters, allowed off shift but not after the deadline, the fill level stays, and no other recycler is sent.
 - **2027-01-02:** `0016` applied in production by the maintainer, who also found `0015` already applied there. Checks and seed are not run in production. Left for later: `offer-push` and its secrets there, the database of the production app, and a release or debug APK.

@@ -44,7 +44,7 @@ Legend: `R` = `SELECT`, `C` = `INSERT`, `C*` / `U*` = column-restricted `INSERT`
 
 | Object | `anon` | `kitchen` | `recycler` | `plant` | `distributor` *(GAP-005)* | `admin` | Scope & Privacy Rules |
 | --- | :---: | :---: | :---: | :---: | :---: | :---: | --- |
-| `organizations` | — | `R` (own org) | — *(via view / RPC)* | `R` (own org) | — | `R` (all) | Read-only for `authenticated`. Kitchen and plant see only their own organization (`org_id`). |
+| `organizations` | — | `R` (own org) | — *(via view / RPC)* | `R` (own org) | — | `R` (all) | Read-only for `authenticated`. Kitchen and plant see only their own organization (`org_id`). From `0018` the plant also gets the **names** of kitchens with an unattended pickup, through an RPC (section 10). |
 | `profiles` | — | `R, U*` (self) | `R, U*` (self) | `R, U*` (self) | — | `R` (all), `U*` (self) | Created manually by maintainer (open sign-up disabled). `U*` restricted to `(display_name, on_shift, updated_at)`. |
 | `bins` | — | `R, U*` (own org) | — *(use view / RPC)* | `R` (bins with batches) | — | `R` (all) | No client `INSERT` (`GAP-011`). `U*` restricted to `(fill_level, clean_confirmed, updated_at)`. Recycler has **no direct table access** (uses `recycler_nearby_bins` before acceptance and `get_my_active_pickup()` after acceptance). |
 | `recycler_nearby_bins` *(view)* | — | — | `R` (on-shift, ≤5 km) | — | — | — | Intentionally `security_invoker = false`, gated by `auth.uid()`, role, and `on_shift`. Exposes rounded `approx_distance_m` (100 m steps) and `zone_label` only; hides exact coordinates, `qr_code`, and other recyclers (`GAP-021`). |
@@ -208,3 +208,15 @@ Contamination rejection at pickup. No policy changes, and `anon` gets nothing ne
 | `bin_ready_for_request(uuid)` | Unchanged | Unchanged | Same rule, but it locks the bin row (`FOR SHARE`), so a request cannot use a confirmation that is being withdrawn. |
 
 Checks: `C01`–`C08`, `G15`, `G16`.
+
+## 10. Changes in `0018` (`ADR-0011`, `Proposed`; **not applied anywhere**)
+
+Unattended pickups for the plant screen. No table, grant, or policy changes, and `anon` gets nothing new.
+
+| Object | Access | Caller check | Change |
+| --- | --- | --- | --- |
+| `get_unattended_pickups()` | `authenticated` | `role = 'plant'`; anyone else, `admin` included, gets `42501` | New, read-only. One row per bin whose last request ended without a recycler: request id, kitchen name, bin label, time of the request, attempts. No coordinates, zone, `qr_code`, user ids, phones, or emails. |
+
+The plant still reads 0 rows of these requests, bins, kitchens, and events in the tables.
+
+Checks: `U01`–`U08`, `G17`, `G18`.

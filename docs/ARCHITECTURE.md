@@ -42,7 +42,7 @@ The BioGrid dispatch engine reuses the same **proximity-ranked, timer-bounded ac
 
 ```mermaid
 stateDiagram-v2
-    state "Expired_Unaccepted (terminal until design, GAP-002)" as Expired_Unaccepted
+    state "Expired_Unaccepted (on the plant screen, 0018)" as Expired_Unaccepted
     state "Rejected_Contaminated (kitchen must confirm again)" as Rejected_Contaminated
 
     [*] --> Filling_0: Bin registered or emptied
@@ -52,6 +52,8 @@ stateDiagram-v2
     Ready_80_90 --> Pickup_Requested: Dispatch queue created
     Pickup_Requested --> Assigned: Recycler accepts within timer
     Pickup_Requested --> Expired_Unaccepted: All candidates declined or timed out
+    Expired_Unaccepted --> Pickup_Requested: Kitchen asks again
+    Expired_Unaccepted --> Filling_0: Emptied by hand
     Assigned --> Collected: Recycler passes visual check and scans QR
     Assigned --> Rejected_Contaminated: Visual check fails
     Rejected_Contaminated --> Ready_80_90: Kitchen corrects it and confirms again
@@ -124,7 +126,7 @@ A local browser-only prototype (`inputs/index.html`, gitignored and excluded fro
 2. **No authentication or authorization:** Any user can switch freely between Kitchen, Recycler, Plant, and Distributor views (`GAP-009`).
 3. **Simulated actors & schematic map:** Uses hardcoded kitchens, invented distances on a static `400×300` SVG map, and simulated auto-accept timers instead of real GPS and live availability (`GAP-004`, `GAP-007`, `GAP-021`).
 4. **No background/push alerts or offline resilience:** Alerts depend on an open browser tab with `setInterval` and Web Audio API; no push notifications or offline sync queue (`GAP-007`, `GAP-008`).
-5. **Missing operational edge cases:** No fallback after the candidate queue is exhausted (`GAP-002`), no photo, plant rejection, or dispute flow for contamination (`GAP-003`; rejection at pickup is in `ADR-0010`), no bin tare weight or scale integration (`GAP-010`), no multi-bin route capacity (`GAP-004`), and no group-split gas dispatch (`GAP-005`).
+5. **Missing operational edge cases:** No notification to the team after the candidate queue is exhausted (`GAP-002`; the plant screen lists the cases, `ADR-0011`), no photo, plant rejection, or dispute flow for contamination (`GAP-003`; rejection at pickup is in `ADR-0010`), no bin tare weight or scale integration (`GAP-010`), no multi-bin route capacity (`GAP-004`), and no group-split gas dispatch (`GAP-005`).
 
 ---
 
@@ -172,6 +174,7 @@ app/src/
 - **Who decides the shift (`0014`, `ADR-0006`):** the server. It ends a shift without a location for 10 minutes and declines its pending offer; an accepted pickup stays. The screen calls `sync_shift()` when it opens, on return to the foreground, when the connection comes back, and every 30 seconds, and shows a stored "on" only after that answer. A password sign-in ends the shift before the profile is read (`auth/AuthProvider.tsx`). A shift belongs to the login session that turned it on. This app version needs `0014`.
 - **Sweep from the app (`lib/dispatchSweep.ts`):** the kitchen screen with an active request, and the recycler screen on shift or with a pickup, call `process_expired_offers()` at once and every 10 seconds. `biogrid-dev` depends on this because it has no cron job; in production it only backs up the job.
 - **Accepted pickup (`0012`):** the recycler sees the time limit and a warning in the last 30 minutes, and can release it with "No puedo recoger". Ending the shift or signing out with a pickup asks whether to keep or release it (`recycler/leaveShift.ts`): the shift ends first, then the release, then the sign-out, and a failed release stops the sign-out. A kept pickup is still followed and can be collected off shift. This app version needs `0012` and `0013`, applied in `biogrid-dev` and in production.
+- **Unattended pickups (`0018`, `ADR-0011`, `Proposed`; not applied yet):** the plant screen shows `plant/UnattendedPickups.tsx`, fed only by `get_unattended_pickups()` every 15 s, with its own error so that it never blocks weighing. It also runs the sweep. The kitchen reads that nobody could collect the request and gets the button "Volver a pedir".
 - **Contamination rejection (`0017`, `ADR-0010`, `Accepted`; applied in `biogrid-dev` and production):** with an accepted pickup, `recycler/RejectPickupCard.tsx` asks for a reason and an optional detail, then to confirm, and calls `reject_pickup()`. The request closes without a batch and the bin loses its clean confirmation. The kitchen screen shows the reason and the detail. The reasons and their texts are in `lib/contamination.ts`. This app version needs `0017`: the kitchen screen reads its columns.
 - **Map link:** after acceptance, "Abrir en el mapa" opens Google Maps in a new tab with the bin coordinates in the URL. There is no embedded map and no API key, but Google receives the bin location (not the recycler's).
 - **QR collection (`recycler/QrPickupCard.tsx`, `recycler/qrRules.ts`):** the "Recoger con QR" card appears only while the recycler has an accepted pickup. Before the browser asks for the camera, the recycler reads what it is used for. `qr-scanner` is loaded only when the camera opens, decodes frames in memory and stores no images; the camera is switched off after the first read, on cancel, when the app goes to the background, and when the card leaves the screen. A manual field accepts the code typed by hand. The app does not check the code: it sends the text as read to `create_batch_from_qr`, which matches it against the caller's accepted pickups. The server gives the same `P0002` answer to a wrong code and to a pickup that is no longer active, so the app re-reads the accepted pickups to choose the message. Only one request runs at a time (`singleFlight`), so a double scan or double click sends it once. After success the app shows "Recolección registrada" and returns to the normal shift view. **Not covered yet:** the offline retry queue for scans (`GAP-008`); the camera needs HTTPS or `localhost`.
@@ -182,5 +185,5 @@ app/src/
 - **CI/CD checks & observability:** Open. Hosting is decided (`ADR-0004`), but a push deploys without running the tests; a separate production address and a custom domain are also open.
 - **Map tile provider & geocoding:** Open (must minimize data usage and avoid leaking credentials).
 - **Detailed RBAC/RLS schema & location-privacy policy:** Initial schema, explicit grants, RLS policies (`docs/RLS-matrix.md`), and `ADR-0002` (`Status: Accepted` on 2026-12-13); migrations `0001`–`0017` applied in `biogrid-dev` and production (`0005` only in production) (`GAP-009`, `GAP-021`).
-- **Operational edge-case designs:** Operator alert when nobody accepts (`GAP-002`; waiting, retry, and release rules are in `ADR-0003`) and, for contamination (`GAP-003`), the photo, the rejection at the plant, and disputes. Rejection at pickup is in `ADR-0010`.
+- **Operational edge-case designs:** Notifying the team when nobody accepts (`GAP-002`; the list on the plant screen is in `ADR-0011`, and waiting and release rules in `ADR-0003`) and, for contamination (`GAP-003`), the photo, the rejection at the plant, and disputes. Rejection at pickup is in `ADR-0010`.
 - **Supabase free-tier pausing mitigation:** Verify current free-tier terms and document restart/upgrade plan before field tests.
