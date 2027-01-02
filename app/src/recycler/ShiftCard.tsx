@@ -1,20 +1,23 @@
 import { useState } from 'react';
 import { isNativeApp } from '../lib/platform';
+import type { PushStatus } from '../push/push';
 import { canRetryLocation, shiftNotice } from './shiftRules';
 import type { useShift } from './useShift';
 
 export function ShiftCard({
   shift,
+  push,
   onEndShift,
 }: {
   shift: ReturnType<typeof useShift>;
+  push: PushStatus | null;
   /** Ending a shift may need a question first (accepted pickup). */
   onEndShift: () => void;
 }) {
   const { onShift, checking, shiftChange, busy, error, location } = shift;
   const { changeShift, retryLocation } = shift;
   const [explaining, setExplaining] = useState(false);
-  const notice = shiftNotice(onShift, location);
+  const notice = shiftNotice(onShift, location, isNativeApp, push);
 
   return (
     <section className="card" aria-label="Turno" aria-busy={busy}>
@@ -45,6 +48,10 @@ export function ShiftCard({
                 </li>
                 <li>Mientras se comparte verás una notificación.</li>
                 <li>Si cierras la app desde las recientes, deja de compartirse.</li>
+                <li>
+                  Google entrega los avisos de ofertas a tu teléfono. No llevan direcciones,
+                  nombres ni tu ubicación.
+                </li>
                 <li>Se guarda en servidores fuera del Ecuador (Estados Unidos).</li>
               </>
             ) : (

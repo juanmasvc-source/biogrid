@@ -14,6 +14,9 @@ class FakeTone {
   }
 }
 
+const push = vi.hoisted(() => ({ isOfferPushReady: vi.fn(() => false) }));
+vi.mock('../push/push', () => push);
+
 let state: string;
 let tones: FakeTone[];
 const resume = vi.fn(() => Promise.resolve());
@@ -79,6 +82,41 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+describe('offer alert: with the app hidden', () => {
+  const page = { visibilityState: 'hidden' };
+  async function arrivesHidden(ready: boolean) {
+    page.visibilityState = 'hidden';
+    vi.stubGlobal('document', page);
+    push.isOfferPushReady.mockReturnValue(ready);
+    const alert = await load();
+    alert.enableOfferAlert();
+    alert.syncOfferAlert(offer());
+  }
+
+  it('leaves the sound to the notification until the app is shown', async () => {
+    await arrivesHidden(true);
+    vi.advanceTimersByTime(9_000);
+    expect(rings()).toBe(0);
+    page.visibilityState = 'visible';
+    vi.advanceTimersByTime(3_000);
+    expect(rings()).toBe(1);
+  });
+
+  it('rings by itself when the phone is not registered', async () => {
+    await arrivesHidden(false);
+    expect(rings()).toBe(1);
+  });
+
+  it('keeps ringing when an offer seen on screen is left behind', async () => {
+    push.isOfferPushReady.mockReturnValue(true);
+    await ringing();
+    vi.stubGlobal('document', page);
+    page.visibilityState = 'hidden';
+    vi.advanceTimersByTime(3_000);
+    expect(rings()).toBe(2);
+  });
 });
 
 describe('offer alert: start and repetition', () => {

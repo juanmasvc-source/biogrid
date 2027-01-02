@@ -1,4 +1,5 @@
 import { isNativeApp } from '../lib/platform';
+import type { PushStatus } from '../push/push';
 import type { Notice } from './offerRules';
 
 export type LocationStatus =
@@ -35,16 +36,16 @@ export function shiftNotice(
   onShift: boolean,
   location: LocationStatus,
   native = isNativeApp,
+  push: PushStatus | null = null,
 ): Notice | null {
   if (!onShift) return null;
   switch (location) {
     case 'locating':
       return { text: 'Buscando tu ubicación…', tone: 'neutral' };
     case 'shared':
+      if (native) return pushNotice(push);
       return {
-        text: native
-          ? 'Ubicación activa, también con la app minimizada. Para ver las ofertas, abre BioGrid.'
-          : 'Ubicación activa. Mantén esta pantalla abierta para recibir ofertas.',
+        text: 'Ubicación activa. Mantén esta pantalla abierta para recibir ofertas.',
         tone: 'ok',
       };
     case 'foreground_only':
@@ -69,6 +70,29 @@ export function shiftNotice(
         text: 'No pudimos enviar tu ubicación, así que no recibirás ofertas. Revisa tu internet y vuelve a intentar.',
         tone: 'err',
       };
+  }
+}
+
+/** The location is shared from the Android app: will an offer be noticed? */
+function pushNotice(push: PushStatus | null): Notice {
+  switch (push) {
+    case 'ready':
+      return {
+        text: 'Ubicación activa. Te avisaremos de las ofertas también con la app minimizada o el teléfono bloqueado.',
+        tone: 'ok',
+      };
+    case 'blocked':
+      return {
+        text: 'Ubicación activa, pero los avisos de ofertas están bloqueados o en silencio. Actívalos en Ajustes > Aplicaciones > BioGrid > Notificaciones > Ofertas.',
+        tone: 'warn',
+      };
+    case 'failed':
+      return {
+        text: 'Ubicación activa, pero no pudimos activar los avisos. Mantén BioGrid abierto para ver las ofertas; seguiremos intentando.',
+        tone: 'warn',
+      };
+    case null:
+      return { text: 'Ubicación activa. Activando los avisos de ofertas…', tone: 'neutral' };
   }
 }
 

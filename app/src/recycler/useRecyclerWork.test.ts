@@ -10,8 +10,14 @@ const api = vi.hoisted(() => ({
   subscribeToOffers: () => () => {},
 }));
 vi.mock('./recyclerApi', () => api);
+const push = vi.hoisted(() => ({
+  closeOfferNotification: vi.fn(),
+  isOfferPushReady: vi.fn(() => false),
+}));
+vi.mock('../push/push', () => push);
 
 const vibrate = vi.fn();
+const onVisibility = new Set<() => void>();
 let root: Root;
 let work: ReturnType<typeof import('./useRecyclerWork').useRecyclerWork>;
 let render: (onShift: boolean) => Promise<void>;
@@ -38,7 +44,16 @@ beforeEach(async () => {
   vi.clearAllMocks();
   // There is no DOM library here: just enough for React to run effects.
   class HTMLIFrameElement {}
-  const page = { nodeType: 9, addEventListener() {}, activeElement: null };
+  const page = {
+    nodeType: 9,
+    visibilityState: 'visible',
+    addEventListener: (name: string, run: () => void) => {
+      if (name === 'visibilitychange') onVisibility.add(run);
+    },
+    removeEventListener: (_: string, run: () => void) => void onVisibility.delete(run),
+    activeElement: null,
+  };
+  onVisibility.clear();
   vi.stubGlobal('window', Object.assign(globalThis, { HTMLIFrameElement, document: page }));
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('navigator', { vibrate });
@@ -84,6 +99,20 @@ it('stops when the offer disappears', async () => {
   api.fetchRecyclerWork.mockResolvedValue(none);
   await act(() => work.refresh());
   await expectStopped();
+});
+
+it('removes the notification once the offer is over, not before', async () => {
+  await act(() => work.refresh());
+  expect(push.closeOfferNotification).not.toHaveBeenCalled();
+  api.fetchRecyclerWork.mockResolvedValue(none);
+  await act(() => work.refresh());
+  expect(push.closeOfferNotification.mock.calls).toEqual([['offer-1']]);
+});
+
+it('reads the offer again as soon as the app is shown', async () => {
+  const before = api.fetchRecyclerWork.mock.calls.length;
+  await act(async () => onVisibility.forEach((run) => run()));
+  expect(api.fetchRecyclerWork).toHaveBeenCalledTimes(before + 1);
 });
 
 it('stops when the shift is turned off', async () => {

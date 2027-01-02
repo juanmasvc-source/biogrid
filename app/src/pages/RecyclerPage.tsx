@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useAuth, type Profile } from '../auth/authContext';
 import { AppHeader } from '../components/AppHeader';
+import { useOfferPush } from '../push/useOfferPush';
 import { AlertUnlock } from '../recycler/AlertUnlock';
 import { LeavePickupCard } from '../recycler/LeavePickupCard';
 import { leaveShift, type LeaveAction, type LeaveChoice } from '../recycler/leaveShift';
@@ -21,6 +22,7 @@ export function RecyclerPage() {
 function RecyclerHome({ profile }: { profile: Profile }) {
   const { signOut } = useAuth();
   const shift = useShift(profile.id, profile.on_shift);
+  const push = useOfferPush(shift.onShift);
   const work = useRecyclerWork(profile.id, shift.onShift);
   const { offer, pickups, failed, notice } = work;
 
@@ -120,7 +122,7 @@ function RecyclerHome({ profile }: { profile: Profile }) {
           <QrPickupCard busy={work.collecting || work.releasing} onCollect={work.collect} />
         )}
 
-        <ShiftCard shift={shift} onEndShift={() => void endShift()} />
+        <ShiftCard shift={shift} push={push} onEndShift={() => void endShift()} />
 
         {shift.onShift &&
           (shift.location === 'shared' || shift.location === 'foreground_only') &&

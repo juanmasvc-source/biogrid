@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { supabase } from '../lib/supabase';
+import { forgetPhone } from '../push/push';
 import { endShift } from '../recycler/recyclerApi';
 import { stopSharing } from '../recycler/sharing';
 import { forgetShift } from '../recycler/shiftMemory';
@@ -56,6 +57,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setLoaded(null);
         // Also when the session ends by itself (revoked or expired).
         stopSharing();
+        forgetPhone();
       }
     });
     return () => data.subscription.unsubscribe();

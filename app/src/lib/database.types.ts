@@ -258,6 +258,11 @@ export type Database = {
         /** Ends a stale shift first (0014). */
         Returns: 'on' | 'off' | 'closed_stale' | 'other_device';
       };
+      /** False when the ID or the login session is not valid (0016). */
+      register_push_device: {
+        Args: { p_installation_id: string };
+        Returns: boolean;
+      };
       accept_offer: {
         Args: { p_offer_id: string };
         Returns: 'accepted' | 'expired' | 'already_taken';
