@@ -17,7 +17,7 @@
 ### 2. MVP (Dec 2026–Jan 2027)
 **Goal:** Decide the technical architecture (`ADR-0001`) and build a real-time, multi-user **BioGrid App MVP** ready for live demos and Quito field tests, while kicking off user research and lab outreach in December.
 
-- Native Android app with Capacitor (`ADR-0005`), in order: (1) installable base app, (2) background location, (3) notifications with FCM. Parts 1 and 2 are built and passed on a real phone (2026-12-28 and 2026-12-29); part 3 is built (`ADR-0008`, 2027-01-01) and passed on a real phone on 2027-01-01. A fixed signature for the APK is built (`ADR-0009`, `Proposed`, 2027-01-02) and waits for the maintainer to create the key.
+- Native Android app with Capacitor (`ADR-0005`), in order: (1) installable base app, (2) background location, (3) notifications with FCM. Parts 1 and 2 are built and passed on a real phone (2026-12-28 and 2026-12-29); part 3 is built (`ADR-0008`, 2027-01-01) and passed on a real phone on 2027-01-01. The APK has a fixed signature (`ADR-0009`), and an update over the installed app passed on a real phone on 2027-01-02. Next: prepare production (`0015` and `0016`).
 - Approve `ADR-0001` (client platform, backend, database, real-time dispatch, auth/RBAC, maps, push alerts, offline strategy).
 - Implement core vertical slice:
   - Kitchen tiered fill reporting (`50%`, `75%`, `80%–90%`) + one-tap quality confirmation.

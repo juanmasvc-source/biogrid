@@ -1,6 +1,6 @@
 # ADR-0009: Fixed Signature of the Android APK
 
-- **Status:** Proposed
+- **Status:** Accepted (by the maintainer on 2027-01-02, after trial 18)
 - **Date:** 2027-01-02
 - **Amends:** [ADR-0005](ADR-0005-native-android-app-capacitor.md) (signing key, left undecided there)
 

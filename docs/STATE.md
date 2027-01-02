@@ -2,9 +2,9 @@
 
 ## Resume here
 
-**In progress: a fixed signature for the APK (`ADR-0009`, `Proposed`), on `feat/apk-signing`, not merged.** The workflow and the script are ready. **Waiting for the maintainer** to create the key (`docs/DEPLOY.md`, section 10) and pass trial 18 (`docs/TEST-MATRIX.md`). Agents must never run that script or read the folder `biogrid-signing-key`. Until the key exists, each APK may have a different signature. Tested with a throwaway key only: the two signing steps, run locally in eight cases. The script itself has only been parsed, not run.
+**Next task (not started): prepare production, migrations `0015` and `0016`.** They are applied in `biogrid-dev` and pending in production (`biogrid`). Read `docs/DEPLOY.md`, section 9, first. No app points to production today. Do not start without the maintainer.
 
-**Real state (2027-01-01, all in `main`):**
+**Real state (2027-01-02, all in `main`):**
 - **Database:** `0001`–`0013` applied in production (`biogrid`) and in `biogrid-dev` (except `0005`, not needed there). `0014` applied in `biogrid-dev` and in production (confirmed by the maintainer on 2026-12-29). **`0015` applied in `biogrid-dev` (107 rows, all `PASS`, confirmed by the maintainer on 2026-12-29); pending in production. `0016` applied in `biogrid-dev` (116 rows, all `PASS`, confirmed by the maintainer on 2027-01-01); pending in production.**
 - **App:** login, kitchen, recycler (with QR collection) and plant screens, with the dispatch rules of `ADR-0003` (`Accepted`). **Deployed on Cloudflare Workers against `biogrid-dev`** (`ADR-0004`, `docs/DEPLOY.md`); every push to `main` deploys.
 - **Confirmed by the maintainer in `biogrid-dev`:** two kitchens at once (one offer and the waiting notice), "No puedo recoger", overdue pickup, ending the shift and signing out with an accepted pickup (keep, release, cancel), cancelling with an open offer, and closing the tab. Also QR collection with the typed code and the plant screen.
@@ -13,17 +13,17 @@
 - **Android app (`ADR-0005`, part 1 of 3):** the test APK (`biogrid-test-apk` artifact, 30 days, points to `biogrid-dev`) passed on the maintainer's phone on 2026-12-28: icon, sign-in, location, offer with sound and vibration, QR camera, map, Back button, and header. **Failed:** the shift turned on by itself after signing in.
 - **Android part 2 (`ADR-0007`, `Accepted`): done.** While on shift, our own foreground service sends the location every 30 s with native HTTP and a token per shift (`0015`). Passed on a real phone (maintainer, 2026-12-29): a phone locked for 10 minutes (21 of 21 uploads), minimized for more than an hour, turning the shift off, closing from recents, airplane mode, GPS off, another device, signing out, and an offer received while minimized. Not reported: denied notifications, a shift ended by hand from the SQL editor, and battery use. The temporary diagnostic was removed; the APK without it has not been tried on a phone.
 - **Android part 3 (`ADR-0008`, `Accepted`): done.** Push notifications of offers with FCM, and 60-second offers. Set up in `biogrid-dev`. Passed on a real phone (maintainer, 2027-01-01, a POCO with Android 14): trials 15, 16, and 17 (`docs/TEST-MATRIX.md`, section 10). Not proven: the change of sound channel in an update, and an offer without the full-screen permission. Known limit: after closing the app from recents, offers arrive for about 3 minutes only, because the location stops (`ADR-0007`).
+- **Fixed APK signature (`ADR-0009`, `Accepted`): done.** The workflow signs with a key kept in Actions secrets and checks it against a public fingerprint. The maintainer created the key and has a backup outside the repository. A second build installed over the first on a real phone (trial 18, 2027-01-02). Agents must never run `scripts/new-android-signing-key.ps1` or read the folder `biogrid-signing-key`. The APK is still a debug build.
 - **Shift lifecycle (`ADR-0006`, `Accepted`):** the app changes and `0014` are merged into `main`.
 - **Separate review (reported by the maintainer):** on a local copy with PostgreSQL 16 and PostGIS, the 86 checks and 182,000 actions with 24 sessions passed without deadlocks or invalid states.
 - **Not tested yet:** the shift fix on any device, and anything on an iPhone.
 - **Extra fake users in `biogrid-dev`** (created by the maintainer): `kitchen2.dev`, `recycler2.dev`, `recycler3.dev` (`@example.invalid`).
 
 **Next steps (in order):**
-1. **Fixed signature for the APK** (see above): create the key, build, trial 18, accept `ADR-0009`, merge.
-2. **Maintainer: apply `0015` and `0016` in production** (`docs/DEPLOY.md`, section 9) before any Android app points to it. Today every app uses `biogrid-dev`.
-3. **Signed consent** of `GAP-021`: still to be written.
-4. **Trial on an iPhone** with the web app: installation, location, camera, and sound (iPhones do not vibrate).
-5. Team-dependent critical-path items in `docs/GAPS.md` (user interviews, lab outreach, regulatory consultation).
+1. **Prepare production: apply `0015` and `0016`** (maintainer) (`docs/DEPLOY.md`, section 9) before any Android app points to it. Today every app uses `biogrid-dev`.
+2. **Signed consent** of `GAP-021`: still to be written.
+3. **Trial on an iPhone** with the web app: installation, location, camera, and sound (iPhones do not vibrate).
+4. Team-dependent critical-path items in `docs/GAPS.md` (user interviews, lab outreach, regulatory consultation).
 
 **Known pending:** in the web app, a shift still ends after 10 minutes in the background. Other known limits are in `docs/TEST-MATRIX.md`, section 7, and `ADR-0007`.
 
@@ -50,6 +50,7 @@
 
 ## Completed
 
+- **MVP — Fixed APK Signature (2027-01-02):** `ADR-0009`, signing and verification in the APK workflow, the key script, and `docs/DEPLOY.md` section 10. Trial 18 passed.
 - **MVP — Android Background Location (2026-12-29):** `ADR-0007` (`Proposed`), `docs/TEST-MATRIX.md` section 9, plugin and native heartbeat. Checked: typecheck, lint, 231 tests, web and native builds; the web build carries no native code. Not tried on a phone.
 - **MVP — Android Shell (2026-12-28):** `ADR-0005`; Capacitor 9 project, permissions, native build without service worker, and APK workflow. Checked: typecheck, lint, tests, web build identical to before. Compiled by GitHub Actions; not tried on a phone.
 - **Foundation — Step 1 (Root & Governance):** Created `README.md`, `LICENSE` (Apache 2.0), `.gitignore` (ignoring `inputs/`, `.env*`, secrets, Firebase/Terraform/agent dirs), `.env.example`, `CONTRIBUTING.md`, `SECURITY.md`, `CHANGELOG.md`, `.github/pull_request_template.md`, and copied logo to `docs/assets/logo.jpg`.
@@ -94,7 +95,7 @@
 
 ## In Progress
 
-- Nothing. Next: Android app, part 3, notifications with FCM (see "Resume here").
+- Nothing. Next: prepare production (see "Resume here").
 
 ---
 
@@ -107,7 +108,7 @@
 
 ## Recent Decisions
 
-- **2027-01-02:** Fixed APK signature (`ADR-0009`, `Proposed`, agent choices to confirm): signing after Gradle with `apksigner`; a random password kept next to the key in the backup; another artifact name when the key is missing.
+- **2027-01-02:** Fixed APK signature (`ADR-0009`, `Accepted` by the maintainer after trial 18): signing after Gradle with `apksigner`; a random password kept next to the key in the backup; another artifact name when the key is missing.
 - **2026-12-29:** The maintainer accepted `ADR-0007` after the native design passed on a real phone. The immutability rule now covers `0001`–`0015`.
 - **2026-12-29:** The maintainer decided that sending in the background must be fully native, with a report token per shift (`ADR-0007`, `0015`). Agent choices to confirm: at most one stored location every 10 s; the service asks for the token itself, so it never passes through the web code; with no position it still asks whether the shift goes on.
 - **2026-12-29:** Background location (`ADR-0007`, `Proposed`, agent choices to confirm): `@capacitor-community/background-geolocation` plus a small native heartbeat; no background sharing without the notification; closing the app stops it; no `ACCESS_BACKGROUND_LOCATION`.
@@ -147,5 +148,4 @@
 
 ## Next Steps
 
-1. **MVP:** create the signing key and pass trial 18 (maintainer).
-2. **MVP:** apply `0015` in production (maintainer).
+1. **MVP:** prepare production: apply `0015` and `0016` (maintainer).
