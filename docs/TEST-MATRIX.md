@@ -232,3 +232,42 @@ Written before the code, on 2026-12-29. It states what should happen; "Verified 
 | B27 | Someone gets a report token | It writes one recycler's location, during that shift only. It reads nothing | `S:T02` `S:T03` `S:T04` `S:G12` |
 | B28 | Android discards the hidden screen but not the app | Sharing goes on, with its notification. Opening the app starts it again | `C` |
 | B29 | App version without `0015` in the database | The screen says that the location could not be sent; the shift ends after 10 min | `J:ReportApi` |
+
+## 10. Push notifications of offers in the Android app (`0016`, `ADR-0008`)
+
+Written before the code, on 2027-01-01. It states what should happen; "Verified by" says what has been checked. `E` is the test of the Edge Function, and `M:15` is the trial at the end of this section, **not done yet**.
+
+| # | Scenario | Expected | Verified by |
+| --- | --- | --- | --- |
+| N01 | Offer, app minimized | Notification with our chime and vibration every 3 s: "Nueva recolección disponible" | `S:N01` `E` `J:OfferMessage`; on a phone `M:15` |
+| N02 | Offer, phone locked | As N01, also on the lock screen | `M:15` |
+| N03 | Offer, app closed from recents less than 3 min ago | As N01. Later there are no offers: the location is too old (`S:D13`) | `M:15` |
+| N04 | App force-stopped | Nothing until the app is opened (Android rule) | `C` |
+| N05 | Offer, app on screen | Only the in-app alert; no notification | `C` `M:15` |
+| N06 | Tap on the notification | The app opens on the offer, and the notification goes away | `C` `M:15` |
+| N07 | App opened from its icon with a notification showing | The notification goes away; the offer is on screen and rings there | `C` `M:15` |
+| N08 | Accepted or declined | The notification goes away on every phone of that recycler | `S:N02` `E` `V:useRecyclerWork` `M:15` |
+| N09 | Nobody answers in 60 s | The phone removes it by itself. No message is sent | `S:N02` `J:OfferMessage` `M:15` |
+| N10 | The kitchen cancels | It goes away (normal priority: a sleeping phone may keep it until the deadline) | `S:N02` `E` `M:15` |
+| N11 | The shift ends with an open offer | As N10; the next recycler is notified | `S:N02` |
+| N12 | The closure arrives before the offer | The offer is not shown | `C` |
+| N13 | The message arrives late | FCM drops it after the deadline; if it was delayed, it shows only for the time left | `E` `J:OfferMessage` |
+| N14 | The phone's clock is wrong | The notification still ends, at most 60 s after it arrives | `J:OfferMessage` |
+| N15 | Next offer right after the previous one | Replaces it and sounds again | `C` `M:15` |
+| N16 | Contents | Event, offer id, and seconds. No address, name, zone, distance, or coordinate | `E` `S:N01` |
+| N17 | Sign out | The phone is unregistered and its row deleted with the session; no more notifications | `S:N04` `V:AuthProvider` `M:15` |
+| N18 | Session revoked or ended from another place | The row goes with the session | `S:N04` |
+| N19 | Another recycler signs in on the same phone | The device becomes theirs; the previous one gets nothing there | `S:N03` |
+| N20 | Two phones with the same account | Only the one that holds the shift rings | `S:N05` |
+| N21 | FCM rejects the device | Its row is deleted | `E` `S:N06` |
+| N22 | FCM or Google fails for a moment | One retry; the device is kept | `E` |
+| N23 | Notifications denied, or only offers blocked | The screen says so and how to allow them | `V:shiftRules` `M:15` |
+| N24 | No Firebase in the APK, no internet, or `0016` missing | The screen says that the app must stay open; it retries | `V:offerPush` |
+| N25 | Vault secrets missing, `pg_net` failing | Dispatch works as before, without notifications | `S:N07` |
+| N26 | Someone calls the Edge Function | `401` without the secret. With a made-up offer id, nothing is sent | `E` |
+| N27 | A kitchen, plant, or signed-out user | Cannot register a device; nobody can read them | `S:G13` `S:G14` |
+| N28 | The transaction that made the offer fails | Nothing is sent: `pg_net` waits for the commit | `C` |
+| N29 | Web app or iPhone | As before, without push | `C` |
+| N30 | Silent mode or Do Not Disturb | The phone's rules win: it may only vibrate, or show nothing | `C` |
+
+**Trial 15, on a real phone** (**not done**; needs `docs/DEPLOY.md`, section 9): turn the shift on and check that the screen says the notices are on. Then request a pickup from the kitchen with the app (a) minimized, (b) locked for 10 minutes, (c) closed from recents less than 3 minutes before, and (d) on screen. In (a), try: tapping it, accepting, letting it run out, cancelling from the kitchen, and a second offer right after declining. Then (e) block "Ofertas" in Android's settings, and (f) sign out and request again: silence.
