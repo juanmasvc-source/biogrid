@@ -2,7 +2,9 @@ import { useAuth } from '../auth/authContext';
 import { AppHeader } from '../components/AppHeader';
 import { BatchWeighCard } from '../plant/BatchWeighCard';
 import type { PlantBatch } from '../plant/plantApi';
+import { UnattendedPickups } from '../plant/UnattendedPickups';
 import { usePlantBatches } from '../plant/usePlantBatches';
+import { useUnattendedPickups } from '../plant/useUnattendedPickups';
 import { formatKg, netOf } from '../plant/weighingRules';
 
 const TIME = new Intl.DateTimeFormat('es-EC', { hour: '2-digit', minute: '2-digit' });
@@ -15,6 +17,7 @@ export function PlantPage() {
 
 function PlantHome({ displayName }: { displayName: string }) {
   const { batches, failed, notice, weighingId, weigh, refresh } = usePlantBatches();
+  const unattended = useUnattendedPickups();
 
   return (
     <>
@@ -35,6 +38,8 @@ function PlantHome({ displayName }: { displayName: string }) {
         <div role="status">
           {notice && <p className={`notice ${notice.tone}`}>{notice.text}</p>}
         </div>
+
+        <UnattendedPickups {...unattended} />
 
         <h2>En camino</h2>
         {batches === null && !failed && <p className="hint">Cargando lotes…</p>}

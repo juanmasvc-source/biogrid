@@ -50,10 +50,10 @@ WHERE status IN ('rejected_contaminated', 'collected')
 
 ## Consequences
 
-- **`0017` must be in the database before an app that uses it.** It was applied in `biogrid-dev` before merging; production still needs it before any app points there. Every push to `main` deploys, and the new kitchen screen reads the new columns: without them it cannot load the bins. Earlier app versions keep working with `0017`.
+- **`0017` must be in the database before an app that uses it.** It was applied in `biogrid-dev` before merging, and in production on 2027-01-02. Every push to `main` deploys, and the new kitchen screen reads the new columns: without them it cannot load the bins. Earlier app versions keep working with `0017`.
 - The kitchen learns of a rejection only with its screen open. It has no notifications.
 - The server requires a new confirmation, but cannot know whether the bin was really corrected.
 - A recycler could reject without having gone. The rejection has an actor and a time, but no evidence.
 - **Pending (`GAP-003`):** a photo, with its consent and storage policy; rejection at the plant (`disputed_contaminated`); disputes and re-training; how long notes are kept (`GAP-021`).
 - **Checked on a local PostgreSQL 17 with PostGIS and imitations of Supabase Auth, Vault, and `pg_net`:** 126 checks `PASS`; six races between two sessions; and 24 sessions for 40 seconds (48,743 actions, 2,040 rejections) without deadlocks, rejected requests with a batch, or requests without a confirmation.
-- **Confirmed by the maintainer in `biogrid-dev` (2027-01-02):** `0017` applied, 126 checks `PASS`, and trial 19 passed on a phone (APK of the branch) and on the web. Not applied in production.
+- **Confirmed by the maintainer in `biogrid-dev` (2027-01-02):** `0017` applied, 126 checks `PASS`, and trial 19 passed on a phone (APK of the branch) and on the web. Applied in production the same day (maintainer).

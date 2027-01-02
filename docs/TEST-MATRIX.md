@@ -20,7 +20,7 @@ Covers dispatch, collection, and weighing with migrations `0012` and `0013` (`AD
 | Mark | Meaning | Status |
 | --- | --- | --- |
 | `V:file` | Automated test in `app/src/**/file.test.ts(x)` | **Run, passes** |
-| `S:id` | Check in `supabase/tests/run_all_checks.sql` | **Run in `biogrid-dev`, all `PASS`** (126 rows with `0017`, confirmed by the maintainer on 2027-01-02) |
+| `S:id` | Check in `supabase/tests/run_all_checks.sql` | **Run in `biogrid-dev`, all `PASS`** (136 rows with `0018`, confirmed by the maintainer on 2027-01-02) |
 | `J:File` | Unit test of the native requests (`app/android/app/src/test/`), without a phone | **Run by the APK workflow, passes** |
 | `C` | Code review only | Read, not run |
 | `M:n` | Manual trial in section 6 | See the result of each trial |
@@ -51,7 +51,7 @@ Covers dispatch, collection, and weighing with migrations `0012` and `0013` (`AD
 | K02 | Request | Offer, Waiting, Accepted, Overdue | Button hidden; server refuses (one active request per bin) | `V:pickupRules`, index in `0001` `C` |
 | K03 | Request | None, a recycler is free | Offer to the nearest one | `S:D01` |
 | K04 | Request | None, all eligible are busy | Waiting; "Buscando recicladora" | `S:W02` `S:W04` `V:pickupRules` |
-| K05 | Request | None, nobody eligible | Expired at once (unchanged) | `S:D13` |
+| K05 | Request | None, nobody eligible | Expired at once; section 12 | `S:D13` `S:U01` |
 | K06 | Cancel | Offer | Cancelled; offer closed; the recycler gets the nearest waiting request | `S:P06` `S:D16` `S:W10` |
 | K07 | Cancel | Waiting | Cancelled; never offered afterwards (only `pending_offer` is dispatched) | `C` |
 | K08 | Cancel | Accepted, Overdue, Collected, Weighed | No button. A late click changes 0 rows and says the request changed | `C` (RLS policy) |
@@ -287,7 +287,7 @@ Written before the code, on 2027-01-01. It states what should happen; "Verified 
 
 ## 11. Contamination rejection at pickup (`0017`, `ADR-0010`)
 
-`S:` checks here ran first on a local PostgreSQL 17 with PostGIS and imitations of Supabase Auth, Vault, and `pg_net` (2027-01-02: 126 rows, all `PASS`). The maintainer then applied `0017` in `biogrid-dev`, where the 126 rows are `PASS` too (2027-01-02). **It is not applied in production.** `L` is a local test with several real sessions, described below.
+`S:` checks here ran first on a local PostgreSQL 17 with PostGIS and imitations of Supabase Auth, Vault, and `pg_net` (2027-01-02: 126 rows, all `PASS`). The maintainer then applied `0017` in `biogrid-dev`, where the 126 rows are `PASS` too (2027-01-02). It was applied in production the same day, without the checks. `L` is a local test with several real sessions, described below.
 
 | # | Scenario | Expected | Verified by |
 | --- | --- | --- | --- |
@@ -311,3 +311,32 @@ Written before the code, on 2027-01-01. It states what should happen; "Verified 
 **Local concurrency test (`L`, 2027-01-02).** Two sessions, the first one holding its transaction open for 1.5 s: rejection against request, QR, another rejection, and release; QR against rejection and request. With the earlier `bin_ready_for_request()` of `0006`, the first case did create a request for an unconfirmed bin; with `0017` it is refused. Then 24 sessions for 40 s over 8 bins and 6 recyclers (48,743 actions: confirm, ask, cancel, accept, decline, reject, release, QR, sweep, and deadlines): no deadlock, no rejected request with a batch, no collected request without one, no recycler with two pickups, and no request for an unconfirmed bin.
 
 **Trial 19, in `biogrid-dev`** (**passed**: maintainer, 2027-01-02, on a phone with the APK of the branch and on the web): (a) accept a pickup, reject it with "Vidrio" and a detail, and check the message on the kitchen screen; (b) the button to ask is disabled until the bin is confirmed again, and then the request works; (c) "Volver" in both steps leaves the pickup as it was; (d) on a phone, the form is readable and the keyboard does not hide "Continuar".
+
+## 12. Unattended pickups (`0018`, `ADR-0011`)
+
+`S:` checks here ran in `biogrid-dev` (maintainer, 2027-01-02: 136 rows, all `PASS`) and before that on a local PostgreSQL 17 with PostGIS and imitations of Supabase Auth, Vault, and `pg_net`. `0018` is pending in production. `L` is a local test with several real sessions, described below. "Listed" means on the plant screen.
+
+| # | Scenario | Expected | Verified by |
+| --- | --- | --- | --- |
+| X01 | Nobody on shift, or nobody near with a recent location | Expired at once; listed with the kitchen, bin, time, and 1 attempt | `S:U01` `S:D13` |
+| X02 | Every recycler declines, or nobody answers | Listed only after the last one | `S:U02` `L` |
+| X03 | Everyone busy | Not listed while waiting; listed after 10 minutes | `S:U02` |
+| X04 | Accepted, then released or overdue, and nobody else | Listed when the new search ends | `S:U02` |
+| X05 | 5 offers in the round | Listed, even if another recycler is free | `S:U03` |
+| X06 | Kitchen screen of an expired request | "Nadie pudo recoger el pedido de las HH:MM. El equipo puede verlo. Puedes volver a pedir." | `V:pickupRules` `V:BinCard` |
+| X07 | "Volver a pedir" | Needs 80-90 % and clean, like any request | `V:BinCard` `S:R05` |
+| X08 | The kitchen asks again | Leaves the list; if nobody takes it, it comes back with one more attempt | `S:U04` `L` |
+| X09 | Collected | Leaves the list; the count starts again | `S:U04` |
+| X10 | Emptied by hand: the kitchen marks "Vacío" | Leaves the list and does not come back when it fills up; another level does not remove it | `S:U05` |
+| X11 | A later request is cancelled, or rejected for contamination | Leaves the list. A cancellation keeps the count; a rejection restarts it | `S:U06` |
+| X12 | Two requests almost at once; the one being searched has the earlier time | Not listed | `S:U07` `L` |
+| X13 | Kitchen, recycler, distributor, admin, or a user without a profile asks for the list | `42501` | `S:G17` |
+| X14 | The plant reads the tables directly | 0 rows, as before | `S:U08` |
+| X15 | The list cannot load | Its own message, never "No hay recogidas"; weighing still works | `V:unattended` `C` |
+| X16 | Kitchen and recyclers close the app during a search | The plant screen runs the sweep, so the case is closed and listed | `C` |
+| X17 | "Vacío" and a request within milliseconds, from two devices | The case can stay listed until the next request or "Vacío". Known limit | `L` |
+| X18 | New app version without `0018` in the database | The list shows an error and the kitchen text is not true. Apply `0018` in a database before an app that uses it | `C` |
+
+**Local concurrency test (`L`, 2027-01-02).** With two sessions: two requests where the older transaction waits for the newer one, a last decline while the plant reads, two sweeps with a new request, and a new request while the plant reads. The plant saw each change only after its commit. Then 24 sessions for 30 s over 8 bins and 6 recyclers (44,683 transactions, no failures or deadlocks), with 3,448 readings of the list, 415 of them not empty: none listed a bin with an active request. Each reading was compared with the order of the event log in the same snapshot; 7 readings differed, all of one case, which is X17.
+
+**Trial 20, in `biogrid-dev`** (**passed**: maintainer, 2027-01-02, on a phone with the APK of the branch): (a) with no recycler on shift, ask for a pickup: the kitchen reads the message, and within 15 seconds the plant lists it with 1 attempt; (b) "Volver a pedir": 2 attempts; (c) turn a shift on and ask again: it leaves the list, and it does not come back after the QR collection; (d) repeat (a) and mark "Vacío": it leaves the list; (e) on a phone, both screens are readable.

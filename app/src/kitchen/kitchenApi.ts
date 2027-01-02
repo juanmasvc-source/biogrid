@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabase';
 export interface KitchenRequest {
   id: string;
   status: RequestStatus;
+  created_at: string;
   /** Above 1 when an earlier recycler could not collect. */
   dispatch_round: number;
   pickup_deadline: string | null;
@@ -35,7 +36,7 @@ export async function fetchKitchenBins(orgId: string): Promise<KitchenBin[] | nu
   const { data, error } = await supabase
     .from('bins')
     .select(
-      'id, label, fill_level, clean_confirmed, pickup_requests(id, status, dispatch_round, pickup_deadline, rejection_reason, rejection_note)',
+      'id, label, fill_level, clean_confirmed, pickup_requests(id, status, created_at, dispatch_round, pickup_deadline, rejection_reason, rejection_note)',
     )
     .eq('org_id', orgId)
     .order('label')

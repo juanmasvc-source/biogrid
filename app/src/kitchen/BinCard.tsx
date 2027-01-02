@@ -116,7 +116,7 @@ export function BinCard({ bin, userId, onChanged }: BinCardProps) {
             aria-describedby={canRequest ? undefined : `${id}-hint`}
             onClick={() => void run(() => requestPickup(bin.id, userId))}
           >
-            Solicitar recolección
+            {requestStatus === 'expired' ? 'Volver a pedir' : 'Solicitar recolección'}
           </button>
           {!canRequest && (
             <p id={`${id}-hint`} className="hint">

@@ -10,7 +10,12 @@ const readyBin = {
 describe('requestNotice', () => {
   // Local time on purpose: the kitchen reads its own clock.
   const deadline = new Date(2026, 11, 23, 14, 5);
-  const request = { dispatch_round: 1, pickup_deadline: null, rejection_reason: null } as const;
+  const request = {
+    created_at: new Date(2026, 11, 23, 12, 30).toISOString(),
+    dispatch_round: 1,
+    pickup_deadline: null,
+    rejection_reason: null,
+  } as const;
   const before = deadline.getTime() - 60_000;
 
   it('tells the first search from a later one', () => {
@@ -38,7 +43,10 @@ describe('requestNotice', () => {
   it.each([
     ['collected', 'Recogida'],
     ['cancelled', 'Cancelada'],
-    ['expired', 'Sin recicladora disponible. Puedes volver a solicitar.'],
+    [
+      'expired',
+      'Nadie pudo recoger el pedido de las 12:30. El equipo puede verlo. Puedes volver a pedir.',
+    ],
   ] as const)('keeps the closed status %s after several rounds', (status, text) => {
     expect(requestNotice({ ...request, status, dispatch_round: 3 }, before).text).toBe(text);
   });
@@ -47,6 +55,7 @@ describe('requestNotice', () => {
 describe('after a contamination rejection', () => {
   const rejected = {
     status: 'rejected_contaminated',
+    created_at: '2026-12-23T12:30:00Z',
     dispatch_round: 2,
     pickup_deadline: null,
   } as const;

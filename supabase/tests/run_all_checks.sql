@@ -3,12 +3,12 @@
 -- ============================================================================
 -- BioGrid automated SQL checks (RLS, dispatch, custody, reception).
 --
--- Prerequisites: migrations 0001-0004, 0006, 0007 and 0010-0017,
+-- Prerequisites: migrations 0001-0004, 0006, 0007 and 0010-0018,
 -- supabase/seed.sql, dev_setup.sql (0005 is not needed; 0008 does nothing
 -- without pg_cron).
 --
--- EXPECTED: 126 rows (123 check ids; R01 reports 4 rows, R01a-R01d). EVERY row
--- must PASS. C01-C08, G15 and G16 need 0017. N01-N07, G13 and G14 need 0016, and so do D01, D08, D09, D12, O02 and
+-- EXPECTED: 136 rows (133 check ids; R01 reports 4 rows, R01a-R01d). EVERY row
+-- must PASS. U01-U08, G17 and G18 need 0018. C01-C08, G15 and G16 need 0017. N01-N07, G13 and G14 need 0016, and so do D01, D08, D09, D12, O02 and
 -- S03 (60-second offers). T01-T08, G11 and G12 need 0015. S04-S11, G09, G10 and D19 need 0014. The W and L checks,
 -- S01-S03, R12, G07, G08 and D18 need 0012 and 0013. Without 0011, D13-D15 and D17 fail. Without 0010, O01-O05 fail.
 -- Without 0007, G06 fails. Without 0006, RLS checks fail with 42P17 (infinite
@@ -32,7 +32,8 @@
 --            W = one offer per recycler and waiting queue, L = pickup deadline
 --            and release, S = the shift (0012-0014), T = location reports with a
 --            shift token (0015), N = push notifications of offers (0016),
---            C = contamination rejection at pickup (0017).
+--            C = contamination rejection at pickup (0017), U = unattended pickups for
+--            the plant screen (0018).
 --
 -- Limitation: one session cannot test true concurrency. D03-D06 cover the
 -- "two recyclers" rule sequentially and through the unique index, and W01-W04
@@ -4092,7 +4093,449 @@ END;
 $t$;
 
 -- ============================================================================
--- 16. Result table (must stay the last statement)
+-- 16. U: unattended pickups for the plant screen (0018)
+-- ============================================================================
+
+-- Simulates elapsed time for Bin Alpha: everything recorded so far gets older.
+CREATE OR REPLACE FUNCTION pg_temp.bg_pass(p_elapsed interval)
+RETURNS void
+LANGUAGE plpgsql
+AS $f$
+DECLARE
+  c_bin constant uuid := '22222222-2222-4222-8222-222222222201';
+BEGIN
+  UPDATE public.pickup_offers AS o
+  SET offered_at = o.offered_at - p_elapsed, expires_at = o.expires_at - p_elapsed
+  FROM public.pickup_requests AS r
+  WHERE r.id = o.request_id AND r.bin_id = c_bin;
+  UPDATE public.pickup_requests
+  SET created_at = created_at - p_elapsed, updated_at = updated_at - p_elapsed,
+      wait_started_at = wait_started_at - p_elapsed, pickup_deadline = pickup_deadline - p_elapsed
+  WHERE bin_id = c_bin;
+  UPDATE public.events SET at = at - p_elapsed
+  WHERE entity = 'bin' AND entity_id = c_bin;
+END;
+$f$;
+
+-- bg_fixture(), with nothing unattended and nothing recent in Bin Alpha.
+CREATE OR REPLACE FUNCTION pg_temp.bg_unattended_fixture(p_on_shift boolean DEFAULT false)
+RETURNS void
+LANGUAGE plpgsql
+AS $f$
+BEGIN
+  PERFORM pg_temp.bg_fixture();
+  UPDATE public.pickup_requests SET status = 'cancelled'
+  WHERE bin_id = '22222222-2222-4222-8222-222222222201' AND status = 'expired';
+  PERFORM pg_temp.bg_pass('10 days');
+  IF NOT p_on_shift THEN
+    UPDATE public.profiles SET on_shift = false WHERE role = 'recycler';
+  END IF;
+END;
+$f$;
+
+-- What the plant sees of Bin Alpha: 'attempts=N', or 'none'.
+CREATE OR REPLACE FUNCTION pg_temp.bg_unattended()
+RETURNS text
+LANGUAGE plpgsql
+AS $f$
+DECLARE
+  v_ids uuid[];
+  v_seen text;
+BEGIN
+  SELECT array_agg(r.id) INTO v_ids FROM public.pickup_requests AS r
+  WHERE r.bin_id = '22222222-2222-4222-8222-222222222201';
+  PERFORM pg_temp.bg_claims('99999999-0000-4000-8000-000000000004');
+  SET LOCAL ROLE authenticated;
+  SELECT string_agg('attempts=' || u.attempts::text, ' ') INTO v_seen
+  FROM public.get_unattended_pickups() AS u
+  WHERE u.request_id = ANY (v_ids);
+  RESET ROLE;
+  PERFORM pg_temp.bg_claims(NULL);
+  RETURN COALESCE(v_seen, 'none');
+END;
+$f$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text; v_a uuid; v_row record; v_at timestamptz;
+BEGIN
+  BEGIN
+    PERFORM pg_temp.bg_unattended_fixture();
+    v_a := pg_temp.bg_new_request();
+    SELECT created_at INTO v_at FROM public.pickup_requests WHERE id = v_a;
+    PERFORM pg_temp.bg_claims('99999999-0000-4000-8000-000000000004');
+    SET LOCAL ROLE authenticated;
+    SELECT * INTO v_row FROM public.get_unattended_pickups() AS u WHERE u.request_id = v_a;
+    RESET ROLE;
+    v_ok := pg_temp.bg_state(v_a) = 'expired r1 | none'
+      AND v_row.organization_name = 'FAKE DATA - Demo Kitchen Alpha'
+      AND v_row.bin_label = 'FAKE DATA - Bin Alpha 01'
+      AND v_row.requested_at = v_at AND v_row.attempts = 1;
+    v_msg := format('[%s] %s / %s / %s', pg_temp.bg_state(v_a), v_row.organization_name, v_row.bin_label, v_row.attempts);
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('U01', 'with nobody on shift the request expires at once and the plant sees it', 'kitchen, bin, time of the request, 1 attempt', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+-- Every other way in which a request ends without a recycler.
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text; v_a uuid; v_i integer; v_steps text[] := ARRAY[]::text[];
+  c_r1 constant uuid := '99999999-0000-4000-8000-000000000002';
+  c_r2 constant uuid := '99999999-0000-4000-8000-000000000003';
+BEGIN
+  BEGIN
+    -- Everybody declines.
+    PERFORM pg_temp.bg_unattended_fixture(true);
+    v_a := pg_temp.bg_new_request();
+    PERFORM pg_temp.bg_claims(c_r1);
+    PERFORM public.decline_offer(pg_temp.bg_offer(v_a, 1));
+    v_steps := v_steps || ('one declined: ' || pg_temp.bg_unattended());
+    PERFORM pg_temp.bg_claims(c_r2);
+    PERFORM public.decline_offer(pg_temp.bg_offer(v_a, 2));
+    v_steps := v_steps || ('all declined: ' || pg_temp.bg_unattended());
+
+    -- Nobody answers.
+    PERFORM pg_temp.bg_unattended_fixture(true);
+    v_a := pg_temp.bg_new_request();
+    FOR v_i IN 1..2 LOOP
+      PERFORM pg_temp.bg_age_offers(v_a, '61 seconds');
+      PERFORM public.process_expired_offers();
+    END LOOP;
+    v_steps := v_steps || ('no answer: ' || pg_temp.bg_unattended());
+
+    -- The only recycler stays busy for 10 minutes.
+    PERFORM pg_temp.bg_unattended_fixture(true);
+    UPDATE public.profiles SET on_shift = false WHERE id = c_r2;
+    PERFORM pg_temp.bg_request_for('22222222-2222-4222-8222-222222222202');
+    v_a := pg_temp.bg_new_request();
+    v_steps := v_steps || ('waiting: ' || pg_temp.bg_unattended());
+    PERFORM pg_temp.bg_pass('11 minutes');
+    PERFORM public.process_expired_offers();
+    v_steps := v_steps || ('wait over: ' || pg_temp.bg_unattended());
+
+    -- Accepted, then the only recycler releases it.
+    PERFORM pg_temp.bg_unattended_fixture(true);
+    UPDATE public.profiles SET on_shift = false WHERE id = c_r2;
+    v_a := pg_temp.bg_new_request();
+    PERFORM pg_temp.bg_claims(c_r1);
+    PERFORM public.accept_offer(pg_temp.bg_offer(v_a, 1));
+    v_steps := v_steps || ('accepted: ' || pg_temp.bg_unattended());
+    PERFORM pg_temp.bg_claims(c_r1);
+    PERFORM public.release_pickup(v_a);
+    v_steps := v_steps || ('released: ' || pg_temp.bg_unattended());
+
+    -- Accepted, never collected.
+    PERFORM pg_temp.bg_unattended_fixture(true);
+    UPDATE public.profiles SET on_shift = false WHERE id = c_r2;
+    v_a := pg_temp.bg_new_request();
+    PERFORM pg_temp.bg_claims(c_r1);
+    PERFORM public.accept_offer(pg_temp.bg_offer(v_a, 1));
+    PERFORM pg_temp.bg_pass('3 hours');
+    PERFORM pg_temp.bg_claims(NULL);
+    PERFORM public.process_expired_offers();
+    v_steps := v_steps || ('overdue: ' || pg_temp.bg_unattended());
+
+    v_msg := array_to_string(v_steps, '; ');
+    v_ok := v_msg = 'one declined: none; all declined: attempts=1; no answer: attempts=1; waiting: none; wait over: attempts=1; accepted: none; released: attempts=1; overdue: attempts=1';
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('U02', 'a request is unattended only when the search is over, whatever the way', 'listed after: all declined, no answer, wait over, released, overdue', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text; v_a uuid; v_i integer; v_steps text[] := ARRAY[]::text[];
+BEGIN
+  BEGIN
+    -- 5 offers in one round: three invented ones and the two fake recyclers.
+    PERFORM pg_temp.bg_unattended_fixture(true);
+    v_a := pg_temp.bg_new_request();
+    UPDATE public.pickup_offers SET rank = 5 WHERE request_id = v_a;
+    INSERT INTO public.pickup_offers (request_id, recycler_id, rank, offered_at, expires_at, status)
+    SELECT v_a, p.id, row_number() OVER (ORDER BY p.id), now() - interval '9 minutes', now() - interval '8 minutes', 'expired'
+    FROM public.profiles AS p
+    WHERE p.id IN ('99999999-0000-4000-8000-000000000001', '99999999-0000-4000-8000-000000000004', '99999999-0000-4000-8000-000000000005');
+    INSERT INTO public.pickup_offers (request_id, recycler_id, rank, offered_at, expires_at, status)
+    SELECT v_a, p.id, 4, now() - interval '9 minutes', now() - interval '8 minutes', 'expired'
+    FROM public.profiles AS p
+    WHERE p.id::text NOT LIKE '99999999-0000-4000-8000-00000000000_'
+    LIMIT 1;
+    GET DIAGNOSTICS v_i = ROW_COUNT;
+    IF v_i = 0 THEN
+      -- Only the 5 fake users exist: one more, rolled back with the rest.
+      INSERT INTO auth.users (id, aud, role, email)
+      VALUES ('99999999-0000-4000-8000-0000000000aa', 'authenticated', 'authenticated', 'fake-extra@example.invalid');
+      INSERT INTO public.profiles (id, role, display_name)
+      VALUES ('99999999-0000-4000-8000-0000000000aa', 'distributor', 'FAKE DATA - Extra');
+      INSERT INTO public.pickup_offers (request_id, recycler_id, rank, offered_at, expires_at, status)
+      VALUES (v_a, '99999999-0000-4000-8000-0000000000aa', 4, now() - interval '9 minutes', now() - interval '8 minutes', 'expired');
+    END IF;
+    PERFORM pg_temp.bg_claims('99999999-0000-4000-8000-000000000002');
+    PERFORM public.decline_offer(pg_temp.bg_offer(v_a, 5));
+    SELECT count(*) INTO v_i FROM public.pickup_offers WHERE request_id = v_a;
+    v_msg := format('offers=%s status=%s %s', v_i,
+      (SELECT status FROM public.pickup_requests WHERE id = v_a), pg_temp.bg_unattended());
+    v_ok := v_msg = 'offers=5 status=expired attempts=1';
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('U03', 'after 5 offers the request is unattended, although Recycler 2 is free', 'offers=5, expired, 1 attempt', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text; v_a uuid; v_steps text[] := ARRAY[]::text[];
+  c_r1 constant uuid := '99999999-0000-4000-8000-000000000002';
+BEGIN
+  BEGIN
+    PERFORM pg_temp.bg_unattended_fixture();
+    PERFORM pg_temp.bg_new_request();
+    PERFORM pg_temp.bg_pass('1 hour');
+    PERFORM pg_temp.bg_new_request();
+    v_steps := v_steps || ('twice: ' || pg_temp.bg_unattended());
+    PERFORM pg_temp.bg_pass('1 hour');
+    UPDATE public.profiles SET on_shift = true WHERE id = c_r1;
+    INSERT INTO public.recycler_locations (user_id, location)
+    VALUES (c_r1, extensions.ST_GeogFromText('SRID=4326;POINT(0.0020 0.0020)'))
+    ON CONFLICT (user_id) DO UPDATE SET location = EXCLUDED.location;
+    v_a := pg_temp.bg_new_request();
+    v_steps := v_steps || ('asked again: ' || pg_temp.bg_unattended());
+    PERFORM pg_temp.bg_claims(c_r1);
+    PERFORM public.accept_offer(pg_temp.bg_offer(v_a, 1));
+    v_steps := v_steps || ('accepted: ' || pg_temp.bg_unattended());
+    PERFORM pg_temp.bg_claims(c_r1);
+    PERFORM public.create_batch_from_qr('FAKE-BIOGRID-BIN-001');
+    v_steps := v_steps || ('collected: ' || pg_temp.bg_unattended());
+    PERFORM pg_temp.bg_pass('1 hour');
+    UPDATE public.profiles SET on_shift = false WHERE id = c_r1;
+    PERFORM pg_temp.bg_new_request();
+    v_steps := v_steps || ('next time: ' || pg_temp.bg_unattended());
+    v_msg := array_to_string(v_steps, '; ');
+    v_ok := v_msg = 'twice: attempts=2; asked again: none; accepted: none; collected: none; next time: attempts=1';
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('U04', 'a new request or a collection removes the case, and a collection restarts the count', '2; none three times; 1', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text; v_steps text[] := ARRAY[]::text[];
+  c_bin constant uuid := '22222222-2222-4222-8222-222222222201';
+BEGIN
+  BEGIN
+    PERFORM pg_temp.bg_unattended_fixture();
+    PERFORM pg_temp.bg_new_request();
+    PERFORM pg_temp.bg_pass('1 hour');
+    UPDATE public.bins SET fill_level = 'p75' WHERE id = c_bin;
+    v_steps := v_steps || ('75 %: ' || pg_temp.bg_unattended());
+    UPDATE public.bins SET fill_level = 'empty' WHERE id = c_bin;
+    v_steps := v_steps || ('empty: ' || pg_temp.bg_unattended());
+    PERFORM pg_temp.bg_pass('1 hour');
+    UPDATE public.bins SET fill_level = 'p80_90' WHERE id = c_bin;
+    v_steps := v_steps || ('full again: ' || pg_temp.bg_unattended());
+    PERFORM pg_temp.bg_new_request();
+    v_steps := v_steps || ('asked: ' || pg_temp.bg_unattended());
+    v_msg := array_to_string(v_steps, '; ');
+    v_ok := v_msg = '75 %: attempts=1; empty: none; full again: none; asked: attempts=1';
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('U05', 'a bin emptied some other way leaves the list and starts a new count', '1; none; none; 1', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text; v_a uuid; v_steps text[] := ARRAY[]::text[];
+  c_r1 constant uuid := '99999999-0000-4000-8000-000000000002';
+BEGIN
+  BEGIN
+    PERFORM pg_temp.bg_unattended_fixture();
+    PERFORM pg_temp.bg_new_request();
+    PERFORM pg_temp.bg_pass('1 hour');
+    UPDATE public.profiles SET on_shift = true WHERE id = c_r1;
+    INSERT INTO public.recycler_locations (user_id, location)
+    VALUES (c_r1, extensions.ST_GeogFromText('SRID=4326;POINT(0.0020 0.0020)'))
+    ON CONFLICT (user_id) DO UPDATE SET location = EXCLUDED.location;
+    v_a := pg_temp.bg_new_request();
+    UPDATE public.pickup_requests SET status = 'cancelled' WHERE id = v_a;
+    v_steps := v_steps || ('cancelled: ' || pg_temp.bg_unattended());
+    PERFORM pg_temp.bg_pass('1 hour');
+    UPDATE public.profiles SET on_shift = false WHERE id = c_r1;
+    PERFORM pg_temp.bg_new_request();
+    v_steps := v_steps || ('asked: ' || pg_temp.bg_unattended());
+    PERFORM pg_temp.bg_pass('1 hour');
+    UPDATE public.profiles SET on_shift = true WHERE id = c_r1;
+    INSERT INTO public.recycler_locations (user_id, location)
+    VALUES (c_r1, extensions.ST_GeogFromText('SRID=4326;POINT(0.0020 0.0020)'))
+    ON CONFLICT (user_id) DO UPDATE SET location = EXCLUDED.location;
+    v_a := pg_temp.bg_new_request();
+    PERFORM pg_temp.bg_claims(c_r1);
+    PERFORM public.accept_offer(pg_temp.bg_offer(v_a, 1));
+    PERFORM public.reject_pickup(v_a, 'glass');
+    v_steps := v_steps || ('rejected: ' || pg_temp.bg_unattended());
+    PERFORM pg_temp.bg_pass('1 hour');
+    UPDATE public.profiles SET on_shift = false WHERE id = c_r1;
+    PERFORM pg_temp.bg_new_request();
+    v_steps := v_steps || ('asked: ' || pg_temp.bg_unattended());
+    v_msg := array_to_string(v_steps, '; ');
+    v_ok := v_msg = 'cancelled: none; asked: attempts=2; rejected: none; asked: attempts=1';
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('U06', 'cancelling keeps the count; a rejection, where somebody did go, restarts it', 'none; 2; none; 1', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text; v_b uuid; v_steps text[] := ARRAY[]::text[];
+  c_r1 constant uuid := '99999999-0000-4000-8000-000000000002';
+BEGIN
+  BEGIN
+    PERFORM pg_temp.bg_unattended_fixture();
+    PERFORM pg_temp.bg_new_request();
+    -- The second request waited for the first: it is newer, with an earlier time.
+    UPDATE public.profiles SET on_shift = true WHERE id = c_r1;
+    INSERT INTO public.recycler_locations (user_id, location)
+    VALUES (c_r1, extensions.ST_GeogFromText('SRID=4326;POINT(0.0020 0.0020)'))
+    ON CONFLICT (user_id) DO UPDATE SET location = EXCLUDED.location;
+    v_b := pg_temp.bg_request_for('22222222-2222-4222-8222-222222222201', '2 seconds');
+    v_steps := v_steps || ('searching: ' || pg_temp.bg_unattended());
+    PERFORM pg_temp.bg_claims(c_r1);
+    PERFORM public.accept_offer(pg_temp.bg_offer(v_b, 1));
+    v_steps := v_steps || ('accepted: ' || pg_temp.bg_unattended());
+    PERFORM pg_temp.bg_claims(c_r1);
+    PERFORM public.create_batch_from_qr('FAKE-BIOGRID-BIN-001');
+    v_steps := v_steps || ('collected: ' || pg_temp.bg_unattended());
+    v_msg := array_to_string(v_steps, '; ');
+    v_ok := v_msg = 'searching: none; accepted: none; collected: none';
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('U07', 'an active request hides the case even when its time is earlier', 'none three times', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text; v_a uuid; v_requests integer; v_orgs integer; v_bins integer; v_events integer; v_columns text;
+BEGIN
+  BEGIN
+    PERFORM pg_temp.bg_unattended_fixture();
+    v_a := pg_temp.bg_new_request();
+    PERFORM pg_temp.bg_claims('99999999-0000-4000-8000-000000000004');
+    SET LOCAL ROLE authenticated;
+    SELECT count(*) INTO v_requests FROM public.pickup_requests WHERE id = v_a;
+    SELECT count(*) INTO v_orgs FROM public.organizations WHERE kind = 'kitchen';
+    SELECT count(*) INTO v_bins FROM public.bins AS b
+    WHERE NOT EXISTS (SELECT 1 FROM public.pickup_requests AS r JOIN public.batches AS t ON t.request_id = r.id WHERE r.bin_id = b.id);
+    SELECT count(*) INTO v_events FROM public.events WHERE entity_id = v_a;
+    RESET ROLE;
+    SELECT string_agg(a.name || ' ' || a.type::regtype::text, ', ' ORDER BY a.ord) INTO v_columns
+    FROM pg_catalog.pg_proc AS p
+    CROSS JOIN LATERAL unnest(p.proargnames, p.proallargtypes, p.proargmodes) WITH ORDINALITY AS a (name, type, mode, ord)
+    WHERE p.oid = 'public.get_unattended_pickups()'::regprocedure AND a.mode = 't';
+    v_ok := v_requests = 0 AND v_orgs = 0 AND v_bins = 0 AND v_events = 0
+      AND v_columns = 'request_id uuid, organization_name text, bin_label text, requested_at timestamp with time zone, attempts integer';
+    v_msg := format('requests=%s kitchens=%s bins=%s events=%s columns: %s', v_requests, v_orgs, v_bins, v_events, v_columns);
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('U08', 'the plant still reads none of it in the tables, and the function gives only 5 columns', '0 rows four times; no coordinates or contact data', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text; v_uid uuid; v_states text[] := ARRAY[]::text[];
+BEGIN
+  BEGIN
+    PERFORM pg_temp.bg_unattended_fixture();
+    PERFORM pg_temp.bg_new_request();
+    FOREACH v_uid IN ARRAY ARRAY[
+      '99999999-0000-4000-8000-000000000001', '99999999-0000-4000-8000-000000000002',
+      '99999999-0000-4000-8000-000000000005', '99999999-0000-4000-8000-0000000000ff', NULL
+    ]::uuid[] LOOP
+      PERFORM pg_temp.bg_claims(v_uid);
+      SET LOCAL ROLE authenticated;
+      BEGIN
+        PERFORM * FROM public.get_unattended_pickups();
+        v_states := v_states || 'no error'::text;
+      EXCEPTION WHEN OTHERS THEN
+        v_states := v_states || SQLSTATE;
+      END;
+      RESET ROLE;
+    END LOOP;
+    -- An administrator is not the plant either.
+    UPDATE public.profiles SET role = 'admin' WHERE id = '99999999-0000-4000-8000-000000000005';
+    PERFORM pg_temp.bg_claims('99999999-0000-4000-8000-000000000005');
+    SET LOCAL ROLE authenticated;
+    BEGIN
+      PERFORM * FROM public.get_unattended_pickups();
+      v_states := v_states || 'no error'::text;
+    EXCEPTION WHEN OTHERS THEN
+      v_states := v_states || SQLSTATE;
+    END;
+    RESET ROLE;
+    v_ok := v_states = ARRAY['42501', '42501', '42501', '42501', '42501', '42501'];
+    v_msg := format('states=%s', v_states);
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('G17', 'only the plant reads the unattended pickups', 'ERROR 42501 six times (kitchen, recycler, distributor, no profile, no user, admin)', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text;
+BEGIN
+  BEGIN
+    SELECT p.prosecdef AND p.provolatile = 's' AND p.proconfig = ARRAY['search_path=""']
+      AND NOT has_function_privilege('anon', p.oid, 'EXECUTE')
+      AND has_function_privilege('authenticated', p.oid, 'EXECUTE'),
+      format('definer=%s volatility=%s config=%s anon=%s', p.prosecdef, p.provolatile, p.proconfig, has_function_privilege('anon', p.oid, 'EXECUTE'))
+    INTO v_ok, v_msg
+    FROM pg_catalog.pg_proc AS p
+    WHERE p.oid = 'public.get_unattended_pickups()'::regprocedure;
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('G18', 'the function only reads, with a fixed search_path, and anon cannot call it', 'definer, stable, empty search_path, anon=f', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+-- ============================================================================
+-- 17. Result table (must stay the last statement)
 -- ============================================================================
 SELECT
   r.id,
