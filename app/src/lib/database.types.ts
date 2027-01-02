@@ -1,5 +1,5 @@
 /**
- * Hand-written database types, derived from supabase/migrations/0001-0017.
+ * Hand-written database types, derived from supabase/migrations/0001-0018.
  * Update this file in the same change as any migration that alters the schema.
  *
  * Insert and Update types list only the columns that `authenticated` may
@@ -304,6 +304,18 @@ export type Database = {
       reject_pickup: {
         Args: { p_request_id: string; p_reason: ContaminationReason; p_note?: string | null };
         Returns: 'rejected' | 'not_active';
+      };
+      /** Plant only, oldest first (0018). */
+      get_unattended_pickups: {
+        Args: Record<string, never>;
+        Returns: {
+          request_id: string;
+          organization_name: string;
+          bin_label: string;
+          requested_at: string;
+          /** Consecutive requests without a recycler. */
+          attempts: number;
+        }[];
       };
       create_batch_from_qr: {
         Args: { p_qr_code: string };
