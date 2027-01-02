@@ -83,6 +83,9 @@ export function BinCard({ bin, userId, onChanged }: BinCardProps) {
           <p className={`notice ${notice.tone}`}>
             <strong>{active ? 'Solicitud:' : 'Última solicitud:'}</strong>{' '}
             {notice.text}
+            {request?.rejection_note && (
+              <span className="notice-detail">Detalle: {request.rejection_note}</span>
+            )}
           </p>
         )}
       </div>

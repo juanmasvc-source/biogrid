@@ -4,6 +4,7 @@ import {
   collectBatch,
   endShift,
   fetchRecyclerWork,
+  rejectPickup,
   releasePickup,
   sendLocation,
   syncShift,
@@ -95,6 +96,38 @@ describe('releasePickup', () => {
   ])('explains a failure with status %s', async (status, message) => {
     answerRpcs({ release_pickup: { data: null, error: { code: '' }, status } });
     await expect(releasePickup('r1')).resolves.toBe(message);
+  });
+});
+
+describe('rejectPickup', () => {
+  it('sends the reason and the note without spaces around it', async () => {
+    answerRpcs({ reject_pickup: ok('rejected') });
+    await expect(rejectPickup('r1', 'glass', ' vasos ')).resolves.toEqual({ rejected: true });
+    expect(rpc).toHaveBeenCalledWith('reject_pickup', {
+      p_request_id: 'r1',
+      p_reason: 'glass',
+      p_note: 'vasos',
+    });
+  });
+
+  it('sends no note when it is blank', async () => {
+    answerRpcs({ reject_pickup: ok('rejected') });
+    await rejectPickup('r1', 'plastic', '  ');
+    expect(rpc).toHaveBeenCalledWith('reject_pickup', expect.objectContaining({ p_note: null }));
+  });
+
+  it('tells when nothing was recorded', async () => {
+    answerRpcs({ reject_pickup: ok('not_active') });
+    await expect(rejectPickup('r1', 'metal', '')).resolves.toEqual({ rejected: false });
+  });
+
+  it.each([
+    [0, OFFLINE],
+    [401, 'Tu sesión venció. Cierra sesión y vuelve a ingresar.'],
+    [500, 'No pudimos registrar el rechazo. Vuelve a intentar.'],
+  ])('explains a failure with status %s', async (status, error) => {
+    answerRpcs({ reject_pickup: { data: null, error: { code: '' }, status } });
+    await expect(rejectPickup('r1', 'other', '')).resolves.toEqual({ error });
   });
 });
 

@@ -1,12 +1,13 @@
 import { act, createElement } from 'react';
 import type { Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RecyclerWork } from './recyclerApi';
 
 /** The hook with the real alert, a fake server, and a component that draws nothing. */
 const api = vi.hoisted(() => ({
   fetchRecyclerWork: vi.fn(),
   answerOffer: vi.fn(),
+  rejectPickup: vi.fn(),
   subscribeToOffers: () => () => {},
 }));
 vi.mock('./recyclerApi', () => api);
@@ -123,4 +124,53 @@ it('stops when the shift is turned off', async () => {
 it('stops when the screen closes, as after signing out', async () => {
   await act(async () => root.unmount());
   await expectStopped();
+});
+
+describe('rejecting for contamination', () => {
+  const withPickup = {
+    ...none,
+    pickups: [{ request_id: 'r1', pickup_deadline: new Date(4e12).toISOString() }],
+  } as RecyclerWork;
+
+  beforeEach(async () => {
+    api.rejectPickup.mockReset();
+    api.fetchRecyclerWork.mockResolvedValue(withPickup);
+    await act(() => work.refresh());
+  });
+
+  it('sends a double tap once and removes the pickup', async () => {
+    api.rejectPickup.mockResolvedValue({ rejected: true });
+    api.fetchRecyclerWork.mockResolvedValue(none);
+    await act(() =>
+      Promise.all([work.reject('r1', 'glass', 'x'), work.reject('r1', 'glass', 'x')]),
+    );
+    expect(api.rejectPickup.mock.calls).toEqual([['r1', 'glass', 'x']]);
+    expect(work.pickups).toEqual([]);
+    expect(work.notice?.text).toContain('Registramos el rechazo');
+  });
+
+  it('says that nothing was recorded when the pickup was no longer active', async () => {
+    api.rejectPickup.mockResolvedValue({ rejected: false });
+    api.fetchRecyclerWork.mockResolvedValue(none);
+    await act(() => work.reject('r1', 'metal', ''));
+    expect(work.notice?.text).toContain('No se registró el rechazo');
+  });
+
+  it('asks again when the reply was lost and the pickup is gone', async () => {
+    api.rejectPickup
+      .mockResolvedValueOnce({ error: 'offline' })
+      .mockResolvedValueOnce({ rejected: true });
+    api.fetchRecyclerWork.mockResolvedValue(none);
+    await act(() => work.reject('r1', 'plastic', ''));
+    expect(api.rejectPickup).toHaveBeenCalledTimes(2);
+    expect(work.notice?.text).toContain('Registramos el rechazo');
+  });
+
+  it('keeps the pickup and explains the failure when it was not sent', async () => {
+    api.rejectPickup.mockResolvedValue({ error: 'offline' });
+    await act(() => work.reject('r1', 'plastic', ''));
+    expect(api.rejectPickup).toHaveBeenCalledTimes(1);
+    expect(work.pickups).toHaveLength(1);
+    expect(work.notice).toEqual({ text: 'offline', tone: 'err' });
+  });
 });

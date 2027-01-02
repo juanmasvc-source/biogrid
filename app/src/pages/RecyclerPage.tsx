@@ -9,6 +9,7 @@ import { silenceOfferAlert } from '../recycler/offerAlert';
 import { OfferCard } from '../recycler/OfferCard';
 import { PickupCard } from '../recycler/PickupCard';
 import { QrPickupCard } from '../recycler/QrPickupCard';
+import { RejectPickupCard } from '../recycler/RejectPickupCard';
 import { ShiftCard } from '../recycler/ShiftCard';
 import { useRecyclerWork } from '../recycler/useRecyclerWork';
 import { useShift } from '../recycler/useShift';
@@ -25,6 +26,7 @@ function RecyclerHome({ profile }: { profile: Profile }) {
   const push = useOfferPush(shift.onShift);
   const work = useRecyclerWork(profile.id, shift.onShift);
   const { offer, pickups, failed, notice } = work;
+  const pickupBusy = work.releasing || work.collecting || work.rejecting;
 
   /** Set while asking what to do with the accepted pickup before leaving. */
   const [leaving, setLeaving] = useState<{ action: LeaveAction; requestId: string } | null>(
@@ -112,15 +114,22 @@ function RecyclerHome({ profile }: { profile: Profile }) {
           <PickupCard
             key={pickup.request_id}
             pickup={pickup}
-            busy={work.releasing || work.collecting}
+            busy={pickupBusy}
             onRelease={() => void work.release(pickup.request_id)}
           />
         ))}
 
         {/* Only with an accepted pickup, on or off shift: the server matches the QR to it. */}
         {pickups.length > 0 && (
-          <QrPickupCard busy={work.collecting || work.releasing} onCollect={work.collect} />
+          <QrPickupCard busy={pickupBusy} onCollect={work.collect} />
         )}
+        {pickups.map((pickup) => (
+          <RejectPickupCard
+            key={pickup.request_id}
+            busy={pickupBusy}
+            onReject={(reason, note) => void work.reject(pickup.request_id, reason, note)}
+          />
+        ))}
 
         <ShiftCard shift={shift} push={push} onEndShift={() => void endShift()} />
 

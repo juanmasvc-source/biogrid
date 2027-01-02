@@ -1,4 +1,4 @@
-import type { Database } from '../lib/database.types';
+import type { ContaminationReason, Database } from '../lib/database.types';
 import { OFFLINE, requestErrorMessage } from '../lib/requestErrors';
 import { syncServerClock } from '../lib/serverClock';
 import { supabase } from '../lib/supabase';
@@ -129,6 +129,29 @@ export async function releasePickup(requestId: string): Promise<string | null> {
   return error
     ? requestErrorMessage(status, 'No pudimos liberar la recolección. Vuelve a intentar.')
     : null;
+}
+
+/**
+ * Rejects an accepted pickup because of contamination. `rejected: false` means
+ * that it was no longer theirs, so nothing was recorded.
+ */
+export async function rejectPickup(
+  requestId: string,
+  reason: ContaminationReason,
+  note: string,
+): Promise<{ rejected: boolean } | { error: string }> {
+  if (!supabase) return { error: OFFLINE };
+  const { data, error, status } = await supabase.rpc('reject_pickup', {
+    p_request_id: requestId,
+    p_reason: reason,
+    p_note: note.trim() || null,
+  });
+  if (error) {
+    return {
+      error: requestErrorMessage(status, 'No pudimos registrar el rechazo. Vuelve a intentar.'),
+    };
+  }
+  return { rejected: data === 'rejected' };
 }
 
 /** Calls `onChange` when an offer addressed to the caller changes. */

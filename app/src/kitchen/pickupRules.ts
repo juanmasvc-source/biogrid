@@ -1,5 +1,6 @@
 import { formatClockTime } from '../lib/clockTime';
-import type { FillLevel, RequestStatus } from '../lib/database.types';
+import { contaminationReason } from '../lib/contamination';
+import type { ContaminationReason, FillLevel, RequestStatus } from '../lib/database.types';
 
 export const FILL_OPTIONS: readonly { value: FillLevel; label: string }[] = [
   { value: 'empty', label: 'Vacío' },
@@ -33,6 +34,7 @@ export function requestNotice(
     status: RequestStatus;
     dispatch_round: number;
     pickup_deadline: string | null;
+    rejection_reason: ContaminationReason | null;
   },
   serverNowMs: number,
 ): StatusNotice {
@@ -43,6 +45,13 @@ export function requestNotice(
     return {
       text: `Aceptada, recogen antes de las ${formatClockTime(request.pickup_deadline)}`,
       tone: 'ok',
+    };
+  }
+  const reason = contaminationReason(request.rejection_reason);
+  if (request.status === 'rejected_contaminated' && reason) {
+    return {
+      text: `No se recogió: había ${reason.found}. Corrígelo y vuelve a confirmar que está limpio.`,
+      tone: 'err',
     };
   }
   return REQUEST_STATUS[request.status];

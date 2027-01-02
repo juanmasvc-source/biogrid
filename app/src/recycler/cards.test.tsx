@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { LeavePickupCard } from './LeavePickupCard';
 import { OfferCard } from './OfferCard';
 import { PickupCard } from './PickupCard';
+import { RejectPickupCard } from './RejectPickupCard';
 
 // No DOM environment in this project (see RouteGuard.test.tsx): the cards are
 // rendered to markup, so clicks are not covered here.
@@ -60,6 +61,40 @@ describe('PickupCard', () => {
     const html = render(20);
     expect(html).toContain('role="alert"');
     expect(html).toContain('Te quedan 20 minutos');
+  });
+});
+
+describe('RejectPickupCard', () => {
+  const render = (step?: 'form' | 'confirm') =>
+    renderToStaticMarkup(
+      <RejectPickupCard
+        busy={false}
+        onReject={vi.fn()}
+        initialStep={step}
+        initialReason={step === 'confirm' ? 'glass' : undefined}
+      />,
+    );
+
+  it('starts with one button and no form', () => {
+    const html = render();
+    expect(html).toContain('Rechazar por contaminación');
+    expect(html).not.toContain('<form');
+  });
+
+  it('asks for a reason and warns against personal data', () => {
+    const html = render('form');
+    expect(html.match(/type="radio"/g)).toHaveLength(4);
+    expect(html).toContain('sin nombres, teléfonos ni direcciones');
+    expect(html).toContain('maxLength="140"');
+    // No reason chosen yet.
+    expect(html).toMatch(/<button type="submit"[^>]* disabled=""/);
+  });
+
+  it('asks to confirm and shows the reason', () => {
+    const html = render('confirm');
+    expect(html).toContain('Vidrio');
+    expect(html).toContain('No se puede deshacer');
+    expect(html).toContain('Sí, rechazar');
   });
 });
 
