@@ -3,12 +3,12 @@
 -- ============================================================================
 -- BioGrid automated SQL checks (RLS, dispatch, custody, reception).
 --
--- Prerequisites: migrations 0001-0004, 0006, 0007 and 0010-0016,
+-- Prerequisites: migrations 0001-0004, 0006, 0007 and 0010-0017,
 -- supabase/seed.sql, dev_setup.sql (0005 is not needed; 0008 does nothing
 -- without pg_cron).
 --
--- EXPECTED: 116 rows (113 check ids; R01 reports 4 rows, R01a-R01d). EVERY row
--- must PASS. N01-N07, G13 and G14 need 0016, and so do D01, D08, D09, D12, O02 and
+-- EXPECTED: 126 rows (123 check ids; R01 reports 4 rows, R01a-R01d). EVERY row
+-- must PASS. C01-C08, G15 and G16 need 0017. N01-N07, G13 and G14 need 0016, and so do D01, D08, D09, D12, O02 and
 -- S03 (60-second offers). T01-T08, G11 and G12 need 0015. S04-S11, G09, G10 and D19 need 0014. The W and L checks,
 -- S01-S03, R12, G07, G08 and D18 need 0012 and 0013. Without 0011, D13-D15 and D17 fail. Without 0010, O01-O05 fail.
 -- Without 0007, G06 fails. Without 0006, RLS checks fail with 42P17 (infinite
@@ -31,7 +31,8 @@
 --            policy helpers (0007), O = recycler offer RPCs (0010),
 --            W = one offer per recycler and waiting queue, L = pickup deadline
 --            and release, S = the shift (0012-0014), T = location reports with a
---            shift token (0015), N = push notifications of offers (0016).
+--            shift token (0015), N = push notifications of offers (0016),
+--            C = contamination rejection at pickup (0017).
 --
 -- Limitation: one session cannot test true concurrency. D03-D06 cover the
 -- "two recyclers" rule sequentially and through the unique index, and W01-W04
@@ -3751,7 +3752,347 @@ END;
 $t$;
 
 -- ============================================================================
--- 15. Result table (must stay the last statement)
+-- 15. C: contamination rejection at pickup (0017)
+-- ============================================================================
+
+-- Request for Bin Alpha accepted by Recycler 1, with R1's claims left set.
+CREATE OR REPLACE FUNCTION pg_temp.bg_accepted()
+RETURNS uuid
+LANGUAGE plpgsql
+AS $f$
+DECLARE
+  v_req uuid;
+BEGIN
+  PERFORM pg_temp.bg_fixture();
+  v_req := pg_temp.bg_new_request();
+  PERFORM pg_temp.bg_claims('99999999-0000-4000-8000-000000000002');
+  PERFORM public.accept_offer(pg_temp.bg_offer(v_req, 1));
+  RETURN v_req;
+END;
+$f$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text;
+  v_a uuid; v_answer text; v_state text; v_req record; v_bin record; v_batches integer; v_events integer; v_active integer;
+BEGIN
+  BEGIN
+    v_a := pg_temp.bg_accepted();
+    SET LOCAL ROLE authenticated;
+    v_answer := public.reject_pickup(v_a, 'glass', E'  FAKE   broken\njars ');
+    SELECT count(*) INTO v_active FROM public.get_my_active_pickup();
+    RESET ROLE;
+    v_state := pg_temp.bg_state(v_a);
+    SELECT * INTO v_req FROM public.pickup_requests WHERE id = v_a;
+    SELECT * INTO v_bin FROM public.bins WHERE id = v_req.bin_id;
+    SELECT count(*) INTO v_batches FROM public.batches WHERE request_id = v_a;
+    SELECT count(*) INTO v_events FROM public.events
+    WHERE entity_id = v_a AND type = 'status_changed:rejected_contaminated'
+      AND actor_id = '99999999-0000-4000-8000-000000000002';
+    v_ok := v_answer = 'rejected' AND v_state = 'rejected_contaminated r1 | 1:R1:accepted'
+      AND v_req.rejection_reason = 'glass' AND v_req.rejection_note = 'FAKE broken jars'
+      AND v_req.rejected_at IS NOT NULL AND v_batches = 0 AND v_events = 1 AND v_active = 0
+      AND v_bin.clean_confirmed = false AND v_bin.fill_level = 'p80_90';
+    v_msg := format('%s [%s] %s/%s batches=%s events=%s active=%s clean=%s fill=%s', v_answer, v_state,
+      v_req.rejection_reason, v_req.rejection_note, v_batches, v_events, v_active, v_bin.clean_confirmed, v_bin.fill_level);
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('C01', 'rejecting records the reason, creates no batch, and withdraws the confirmation', 'rejected, glass, tidy note, 0 batches, 1 event, not clean, still p80_90', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text;
+  v_a uuid; v_seen text; v_other integer; v_before text; v_after text;
+  c_bin constant uuid := '22222222-2222-4222-8222-222222222201';
+  c_kitchen constant uuid := '99999999-0000-4000-8000-000000000001';
+BEGIN
+  BEGIN
+    v_a := pg_temp.bg_accepted();
+    PERFORM public.reject_pickup(v_a, 'plastic', 'FAKE cups');
+    PERFORM pg_temp.bg_claims('99999999-0000-4000-8000-000000000003');
+    SET LOCAL ROLE authenticated;
+    SELECT count(*) INTO v_other FROM public.pickup_requests WHERE id = v_a;
+    RESET ROLE;
+    PERFORM pg_temp.bg_claims(c_kitchen);
+    SET LOCAL ROLE authenticated;
+    SELECT rejection_reason::text || '/' || rejection_note INTO v_seen FROM public.pickup_requests WHERE id = v_a;
+    BEGIN
+      INSERT INTO public.pickup_requests (bin_id, created_by) VALUES (c_bin, c_kitchen);
+      v_before := 'no error';
+    EXCEPTION WHEN OTHERS THEN
+      v_before := SQLSTATE;
+    END;
+    UPDATE public.bins SET clean_confirmed = true WHERE id = c_bin;
+    INSERT INTO public.pickup_requests (bin_id, created_by) VALUES (c_bin, c_kitchen);
+    RESET ROLE;
+    SELECT r.status::text INTO v_after FROM public.pickup_requests AS r
+    WHERE r.bin_id = c_bin AND r.id <> v_a AND r.status = 'pending_offer';
+    v_ok := v_seen = 'plastic/FAKE cups' AND v_other = 0 AND v_before = '42501' AND v_after = 'pending_offer';
+    v_msg := format('kitchen=%s R2_rows=%s unconfirmed=%s confirmed=%s', v_seen, v_other, v_before, v_after);
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('C02', 'the kitchen reads the reason and must confirm again before asking', 'plastic/FAKE cups; R2 0 rows; 42501, then pending_offer', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text;
+  v_a uuid; v_states text[] := ARRAY[]::text[]; v_reason text;
+BEGIN
+  BEGIN
+    v_a := pg_temp.bg_accepted();
+    PERFORM pg_temp.bg_claims('99999999-0000-4000-8000-000000000003');
+    SET LOCAL ROLE authenticated;
+    v_states := v_states || public.reject_pickup(v_a, 'metal');
+    RESET ROLE;
+    PERFORM pg_temp.bg_claims('99999999-0000-4000-8000-000000000002');
+    SET LOCAL ROLE authenticated;
+    v_states := v_states || public.reject_pickup(gen_random_uuid(), 'metal');
+    v_states := v_states || public.reject_pickup(v_a, 'glass');
+    v_states := v_states || public.reject_pickup(v_a, 'metal', 'FAKE second');
+    v_states := v_states || public.release_pickup(v_a);
+    BEGIN
+      PERFORM public.create_batch_from_qr('FAKE-BIOGRID-BIN-001');
+      v_states := v_states || 'no error'::text;
+    EXCEPTION WHEN OTHERS THEN
+      v_states := v_states || SQLSTATE;
+    END;
+    RESET ROLE;
+    SELECT rejection_reason::text || COALESCE(rejection_note, '') INTO v_reason FROM public.pickup_requests WHERE id = v_a;
+    v_ok := v_states = ARRAY['not_active', 'not_active', 'rejected', 'rejected', 'not_active', 'P0002'] AND v_reason = 'glass';
+    v_msg := format('%s reason=%s', v_states, v_reason);
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('C03', 'only the recycler who accepted can reject; repeating changes nothing; it is final', 'R2 and unknown id not_active; rejected twice (glass stays); release not_active; QR P0002', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text;
+  v_a uuid; v_late text; v_collected text; v_sa text; v_sb text; v_reopened text;
+BEGIN
+  BEGIN
+    v_a := pg_temp.bg_accepted();
+    UPDATE public.pickup_requests SET pickup_deadline = clock_timestamp() - interval '1 second' WHERE id = v_a;
+    SET LOCAL ROLE authenticated;
+    v_late := public.reject_pickup(v_a, 'glass');
+    RESET ROLE;
+    v_sa := pg_temp.bg_state(v_a);
+    PERFORM public.process_expired_offers();
+    SET LOCAL ROLE authenticated;
+    v_reopened := public.reject_pickup(v_a, 'glass');
+    RESET ROLE;
+    v_a := pg_temp.bg_accepted();
+    SET LOCAL ROLE authenticated;
+    PERFORM public.create_batch_from_qr('FAKE-BIOGRID-BIN-001');
+    v_collected := public.reject_pickup(v_a, 'glass');
+    RESET ROLE;
+    v_sb := pg_temp.bg_state(v_a);
+    v_ok := v_late = 'not_active' AND v_reopened = 'not_active' AND v_collected = 'not_active'
+      AND v_sa = 'accepted r1 | 1:R1:accepted' AND v_sb = 'collected r1 | 1:R1:accepted';
+    v_msg := format('late=%s [%s] reopened=%s collected=%s [%s]', v_late, v_sa, v_reopened, v_collected, v_sb);
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('C04', 'a pickup that is overdue, reopened, or collected cannot be rejected', 'not_active three times; nothing changes', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text;
+  v_a uuid; v_states text[] := ARRAY[]::text[]; v_note text; v_state text;
+BEGIN
+  BEGIN
+    v_a := pg_temp.bg_accepted();
+    SET LOCAL ROLE authenticated;
+    BEGIN
+      PERFORM public.reject_pickup(v_a, NULL);
+      v_states := v_states || 'no error'::text;
+    EXCEPTION WHEN OTHERS THEN
+      v_states := v_states || SQLSTATE;
+    END;
+    BEGIN
+      PERFORM public.reject_pickup(v_a, 'other', repeat('x', 141));
+      v_states := v_states || 'no error'::text;
+    EXCEPTION WHEN OTHERS THEN
+      v_states := v_states || SQLSTATE;
+    END;
+    RESET ROLE;
+    v_state := pg_temp.bg_state(v_a);
+    SET LOCAL ROLE authenticated;
+    v_states := v_states || public.reject_pickup(v_a, 'other', E' \n ');
+    RESET ROLE;
+    SELECT rejection_note INTO v_note FROM public.pickup_requests WHERE id = v_a;
+    v_ok := v_states = ARRAY['22023', '22023', 'rejected'] AND v_note IS NULL AND v_state = 'accepted r1 | 1:R1:accepted';
+    v_msg := format('%s note=%s', v_states, COALESCE(v_note, 'NULL'));
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('C05', 'a reason is required and the note is short; a blank note is no note', 'ERROR 22023 twice, then rejected with NULL', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text; v_a uuid; v_b uuid; v_sb text;
+BEGIN
+  BEGIN
+    PERFORM pg_temp.bg_fixture();
+    UPDATE public.profiles SET on_shift = false WHERE id = '99999999-0000-4000-8000-000000000003';
+    v_a := pg_temp.bg_new_request();
+    PERFORM pg_temp.bg_claims('99999999-0000-4000-8000-000000000002');
+    PERFORM public.accept_offer(pg_temp.bg_offer(v_a, 1));
+    PERFORM pg_temp.bg_claims(NULL);
+    v_b := pg_temp.bg_request_for('22222222-2222-4222-8222-222222222202');
+    PERFORM pg_temp.bg_claims('99999999-0000-4000-8000-000000000002');
+    SET LOCAL ROLE authenticated;
+    PERFORM public.reject_pickup(v_a, 'metal');
+    RESET ROLE;
+    v_sb := pg_temp.bg_state(v_b);
+    v_ok := v_sb = 'pending_offer r1 waited | 1:R1:offered';
+    v_msg := format('B=[%s]', v_sb);
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('C06', 'rejecting frees the recycler for the waiting request', 'B offered to R1', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text; v_a uuid; v_sql text; v_states text[] := ARRAY[]::text[];
+BEGIN
+  BEGIN
+    v_a := pg_temp.bg_accepted();
+    FOREACH v_sql IN ARRAY ARRAY[
+      'status = ''rejected_contaminated''',
+      'status = ''rejected_contaminated'', rejection_reason = ''glass''',
+      'rejection_reason = ''glass'', rejected_at = now()',
+      'rejection_note = ''FAKE''',
+      'status = ''rejected_contaminated'', rejection_reason = ''glass'', rejected_at = now(), rejection_note = repeat(''x'', 141)'
+    ] LOOP
+      BEGIN
+        EXECUTE 'UPDATE public.pickup_requests SET ' || v_sql || ' WHERE id = $1' USING v_a;
+        v_states := v_states || 'no error'::text;
+      EXCEPTION WHEN OTHERS THEN
+        v_states := v_states || SQLSTATE;
+      END;
+    END LOOP;
+    v_ok := v_states = ARRAY['23514', '23514', '23514', '23514', '23514'];
+    v_msg := format('states=%s', v_states);
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('C07', 'a rejection always has a reason and a time, and nothing else has them', 'ERROR 23514 five times', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text; v_a uuid; v_answer text;
+BEGIN
+  BEGIN
+    v_a := pg_temp.bg_accepted();
+    SET LOCAL ROLE authenticated;
+    UPDATE public.profiles SET on_shift = false WHERE id = '99999999-0000-4000-8000-000000000002';
+    v_answer := public.reject_pickup(v_a, 'plastic');
+    RESET ROLE;
+    v_ok := v_answer = 'rejected' AND pg_temp.bg_state(v_a) = 'rejected_contaminated r1 | 1:R1:accepted';
+    v_msg := v_answer;
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('C08', 'a pickup kept after the shift can be rejected', 'rejected', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text; v_a uuid;
+  v_uid uuid; v_states text[] := ARRAY[]::text[];
+BEGIN
+  BEGIN
+    v_a := pg_temp.bg_accepted();
+    FOREACH v_uid IN ARRAY ARRAY['99999999-0000-4000-8000-000000000001', '99999999-0000-4000-8000-000000000004', '99999999-0000-4000-8000-0000000000ff']::uuid[] LOOP
+      PERFORM pg_temp.bg_claims(v_uid);
+      SET LOCAL ROLE authenticated;
+      BEGIN
+        PERFORM public.reject_pickup(v_a, 'glass');
+        v_states := v_states || 'no error'::text;
+      EXCEPTION WHEN OTHERS THEN
+        v_states := v_states || SQLSTATE;
+      END;
+      RESET ROLE;
+    END LOOP;
+    v_ok := v_states = ARRAY['42501', '42501', '42501'];
+    v_msg := format('states=%s', v_states);
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('G15', 'only recyclers can reject a pickup', 'ERROR 42501 three times (kitchen, plant, user without a profile)', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text; v_open text;
+BEGIN
+  BEGIN
+    SELECT string_agg(x.object, ', ')
+    INTO v_open
+    FROM (
+      SELECT u.role_name || ' ' || c.object || ' ' || p.privilege AS object
+      FROM unnest(ARRAY['anon', 'authenticated']) AS u (role_name)
+      CROSS JOIN unnest(ARRAY['rejection_reason', 'rejection_note', 'rejected_at']) AS c (object)
+      CROSS JOIN unnest(ARRAY['INSERT', 'UPDATE']) AS p (privilege)
+      WHERE has_column_privilege(u.role_name, 'public.pickup_requests', c.object, p.privilege)
+      UNION ALL
+      SELECT 'anon ' || f.object
+      FROM unnest(ARRAY[
+        'public.reject_pickup(uuid, public.contamination_reason, text)',
+        'public.bin_ready_for_request(uuid)'
+      ]) AS f (object)
+      WHERE has_function_privilege('anon', f.object, 'EXECUTE')
+    ) AS x;
+    v_ok := v_open IS NULL;
+    v_msg := 'open: ' || COALESCE(v_open, 'none');
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('G16', 'clients cannot write the rejection columns, and anon cannot call the function', 'open: none', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+-- ============================================================================
+-- 16. Result table (must stay the last statement)
 -- ============================================================================
 SELECT
   r.id,

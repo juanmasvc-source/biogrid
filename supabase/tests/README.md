@@ -25,11 +25,12 @@ In the **biogrid-dev** SQL Editor, run each file in full, in this order:
 15. `supabase/migrations/0014_shift_lifecycle.sql` — the server ends stale shifts
 16. `supabase/migrations/0015_shift_report_tokens.sql` — location reports with a shift token (Android app)
 17. `supabase/migrations/0016_offer_push.sql` — notifications of offers, 60-second offers (needs Vault and `pg_net`; no secret is needed for the checks)
-18. `supabase/tests/run_all_checks.sql` — returns one table: `id`, `descripción`, `esperado`, `resultado` (`PASS`/`FAIL`), `mensaje`
+18. `supabase/migrations/0017_contamination_rejection.sql` — contamination rejection at pickup
+19. `supabase/tests/run_all_checks.sql` — returns one table: `id`, `descripción`, `esperado`, `resultado` (`PASS`/`FAIL`), `mensaje`
 
-If the project is already set up, run only the migrations it is missing and then step 18.
+If the project is already set up, run only the migrations it is missing and then step 19.
 
-After `0016`, the table has **116 rows** (113 check ids; `R01` reports 4 rows) and **every row must be `PASS`**. `0005` is **not needed**: the checks call `process_expired_offers()` directly. Do not enable `pg_cron` in `biogrid-dev`. `dev_setup.sql` refuses to run when BioGrid cron jobs exist (a sign of production) or when the project has users outside `@example.invalid`.
+After `0017`, the table has **126 rows** (123 check ids; `R01` reports 4 rows) and **every row must be `PASS`**. `0005` is **not needed**: the checks call `process_expired_offers()` directly. Do not enable `pg_cron` in `biogrid-dev`. `dev_setup.sql` refuses to run when BioGrid cron jobs exist (a sign of production) or when the project has users outside `@example.invalid`.
 
 ## Users for the app
 
@@ -51,7 +52,7 @@ WHERE bin_id = '22222222-2222-4222-8222-222222222201'
 ## Reading the results
 
 - Every row should be `PASS`. For a `FAIL`, `mensaje` holds the SQLSTATE and error, or the values observed.
-- Id groups: `P` positive controls, `R` RLS isolation, `D` dispatch and timers, `Q` QR custody and reception, `G` role guards for a signed-in user without a profile and plant-only policy helpers (`G06`), `O` recycler offer lookup and server clock, `W` one offer per recycler and waiting queue, `L` pickup deadline and release, `S` the shift, `T` location reports with a shift token, `N` notifications of offers.
+- Id groups: `P` positive controls, `R` RLS isolation, `D` dispatch and timers, `Q` QR custody and reception, `G` role guards for a signed-in user without a profile and plant-only policy helpers (`G06`), `O` recycler offer lookup and server clock, `W` one offer per recycler and waiting queue, `L` pickup deadline and release, `S` the shift, `T` location reports with a shift token, `N` notifications of offers, `C` contamination rejection at pickup.
 - Each check is rolled back, so the script can be run repeatedly. Only session-temporary objects are created; identity sequences still advance.
 - If the dashboard warns about a destructive operation or a table without RLS, it refers to the temporary results table.
 

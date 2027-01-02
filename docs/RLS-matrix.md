@@ -196,3 +196,15 @@ Notifications of offers. `anon` gets nothing new.
 | `offer_window()` | Unchanged | Unchanged | 60 seconds. |
 
 Checks: `N01`–`N07`, `G13`, `G14`.
+
+## 9. Changes in `0017` (`ADR-0010`; **not applied anywhere**)
+
+Contamination rejection at pickup. No policy changes, and `anon` gets nothing new.
+
+| Object | Access | Caller check | Change |
+| --- | --- | --- | --- |
+| `pickup_requests.rejection_reason`, `rejection_note`, `rejected_at` | Read like the rest of the row: the bin's kitchen, the recycler who accepted, admin | — | New. No client `INSERT` or `UPDATE`. `CHECK`: reason and time exist exactly when the request is `rejected_contaminated`; note of 1–140 characters, only then. |
+| `reject_pickup(p_request_id, p_reason, p_note)` | `authenticated` | `recycler` & `accepted_by = auth.uid()`, before the deadline | Closes the request without a batch and withdraws the bin's clean confirmation. `rejected` (also when repeated) or `not_active`, without saying why. |
+| `bin_ready_for_request(uuid)` | Unchanged | Unchanged | Same rule, but it locks the bin row (`FOR SHARE`), so a request cannot use a confirmation that is being withdrawn. |
+
+Checks: `C01`–`C08`, `G15`, `G16`.
