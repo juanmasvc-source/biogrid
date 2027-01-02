@@ -11,7 +11,7 @@ A recycler gets offers only while the recycler screen is open (`GAP-025`). A bro
 ## Decision
 
 1. **A native Android app built with Capacitor 9**, instead of Web Push. It packs the same React app; the web deployment on Cloudflare (`ADR-0004`) stays as it is.
-2. **Three parts, in this order:** (1) an installable base app, (2) background location, (3) notifications with Firebase Cloud Messaging (FCM). All three exist in the repository (part 2: [ADR-0007](ADR-0007-android-background-location.md); part 3: [ADR-0008](ADR-0008-offer-push-notifications.md), not tried on a phone yet).
+2. **Three parts, in this order:** (1) an installable base app, (2) background location, (3) notifications with Firebase Cloud Messaging (FCM). All three exist in the repository (part 2: [ADR-0007](ADR-0007-android-background-location.md); part 3: [ADR-0008](ADR-0008-offer-push-notifications.md), passed on a phone on 2027-01-01).
 3. **The Android project is committed** in `app/android/`. APKs are compiled by GitHub Actions (`.github/workflows/android-apk.yml`), so no Android SDK is needed on a developer's computer.
 4. **Test builds are debug APKs that point to `biogrid-dev`**, configured by the repository's Actions variables `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`.
 

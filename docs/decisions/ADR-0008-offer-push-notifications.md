@@ -22,6 +22,7 @@ Related gaps: `GAP-021`, `GAP-025`. Scenarios, written first: `docs/TEST-MATRIX.
 7. **No double alert.** With the app on screen, only the in-app alert sounds. An offer that arrives while the app is hidden sounds only through the notification, if the phone is registered.
 8. **Priorities.** High for an offer. Normal for a closure: Firebase lowers the priority of apps whose high-priority messages show nothing. If Android delays a closure, the notification still ends at the deadline.
 9. **An offer lasts 60 s.** Sending, unlocking, and opening the app use up part of it.
+10. **The floating window stays on screen while the phone is in use** (added after trial 15, where it hid after about 10 s). If the screen is on and the phone is unlocked when the offer arrives, the notification carries a full-screen intent (`USE_FULL_SCREEN_INTENT`), which Android then shows as a persistent floating window. It goes away with the notification. **Never with the phone locked or its screen off:** there Android would open the activity behind the lock, and opening it removes the notification.
 
 ## Alternatives Considered
 
@@ -29,7 +30,7 @@ Related gaps: `GAP-021`, `GAP-025`. Scenarios, written first: `docs/TEST-MATRIX.
 - **`@capacitor/push-notifications`:** it hands data messages to JavaScript, which is stopped when they matter.
 - **A Database Webhook from the dashboard:** the same mechanism, but configured by hand, without the filter for devices, and with the secret stored in the trigger's definition.
 - **Calling FCM from the database:** it would need the service account there, and signing with it.
-- **A full-screen alert, as in calls:** Android reserves that permission for calling and alarm apps.
+- **A full-screen alert over the lock screen, as in calls:** it would open the app behind the lock and remove the notification. The permission is used only as in decision 10.
 - **`AndroidConfigV2`:** newer, and meant for a future version of the API. The current fields do what we need.
 
 ## Consequences
@@ -43,4 +44,5 @@ Related gaps: `GAP-021`, `GAP-025`. Scenarios, written first: `docs/TEST-MATRIX.
 - The sound belongs to a notification channel, which Android freezes once created: changing it later needs a new channel id.
 - If Firebase changes the installation ID while the app is closed, offers do not ring until the app is opened.
 - The web app and iPhones get no push notifications.
-- **Not tried on a phone yet.** The `Status` stays `Proposed` until then.
+- **Google Play revokes `USE_FULL_SCREEN_INTENT`** on installation for apps that are not for calls or alarms, and the person can also turn it off. Nothing else depends on it: the notification, sound, and vibration stay as in trial 15, and the floating window is no longer guaranteed to last. At worst it hides after about 10 s, as in that trial; Android's documentation says that it lasts 60 s without the permission, which we have not tried. The test APK does not come from Google Play. Source, read on 2027-01-01: [full-screen intent limits](https://source.android.com/docs/core/permissions/fsi-limits).
+- **Tried on a phone:** trial 15 passed (maintainer, 2027-01-01, a POCO with Android 14). Decision 10 came later and waits for trial 16. The `Status` stays `Proposed` until the maintainer accepts it.

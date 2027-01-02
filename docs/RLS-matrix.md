@@ -182,7 +182,7 @@ The Android app reports the location from native code, with a token instead of a
 
 `0015` ends with a check that fails the migration if `anon` could call any other function or read any table of `public`. Check `G12` repeats it. **Every new function must still `REVOKE ALL ... FROM PUBLIC, anon`.**
 
-## 8. Changes in `0016` (`ADR-0008`; **not applied anywhere yet**)
+## 8. Changes in `0016` (`ADR-0008`; applied in `biogrid-dev` on 2027-01-01, **pending in production**)
 
 Notifications of offers. `anon` gets nothing new.
 

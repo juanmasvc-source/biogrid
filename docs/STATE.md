@@ -3,8 +3,9 @@
 ## Resume here
 
 **Waiting for the maintainer (2027-01-01, branch `feat/offer-push`, pushed, NOT merged):** push notifications of offers (`ADR-0008`, `Proposed`) and 60-second offers.
-- Written and tested without a phone: `0016`, Edge Function `offer-push`, native code, app, workflow. Scenarios in `docs/TEST-MATRIX.md`, section 10.
-- **Not applied, deployed, or tried:** the 116 SQL checks ran only on a local PostgreSQL with imitations of Auth, Vault, and `pg_net`.
+- **Set up in `biogrid-dev` and passed on a real phone** (trial 15, 7 cases, maintainer, a POCO with Android 14). Scenarios in `docs/TEST-MATRIX.md`, section 10. `0016` is pending in production.
+- **Added afterwards, not tried on a phone:** with the phone unlocked, the floating window stays until the offer is over (`ADR-0008`, decision 10; trial 16).
+- Not reported: the result of the 116 SQL checks in `biogrid-dev` (all `PASS` on a local copy with imitations of Auth, Vault, and `pg_net`).
 - Known limit: after closing the app from recents, offers arrive for about 3 minutes only, because the location stops (`ADR-0007`).
 
 **Real state (2026-12-29, all in `main`):**
@@ -21,13 +22,13 @@
 - **Extra fake users in `biogrid-dev`** (created by the maintainer): `kitchen2.dev`, `recycler2.dev`, `recycler3.dev` (`@example.invalid`).
 
 **Next steps (in order):**
-1. **Maintainer: review `0016`, then follow `docs/DEPLOY.md`, section 9, in `biogrid-dev`**, install the APK of the branch, and do trial 15 (`docs/TEST-MATRIX.md`, section 10). Merge only after that. Then accept `ADR-0008` and add `0016` to the immutable migrations in `AGENTS.md` and `CONTRIBUTING.md`.
-2. **Maintainer: apply `0015` in production** before any Android app points to it. Today every app uses `biogrid-dev`.
+1. **Maintainer: install the new APK of `feat/offer-push` and do trial 16** (`docs/TEST-MATRIX.md`, section 10). Then accept `ADR-0008` and merge.
+2. **Maintainer: apply `0015` and `0016` in production** (`docs/DEPLOY.md`, section 9) before any Android app points to it. Today every app uses `biogrid-dev`.
 3. **Signed consent** of `GAP-021`: still to be written.
 4. **Trial on an iPhone** with the web app: installation, location, camera, and sound (iPhones do not vibrate).
 5. Team-dependent critical-path items in `docs/GAPS.md` (user interviews, lab outreach, regulatory consultation).
 
-**Known pending:** until `feat/offer-push` is merged and set up, a recycler with the Android app minimized stays eligible but gets no notification of an offer. In the web app, a shift still ends after 10 minutes in the background. Other known limits are in `docs/TEST-MATRIX.md`, section 7, and `ADR-0007`.
+**Known pending:** until `feat/offer-push` is merged, in an APK built from `main` a recycler with the Android app minimized stays eligible but gets no notification of an offer. In the web app, a shift still ends after 10 minutes in the background. Other known limits are in `docs/TEST-MATRIX.md`, section 7, and `ADR-0007`.
 
 **Maintainer preferences:**
 - Short answers with the important points highlighted.
@@ -40,7 +41,7 @@
 - Read only `AGENTS.md` and `docs/STATE.md`.
 - Do not ask context questions already answered in the repo.
 - Work on one branch per task.
-- Never edit applied migrations (`0001`–`0015`); changes go in a new migration.
+- Never edit applied migrations (`0001`–`0016`); changes go in a new migration.
 
 ---
 

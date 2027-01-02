@@ -12,15 +12,15 @@ Covers dispatch, collection, and weighing with migrations `0012` and `0013` (`AD
 > - Confirmed by the maintainer on 2026-12-28: `0014` applied in `biogrid-dev`, and `run_all_checks.sql` there gave **97 rows, all `PASS`**.
 > - Confirmed by the maintainer on 2026-12-29: `0015` applied in `biogrid-dev`, and `run_all_checks.sql` there gave **107 rows, all `PASS`**. `0015` is **not applied in production**.
 > - Confirmed by the maintainer on 2026-12-29, on a real phone: the native background location (trials 12 and 13).
-> - On 2027-01-01, `0016` and the 116 checks ran on a local PostgreSQL 19 with PostGIS (PGlite) and **imitations** of Supabase Auth, Vault, and `pg_net`: all `PASS`. Not run in `biogrid-dev` yet.
-> - **Not tested yet:** push notifications on a phone (section 10), anything on an iPhone, the parts of trial 12 marked as not reported, and two real sessions racing on `0015`.
+> - On 2027-01-01, `0016` and the 116 checks ran on a local PostgreSQL 19 with PostGIS (PGlite) and **imitations** of Supabase Auth, Vault, and `pg_net`: all `PASS`. The maintainer then set up `biogrid-dev` and passed trial 15 there; the result of the 116 checks in `biogrid-dev` was not reported.
+> - **Not tested yet:** the persistent floating window (trial 16), anything on an iPhone, the parts of trial 12 marked as not reported, and two real sessions racing on `0015`.
 
 ## How to read "Verified by"
 
 | Mark | Meaning | Status |
 | --- | --- | --- |
 | `V:file` | Automated test in `app/src/**/file.test.ts(x)` | **Run, passes** |
-| `S:id` | Check in `supabase/tests/run_all_checks.sql` | **Run in `biogrid-dev`, all `PASS`**. With `0016` (116 rows): only on a local copy so far |
+| `S:id` | Check in `supabase/tests/run_all_checks.sql` | **Run in `biogrid-dev`, all `PASS`**. With `0016` (116 rows): reported only on a local copy so far |
 | `J:File` | Unit test of the native requests (`app/android/app/src/test/`), without a phone | **Run by the APK workflow, passes** |
 | `C` | Code review only | Read, not run |
 | `M:n` | Manual trial in section 6 | See the result of each trial |
@@ -236,7 +236,7 @@ Written before the code, on 2026-12-29. It states what should happen; "Verified 
 
 ## 10. Push notifications of offers in the Android app (`0016`, `ADR-0008`)
 
-Written before the code, on 2027-01-01. It states what should happen; "Verified by" says what has been checked. `E` is the test of the Edge Function, and `M:15` is the trial at the end of this section, **not done yet**.
+Written before the code, on 2027-01-01. It states what should happen; "Verified by" says what has been checked. `E` is the test of the Edge Function, and `M:15` is the trial at the end of this section, **passed on 2027-01-01**. `M:16`, on the floating window, is **not done yet**.
 
 | # | Scenario | Expected | Verified by |
 | --- | --- | --- | --- |
@@ -270,5 +270,10 @@ Written before the code, on 2027-01-01. It states what should happen; "Verified 
 | N28 | The transaction that made the offer fails | Nothing is sent: `pg_net` waits for the commit | `C` |
 | N29 | Web app or iPhone | As before, without push | `C` |
 | N30 | Silent mode or Do Not Disturb | The phone's rules win: it may only vibrate, or show nothing | `C` |
+| N31 | Offer, phone unlocked and in another app | The floating window stays until the offer is opened, swiped away, cancelled, or runs out | `C` `M:16` |
+| N32 | Offer, phone locked or screen off | As N02: the app does not open by itself, and the notification stays | `C` `M:16` |
+| N33 | Full-screen permission revoked (Google Play, or by hand) | Notification, sound, and vibration as before; the floating window may hide earlier | `C` `M:16` |
 
-**Trial 15, on a real phone** (**not done**; needs `docs/DEPLOY.md`, section 9): turn the shift on and check that the screen says the notices are on. Then request a pickup from the kitchen with the app (a) minimized, (b) locked for 10 minutes, (c) closed from recents less than 3 minutes before, and (d) on screen. In (a), try: tapping it, accepting, letting it run out, cancelling from the kitchen, and a second offer right after declining. Then (e) block "Ofertas" in Android's settings, and (f) sign out and request again: silence.
+**Trial 15, on a real phone** (**passed**: the maintainer reported that all 7 cases passed on a POCO with Android 14, 2027-01-01. The floating window hid after about 10 s, while the notification and the sound went on; N31 answers that. Needs `docs/DEPLOY.md`, section 9): turn the shift on and check that the screen says the notices are on. Then request a pickup from the kitchen with the app (a) minimized, (b) locked for 10 minutes, (c) closed from recents less than 3 minutes before, and (d) on screen. In (a), try: tapping it, accepting, letting it run out, cancelling from the kitchen, and a second offer right after declining. Then (e) block "Ofertas" in Android's settings, and (f) sign out and request again: silence.
+
+**Trial 16, floating window** (**not done**; needs an APK with N31): (a) phone unlocked, in another app: the window stays for the whole offer if nobody touches it, and goes away at the deadline; (b) the same, cancelling from the kitchen; (c) tap it: the app opens on the offer; (d) phone locked with the screen off, and again with the lock screen showing: it rings, the app does not open, and the notification stays; (e) turn off full-screen notifications for BioGrid in Android's special app access: it still rings.

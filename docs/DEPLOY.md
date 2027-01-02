@@ -151,10 +151,12 @@ What the maintainer does by hand ([ADR-0008](decisions/ADR-0008-offer-push-notif
 
 ### 9.3 Supabase: the secrets
 
-1. Create the shared secret on your computer. In PowerShell 7, this copies it without showing it:
+1. Create the shared secret on your computer. In PowerShell (Windows PowerShell 5.1 or PowerShell 7), this copies it without showing it:
 
    ```powershell
-   [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)) | Set-Clipboard
+   $bytes = New-Object byte[] 32
+   [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+   -join ($bytes | ForEach-Object { $_.ToString('x2') }) | Set-Clipboard
    ```
 
 2. **Edge Functions > Secrets**, add:
@@ -187,7 +189,7 @@ The values of `google-services.json` are inside every APK, by design, and the te
 ### 9.6 Check it
 
 1. Turn the shift on. The screen must say "Te avisaremos de las ofertas también con la app minimizada o el teléfono bloqueado".
-2. Minimize the app and request a pickup from the kitchen, with a bin near the phone (section 4). Then follow trial 15 in `docs/TEST-MATRIX.md`, section 10.
+2. Minimize the app and request a pickup from the kitchen, with a bin near the phone (section 4). Then follow trials 15 and 16 in `docs/TEST-MATRIX.md`, section 10.
 
 If nothing rings, look at the answers that the database got (they hold no secrets):
 
