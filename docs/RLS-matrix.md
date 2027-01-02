@@ -197,7 +197,7 @@ Notifications of offers. `anon` gets nothing new.
 
 Checks: `N01`–`N07`, `G13`, `G14`.
 
-## 9. Changes in `0017` (`ADR-0010`; applied in `biogrid-dev` on 2027-01-02, **pending in production**)
+## 9. Changes in `0017` (`ADR-0010`; applied in `biogrid-dev` and in production on 2027-01-02)
 
 Contamination rejection at pickup. No policy changes, and `anon` gets nothing new.
 

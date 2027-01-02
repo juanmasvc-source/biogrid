@@ -287,7 +287,7 @@ Written before the code, on 2027-01-01. It states what should happen; "Verified 
 
 ## 11. Contamination rejection at pickup (`0017`, `ADR-0010`)
 
-`S:` checks here ran first on a local PostgreSQL 17 with PostGIS and imitations of Supabase Auth, Vault, and `pg_net` (2027-01-02: 126 rows, all `PASS`). The maintainer then applied `0017` in `biogrid-dev`, where the 126 rows are `PASS` too (2027-01-02). **It is not applied in production.** `L` is a local test with several real sessions, described below.
+`S:` checks here ran first on a local PostgreSQL 17 with PostGIS and imitations of Supabase Auth, Vault, and `pg_net` (2027-01-02: 126 rows, all `PASS`). The maintainer then applied `0017` in `biogrid-dev`, where the 126 rows are `PASS` too (2027-01-02). It was applied in production the same day, without the checks. `L` is a local test with several real sessions, described below.
 
 | # | Scenario | Expected | Verified by |
 | --- | --- | --- | --- |

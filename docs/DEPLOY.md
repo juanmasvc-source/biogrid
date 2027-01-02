@@ -89,7 +89,7 @@ While on shift, the phone's real position is stored in `biogrid-dev`. Tell the p
 ## 6. Rolling back and moving to production
 
 - **Roll back:** in the Worker's **Deployments** tab, return to an earlier version, or revert the commit on `main`. Open apps are offered the older version like any other update.
-- **Production:** the database has `0001`–`0016` (2027-01-02), but no app uses it. **Apply `0017` there before any app points to it:** the kitchen screen reads its columns (`ADR-0010`). Which database and address the production app will use is not decided. Changing the two build variables and rebuilding is enough technically, but `biogrid-dev` and production should not share one address. Decide this in a new ADR before real users.
+- **Production:** the database has `0001`–`0017` (2027-01-02), but no app uses it. Which database and address the production app will use is not decided. Changing the two build variables and rebuilding is enough technically, but `biogrid-dev` and production should not share one address. Decide this in a new ADR before real users.
 
 ## 7. How this was tested (2026-12-23, last three rows 2026-12-28)
 
