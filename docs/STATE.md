@@ -4,8 +4,9 @@
 
 **Waiting for the maintainer (2027-01-01, branch `feat/offer-push`, pushed, NOT merged):** push notifications of offers (`ADR-0008`, `Proposed`) and 60-second offers.
 - **Set up in `biogrid-dev` and passed on a real phone** (trial 15, 7 cases, maintainer, a POCO with Android 14). Scenarios in `docs/TEST-MATRIX.md`, section 10. `0016` is pending in production.
-- **Added afterwards, not tried on a phone:** with the phone unlocked, the floating window stays until the offer is over (`ADR-0008`, decision 10; trial 16).
-- Not reported: the result of the 116 SQL checks in `biogrid-dev` (all `PASS` on a local copy with imitations of Auth, Vault, and `pg_net`).
+- **Trial 16 passed on the same phone:** with the phone unlocked, the floating window stays until the offer is over (`ADR-0008`, decision 10). Not reported: without the full-screen permission.
+- The 116 SQL checks are all `PASS` in `biogrid-dev` (confirmed by the maintainer on 2027-01-01).
+- **Added afterwards, not tried on a phone:** the sound of the channel is addressed by name, in a new channel `offers_2` (trial 17).
 - Known limit: after closing the app from recents, offers arrive for about 3 minutes only, because the location stops (`ADR-0007`).
 
 **Real state (2026-12-29, all in `main`):**
@@ -22,7 +23,7 @@
 - **Extra fake users in `biogrid-dev`** (created by the maintainer): `kitchen2.dev`, `recycler2.dev`, `recycler3.dev` (`@example.invalid`).
 
 **Next steps (in order):**
-1. **Maintainer: install the new APK of `feat/offer-push` and do trial 16** (`docs/TEST-MATRIX.md`, section 10). Then accept `ADR-0008` and merge.
+1. **Maintainer: install the new APK of `feat/offer-push` and do trial 17** (`docs/TEST-MATRIX.md`, section 10). Then accept `ADR-0008` and merge.
 2. **Maintainer: apply `0015` and `0016` in production** (`docs/DEPLOY.md`, section 9) before any Android app points to it. Today every app uses `biogrid-dev`.
 3. **Signed consent** of `GAP-021`: still to be written.
 4. **Trial on an iPhone** with the web app: installation, location, camera, and sound (iPhones do not vibrate).
