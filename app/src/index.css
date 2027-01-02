@@ -230,6 +230,12 @@ h1 {
   margin: 0 0 10px;
 }
 
+.notice-detail {
+  display: block;
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+}
+
 .notice.ok {
   background: var(--green-soft);
   color: var(--green-ink);
@@ -309,6 +315,21 @@ h1 {
 .check small {
   display: block;
   color: var(--mute);
+}
+
+.reasons {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.reasons .check {
+  margin: 0;
+  font-weight: 400;
+}
+
+.reasons .check input {
+  min-height: 0;
 }
 
 .hint {
@@ -430,6 +451,7 @@ h1 {
 }
 
 .facts dd {
+  overflow-wrap: anywhere;
   margin: 0 0 8px;
   font-weight: 600;
 }

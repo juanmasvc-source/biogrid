@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { sweepDispatch, useDispatchSweep } from '../lib/dispatchSweep';
+import type { ContaminationReason } from '../lib/database.types';
 import { serverNow } from '../lib/serverClock';
 import { singleFlight } from '../lib/singleFlight';
 import { closeOfferNotification } from '../push/push';
@@ -10,11 +11,18 @@ import {
   answerOffer,
   collectBatch,
   fetchRecyclerWork,
+  rejectPickup,
   releasePickup,
   subscribeToOffers,
   type RecyclerWork,
 } from './recyclerApi';
-import { answerNotice, changeNotice, RELEASED_NOTICE } from './workNotices';
+import {
+  answerNotice,
+  changeNotice,
+  REJECT_TOO_LATE_NOTICE,
+  REJECTED_NOTICE,
+  RELEASED_NOTICE,
+} from './workNotices';
 
 const REFRESH_MS = 5_000;
 /** Margin for clock-estimate error, so the server also sees the offer as overdue. */
@@ -30,6 +38,7 @@ export function useRecyclerWork(userId: string, onShift: boolean) {
   const [answering, setAnswering] = useState(false);
   const [collecting, setCollecting] = useState(false);
   const [releasing, setReleasing] = useState(false);
+  const [rejecting, setRejecting] = useState(false);
 
   const lastCall = useRef(0);
   /** Same value as `work`, readable from callbacks. */
@@ -214,6 +223,38 @@ export function useRecyclerWork(userId: string, onShift: boolean) {
     [patch, refresh],
   );
 
+  const reject = useMemo(
+    () =>
+      singleFlight(async (requestId: string, reason: ContaminationReason, note: string) => {
+        acting.current += 1;
+        setRejecting(true);
+        setNotice(null);
+        try {
+          let result = await rejectPickup(requestId, reason, note);
+          if ('rejected' in result) {
+            const pickups = current.current?.pickups ?? [];
+            patch({ pickups: pickups.filter((pickup) => pickup.request_id !== requestId) });
+          }
+          const next = await refresh();
+          // The reply was lost and the pickup is gone: rejected, or overdue?
+          // Asking again is safe, and the server tells.
+          if (
+            'error' in result &&
+            next &&
+            !next.pickups.some((pickup) => pickup.request_id === requestId)
+          ) {
+            result = await rejectPickup(requestId, reason, note);
+          }
+          if ('error' in result) setNotice({ text: result.error, tone: 'err' });
+          else setNotice(result.rejected ? REJECTED_NOTICE : REJECT_TOO_LATE_NOTICE);
+        } finally {
+          setRejecting(false);
+          acting.current -= 1;
+        }
+      }),
+    [patch, refresh],
+  );
+
   /** The accepted pickup, read again; the last known one if that takes too long. */
   const checkPickup = useCallback(async () => {
     await Promise.race([
@@ -235,6 +276,8 @@ export function useRecyclerWork(userId: string, onShift: boolean) {
     collect: async (qrText: string) => (await collect(qrText)) === true,
     releasing,
     release,
+    rejecting,
+    reject,
     checkPickup,
     refresh,
   };

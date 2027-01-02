@@ -1,5 +1,5 @@
 /**
- * Hand-written database types, derived from supabase/migrations/0001-0015.
+ * Hand-written database types, derived from supabase/migrations/0001-0017.
  * Update this file in the same change as any migration that alters the schema.
  *
  * Insert and Update types list only the columns that `authenticated` may
@@ -18,6 +18,8 @@ export type RequestStatus =
   | 'expired'
   | 'rejected_contaminated'
   | 'cancelled';
+/** Main material found in a bin rejected at pickup (0017). */
+export type ContaminationReason = 'plastic' | 'glass' | 'metal' | 'other';
 export type OfferStatus = 'offered' | 'accepted' | 'declined' | 'expired';
 export type BatchStatus =
   | 'in_transit'
@@ -112,6 +114,10 @@ export type Database = {
           wait_started_at: string | null;
           /** Always set while `accepted` (0012). */
           pickup_deadline: string | null;
+          /** The reason and the time are set only while `rejected_contaminated` (0017). */
+          rejection_reason: ContaminationReason | null;
+          rejection_note: string | null;
+          rejected_at: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -294,6 +300,11 @@ export type Database = {
         Args: { p_request_id: string };
         Returns: 'released' | 'not_active';
       };
+      /** `rejected` also when repeated (0017). */
+      reject_pickup: {
+        Args: { p_request_id: string; p_reason: ContaminationReason; p_note?: string | null };
+        Returns: 'rejected' | 'not_active';
+      };
       create_batch_from_qr: {
         Args: { p_qr_code: string };
         /** Id of the new batch. */
@@ -311,6 +322,7 @@ export type Database = {
       request_status: RequestStatus;
       offer_status: OfferStatus;
       batch_status: BatchStatus;
+      contamination_reason: ContaminationReason;
     };
     CompositeTypes: Record<string, never>;
   };

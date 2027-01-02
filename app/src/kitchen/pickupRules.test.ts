@@ -10,7 +10,7 @@ const readyBin = {
 describe('requestNotice', () => {
   // Local time on purpose: the kitchen reads its own clock.
   const deadline = new Date(2026, 11, 23, 14, 5);
-  const request = { dispatch_round: 1, pickup_deadline: null } as const;
+  const request = { dispatch_round: 1, pickup_deadline: null, rejection_reason: null } as const;
   const before = deadline.getTime() - 60_000;
 
   it('tells the first search from a later one', () => {
@@ -41,6 +41,32 @@ describe('requestNotice', () => {
     ['expired', 'Sin recicladora disponible. Puedes volver a solicitar.'],
   ] as const)('keeps the closed status %s after several rounds', (status, text) => {
     expect(requestNotice({ ...request, status, dispatch_round: 3 }, before).text).toBe(text);
+  });
+});
+
+describe('after a contamination rejection', () => {
+  const rejected = {
+    status: 'rejected_contaminated',
+    dispatch_round: 2,
+    pickup_deadline: null,
+  } as const;
+
+  it.each([
+    ['plastic', 'había plástico.'],
+    ['glass', 'había vidrio.'],
+    ['metal', 'había metal.'],
+    ['other', 'había materiales no permitidos.'],
+  ] as const)('says what was found (%s) and what to do', (rejection_reason, found) => {
+    const notice = requestNotice({ ...rejected, rejection_reason }, 0);
+    expect(notice.tone).toBe('err');
+    expect(notice.text).toContain(found);
+    expect(notice.text).toContain('vuelve a confirmar que está limpio');
+  });
+
+  it('needs a new confirmation before asking again', () => {
+    const bin = { fill_level: 'p80_90', requestStatus: 'rejected_contaminated' } as const;
+    expect(canRequestPickup({ ...bin, clean_confirmed: false })).toBe(false);
+    expect(canRequestPickup({ ...bin, clean_confirmed: true })).toBe(true);
   });
 });
 

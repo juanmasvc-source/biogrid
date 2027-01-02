@@ -14,6 +14,15 @@ export const RELEASED_NOTICE: Notice = {
   tone: 'neutral',
 };
 
+export const REJECTED_NOTICE: Notice = {
+  text: 'Registramos el rechazo. La cocina verá el motivo.',
+  tone: 'ok',
+};
+export const REJECT_TOO_LATE_NOTICE: Notice = {
+  text: 'Esta recolección ya no está activa. No se registró el rechazo.',
+  tone: 'warn',
+};
+
 /**
  * Notice for something that changed on the server without the recycler doing
  * it. Undefined keeps the current notice; null clears it.
