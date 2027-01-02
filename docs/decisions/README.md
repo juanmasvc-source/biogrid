@@ -15,6 +15,7 @@ This directory stores **Architecture Decision Records (ADRs)** for **BioGrid**. 
 | [ADR-0006](ADR-0006-shift-lifecycle.md) | The Server Decides Whether a Shift Is On | Accepted | 2026-12-28 |
 | [ADR-0007](ADR-0007-android-background-location.md) | Background Location in the Android App | Accepted | 2026-12-29 |
 | [ADR-0008](ADR-0008-offer-push-notifications.md) | Push Notifications of Offers With FCM | Accepted | 2027-01-01 |
+| [ADR-0009](ADR-0009-fixed-apk-signature.md) | Fixed Signature of the Android APK | Accepted | 2027-01-02 |
 
 ---
 

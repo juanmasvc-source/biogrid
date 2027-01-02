@@ -136,9 +136,63 @@ jobs:
             exit 1
           fi
 
+      # Fixed signature (ADR-0009). Only this step sees the key. The file stays
+      # outside the workspace and is deleted when the step ends.
+      - name: Sign the APK with the fixed key
+        id: sign
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] && [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::warning::No signing key: this APK has a temporary debug signature and cannot update an installed app (docs/DEPLOY.md, section 10)."
+            echo "artifact=biogrid-test-apk-temporary-signature" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::Only one of the secrets ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD is set. Run scripts/new-android-signing-key.ps1 again (docs/DEPLOY.md, section 10)."
+            exit 1
+          fi
+          umask 077
+          keystore="$RUNNER_TEMP/signing-key.p12"
+          trap 'rm -f "$keystore"' EXIT
+          if ! base64 -d <<<"$KEYSTORE_BASE64" > "$keystore" 2>/dev/null; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 is not valid base64."
+            exit 1
+          fi
+          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          # Replaces the debug signature that Gradle added.
+          "$apksigner" sign --ks "$keystore" --ks-type PKCS12 \
+            --ks-pass env:KEYSTORE_PASSWORD \
+            app/android/app/build/outputs/apk/debug/app-debug.apk
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+          echo "artifact=biogrid-test-apk" >> "$GITHUB_OUTPUT"
+
+      # The expected fingerprint is stored apart from the key, so replacing the
+      # key by mistake also fails here. It is public.
+      - name: Check that the APK has the fixed signature
+        if: steps.sign.outputs.signed == 'true'
+        env:
+          EXPECTED: ${{ vars.ANDROID_SIGNING_CERT_SHA256 }}
+        run: |
+          if ! [[ "$EXPECTED" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::The Actions variable ANDROID_SIGNING_CERT_SHA256 is missing or is not a SHA-256 fingerprint (docs/DEPLOY.md, section 10)."
+            exit 1
+          fi
+          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          certificates=$("$apksigner" verify --print-certs \
+            app/android/app/build/outputs/apk/debug/app-debug.apk)
+          actual=$(grep -oiE 'certificate SHA-256 digest: [0-9a-f]{64}' <<<"$certificates" |
+            awk '{ print $NF }' | sort -u)
+          if [ "$actual" != "$EXPECTED" ]; then
+            echo "::error::The APK is not signed with the fixed key. Expected $EXPECTED, found ${actual:-no signature}."
+            exit 1
+          fi
+          echo "Signed with the fixed key $actual"
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: biogrid-test-apk
+          name: ${{ steps.sign.outputs.artifact }}
           path: app/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
