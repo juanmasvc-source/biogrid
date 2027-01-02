@@ -20,7 +20,7 @@ Covers dispatch, collection, and weighing with migrations `0012` and `0013` (`AD
 | Mark | Meaning | Status |
 | --- | --- | --- |
 | `V:file` | Automated test in `app/src/**/file.test.ts(x)` | **Run, passes** |
-| `S:id` | Check in `supabase/tests/run_all_checks.sql` | **Run in `biogrid-dev`, all `PASS`** (136 rows with `0018`, confirmed by the maintainer on 2027-01-02) |
+| `S:id` | Check in `supabase/tests/run_all_checks.sql` | **Run in `biogrid-dev`, all `PASS`** (136 rows with `0018`, confirmed by the maintainer on 2027-01-02). The 8 rows of `0019` have run only on a local copy (section 13) |
 | `J:File` | Unit test of the native requests (`app/android/app/src/test/`), without a phone | **Run by the APK workflow, passes** |
 | `C` | Code review only | Read, not run |
 | `M:n` | Manual trial in section 6 | See the result of each trial |
@@ -79,8 +79,8 @@ Covers dispatch, collection, and weighing with migrations `0012` and `0013` (`AD
 | R12 | "No puedo recoger" | Overdue | Card already hidden; a late call releases it | `C` |
 | R13 | "No puedo recoger" | Collected, Weighed, Cancelled, or not theirs | `not_active`; nothing changes | `S:L04` `C` |
 | R14 | Scan the right QR | Accepted, on or off shift | Collected, bin empty, free for the next waiting request | `S:Q02` `S:S02` `S:W11` |
-| R15 | Scan the right QR | Overdue | `55000`, "Se acabó el plazo"; the app also asks the server to hand it over | `S:L02` `V:qrRules` |
-| R16 | Scan the right QR | Searching again, Collected, Weighed, Cancelled, Expired | `P0002`, "ya no está vigente" | `S:Q02` `S:L03` `V:qrRules` |
+| R15 | Scan the right QR | Overdue | `55000`, "Se acabó el plazo"; the app also asks the server to hand it over. With `0019`: `overdue` (section 13) | `S:L02` `S:F05` |
+| R16 | Scan the right QR | Searching again, Collected, Weighed, Cancelled, Expired | `P0002`. With `0019`: `not_active`, or `collected` for their own recorded pickup (section 13) | `S:Q02` `S:L03` `S:F04` `S:F06` |
 | R17 | Scan a wrong or blank code | Accepted | `P0002` / not sent; pickup unchanged | `S:Q01` `V:qrRules` |
 | R18 | See time left | Accepted | "Recoge antes de las HH:MM"; warning from 30 minutes before | `V:pickupDeadline` `V:cards` |
 | R19 | Do nothing | Offer | Expires after 60 s; next recycler | `S:D12` |
@@ -340,3 +340,41 @@ Written before the code, on 2027-01-01. It states what should happen; "Verified 
 **Local concurrency test (`L`, 2027-01-02).** With two sessions: two requests where the older transaction waits for the newer one, a last decline while the plant reads, two sweeps with a new request, and a new request while the plant reads. The plant saw each change only after its commit. Then 24 sessions for 30 s over 8 bins and 6 recyclers (44,683 transactions, no failures or deadlocks), with 3,448 readings of the list, 415 of them not empty: none listed a bin with an active request. Each reading was compared with the order of the event log in the same snapshot; 7 readings differed, all of one case, which is X17.
 
 **Trial 20, in `biogrid-dev`** (**passed**: maintainer, 2027-01-02, on a phone with the APK of the branch): (a) with no recycler on shift, ask for a pickup: the kitchen reads the message, and within 15 seconds the plant lists it with 1 attempt; (b) "Volver a pedir": 2 attempts; (c) turn a shift on and ask again: it leaves the list, and it does not come back after the QR collection; (d) repeat (a) and mark "Vacío": it leaves the list; (e) on a phone, both screens are readable.
+
+## 13. Weak signal (`0019`, `ADR-0012`)
+
+`S:` checks here ran on a local PostgreSQL 17 with PostGIS and imitations of Supabase Auth, Vault, and `pg_net` (2027-01-02: 144 rows, all `PASS`). **`0019` is not applied in `biogrid-dev`.** `L` is a local test with several sessions, and `E` is the app's own queue against that database through PostgREST, with a proxy that fails on purpose; both are described below.
+
+| # | Scenario | Expected | Verified by |
+| --- | --- | --- | --- |
+| Y01 | Level and confirmation changed several times without signal | Shown as chosen and "Pendiente de enviar"; only the last state is sent | `V:outbox` `V:BinCard` `E` |
+| Y02 | The signal returns, or the app is shown again | Sent by itself; also every 15 seconds while something waits | `V:useOutbox` |
+| Y03 | The reply to a bin change is lost | Sent again with the same id: saved once, one event | `S:F01` `V:outbox` `E` |
+| Y04 | Another change after a lost reply | Both applied in order | `V:outbox` `E` |
+| Y05 | The same change arrives twice at once | Saved once | `L` `E` |
+| Y06 | Another device or an earlier app version changed the bin | Not applied: "hay un cambio más nuevo" | `S:F02` `L` |
+| Y07 | The bin was asked for meanwhile | Not applied: "ya tenía una solicitud en curso" | `S:F03` `L` |
+| Y08 | The bin was collected or rejected meanwhile | Not applied, with that reason; the newer state stays | `S:F03` `L` `E` |
+| Y09 | A request made meanwhile ended without a recycler | Not applied, although the bin row is the same | `S:F03` |
+| Y10 | QR scanned without signal | "Código guardado, pendiente de enviar", with the time limit; it can no longer be released or rejected | `V:outbox` (components) `C` |
+| Y11 | The reply to a QR is lost, or it is sent twice | "Recolección registrada", one batch | `S:F04` `L` `E` |
+| Y12 | The QR arrives after the deadline, before or after the sweep | Refused with a clear message; no batch | `S:F05` `L` `E` |
+| Y13 | Wrong QR queued | Refused on arrival; the pickup stays and can be scanned again | `S:F04` `E` |
+| Y14 | An old QR repeats when the same recycler has a later pickup of that bin | The later pickup is not touched | `S:F06` |
+| Y15 | Ask, cancel, answer, release, reject, or weigh without network | Nothing is sent or kept: "No se envió" | `V:kitchenApi` `V:recyclerApi` `V:plantApi` |
+| Y16 | The same with a lost reply | "no se envió o no pudimos confirmarlo"; the message goes away if the list shows that it arrived | `V:kitchenApi` `C` |
+| Y17 | Ask for a pickup with changes of that bin pending | The button waits and says why | `V:BinCard` |
+| Y18 | The app is closed with something pending | Still there; sent after opening it with signal | `V:outbox` `E` |
+| Y19 | The app is opened without signal | Profile message with the pending count; tries again by itself | `V:AuthProvider` `V:RouteGuard` `C` |
+| Y20 | Sign out with something pending | Asks first; the queue stays for that user only | `V:outbox` `C` |
+| Y21 | The session expired | Kept; asks to sign in again | `V:sendOutcome` `V:outbox` `E` |
+| Y22 | Two tabs of the same user | They share the list; a late refusal of something already settled is ignored | `V:outbox` |
+| Y23 | The device cannot store the list | Works, and says not to close the app | `V:outbox` |
+| Y24 | Roles and other kitchens | `42501` | `S:G19` `S:G20` |
+| Y25 | New app version without `0019` in the database | Everything stays pending. Apply `0019` in a database before an app that uses it | `C` |
+
+**Local concurrency test (`L`, 2027-01-02).** Two sessions, the first one holding its transaction open for 1 s: a late change against a request, in both orders; the same change twice; two devices with the same base; the same QR twice; a QR against a late change, the sweep, and a release. The second one always waited and then saw the result of the first. Then 24 sessions for 30 s over 8 bins (62,349 transactions, no failures or deadlocks): of 25,039 bin changes sent, 2,936 were saved, none twice, none over a version that its sender had not seen, and none with an active request; 857 collected requests gave 857 batches, although `collected` was answered 7,903 times.
+
+**Queue test with faults (`E`, 2027-01-02).** The app's queue and API files, `supabase-js`, and PostgREST 12, with a proxy that cuts the request, loses the reply, sends it twice, or answers 503. 9 scenarios pass, one of them with 200 random steps while another device changes the bin: no change was written twice. The screens were not part of it.
+
+**Trial 21, in `biogrid-dev`** (**not done**; needs `0019` there). On a phone, with airplane mode as "no signal": (a) kitchen: without signal choose 80-90 % and confirm clean; it says "Pendiente de enviar" and the pickup cannot be asked for; close the app, turn the signal on and open it: it is sent by itself and the pickup can be asked for; (b) without signal change the level, and from another device ask for a pickup of that bin; turn the signal on: it says that it was not applied, and why; (c) recycler: accept a pickup, scan the QR without signal: "pendiente de enviar"; turn the signal on: "Recolección registrada", and the plant sees one batch; (d) repeat (c), but before turning the signal on set `pickup_deadline = now()` for that request in the SQL Editor: the code is refused with a clear message; (e) without signal, answer an offer, reject a pickup, and weigh a batch: each one says that it was not sent; (f) sign out with something pending: it warns; sign in again with the same account: it is sent.

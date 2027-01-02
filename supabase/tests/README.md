@@ -27,11 +27,12 @@ In the **biogrid-dev** SQL Editor, run each file in full, in this order:
 17. `supabase/migrations/0016_offer_push.sql` — notifications of offers, 60-second offers (needs Vault and `pg_net`; no secret is needed for the checks)
 18. `supabase/migrations/0017_contamination_rejection.sql` — contamination rejection at pickup
 19. `supabase/migrations/0018_unattended_pickups.sql` — unattended pickups for the plant screen
-20. `supabase/tests/run_all_checks.sql` — returns one table: `id`, `descripción`, `esperado`, `resultado` (`PASS`/`FAIL`), `mensaje`
+20. `supabase/migrations/0019_offline_queue.sql` — late and repeated sends from the offline queue
+21. `supabase/tests/run_all_checks.sql` — returns one table: `id`, `descripción`, `esperado`, `resultado` (`PASS`/`FAIL`), `mensaje`
 
-If the project is already set up, run only the migrations it is missing and then step 20.
+If the project is already set up, run only the migrations it is missing and then step 21.
 
-After `0018`, the table has **136 rows** (133 check ids; `R01` reports 4 rows) and **every row must be `PASS`**. `0005` is **not needed**: the checks call `process_expired_offers()` directly. Do not enable `pg_cron` in `biogrid-dev`. `dev_setup.sql` refuses to run when BioGrid cron jobs exist (a sign of production) or when the project has users outside `@example.invalid`.
+After `0019`, the table has **144 rows** (141 check ids; `R01` reports 4 rows) and **every row must be `PASS`**. `0005` is **not needed**: the checks call `process_expired_offers()` directly. Do not enable `pg_cron` in `biogrid-dev`. `dev_setup.sql` refuses to run when BioGrid cron jobs exist (a sign of production) or when the project has users outside `@example.invalid`.
 
 ## Users for the app
 

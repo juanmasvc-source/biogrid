@@ -2,6 +2,12 @@
 
 ## Resume here
 
+**Current task, before production (2027-01-02): weak signal (`GAP-008`, `ADR-0012`, `Proposed`).** Built on the branch `feat/offline-queue`, **not merged**; `0019` is **not applied anywhere**. Checked locally: 144 SQL checks `PASS`, races and 24 sessions for 30 s, the queue with simulated faults, and 355 app tests, typecheck, lint, and build. Not tried in a browser or on a phone. In this order:
+1. The maintainer applies `0019` in `biogrid-dev` and runs `run_all_checks.sql` (144 rows, all `PASS`).
+2. Trial 21 (`docs/TEST-MATRIX.md`, section 13) with the app of the branch against `biogrid-dev`.
+3. Accept `ADR-0012`, and only then merge. **Never merge before step 1:** `main` deploys by itself.
+4. Apply `0019` in production before any app points to it.
+
 **The rest of production (not started).** The production database (`biogrid`) has `0001`–`0018`, but no app points to it and it sends no notifications. Pending, in this order, and not to be started without the maintainer:
 1. **Decide which database the production app points to**, web and Android, and at which address (a new ADR; `docs/DEPLOY.md`, section 6). Today every app uses `biogrid-dev`.
 2. **Decide between a release and a debug APK** for recyclers (`ADR-0009`).
@@ -25,7 +31,7 @@
 - **Extra fake users in `biogrid-dev`** (created by the maintainer): `kitchen2.dev`, `recycler2.dev`, `recycler3.dev` (`@example.invalid`).
 
 **Next steps (in order):**
-1. **The rest of production** (see above).
+1. **Weak signal**, then **the rest of production** (see above).
 2. **Signed consent** of `GAP-021`: still to be written.
 3. **Trial on an iPhone** with the web app: installation, location, camera, and sound (iPhones do not vibrate).
 4. Team-dependent critical-path items in `docs/GAPS.md` (user interviews, lab outreach, regulatory consultation).
@@ -102,7 +108,7 @@
 
 ## In Progress
 
-- Nothing in code.
+- Weak signal, on `feat/offline-queue` (see "Resume here"). Next: the rest of production.
 
 ---
 
@@ -115,6 +121,7 @@
 
 ## Recent Decisions
 
+- **2027-01-02:** The maintainer decided how weak signal works (`GAP-008`): a queue for level, clean confirmation, and pickup QR codes; a late send never replaces something newer; nothing else is queued; the server decides deadlines by the time of arrival; one queue per user, without coordinates, with a warning on sign-out. Agent choices to confirm (`ADR-0012`, items 7 to 12), mainly: signing out keeps the queue on that device, and asking for a pickup waits for the pending changes of its bin.
 - **2027-01-02:** The maintainer accepted `ADR-0011` after trial 20, and asked to merge it. `0018` is applied in `biogrid-dev` and, later that day, in production. The immutability rule now covers `0001`–`0018`.
 - **2027-01-02:** The maintainer decided how unattended pickups work (`GAP-002`): a clear message and a button to ask again for the kitchen, a list on the plant screen fed by a function for the plant role only, no automatic retries, and no notifications to the team for now. Agent choices, accepted with `ADR-0011`: a bin marked "Vacío" also leaves the list; attempts are the kitchen's consecutive requests, not the recyclers asked; the time shown is that of the last request; the plant screen also runs the sweep.
 - **2027-01-02:** The maintainer accepted `ADR-0010` after trial 19, and asked to merge it. `0017` is applied in `biogrid-dev` and, later that day, in production. The immutability rule now covers `0001`–`0017`.

@@ -220,3 +220,17 @@ Unattended pickups for the plant screen. No table, grant, or policy changes, and
 The plant still reads 0 rows of these requests, bins, kitchens, and events in the tables.
 
 Checks: `U01`–`U08`, `G17`, `G18`.
+
+## 11. Changes in `0019` (`ADR-0012`, `Proposed`; **not applied anywhere**)
+
+Late and repeated sends. No table grant or policy changes, and `anon` gets nothing new.
+
+| Object | Access | Caller check | Change |
+| --- | --- | --- | --- |
+| `save_bin_state(p_bin_id, p_fill_level, p_clean_confirmed, p_base_version, p_base_request_id, p_change_id)` | `authenticated` | `role = 'kitchen'` and a bin of its own organization; anyone else gets `42501` | New. Writes only if the bin and its last request are the ones that the caller saw. `saved` with the version (also when repeated), or `request_active`, `collected`, `rejected`, `changed`. |
+| `collect_pickup(p_request_id, p_qr_code)` | `authenticated` | `role = 'recycler'` & `accepted_by = auth.uid()` | New. `collected` (also when repeated), `wrong_code`, `overdue`, or `not_active`, the same for an unknown pickup and someone else's. It calls `create_batch_from_qr()`. |
+| `bins.last_change_id`, `last_change_at` | Read like the rest of the row | — | New. A random id and a time. No client `INSERT` or `UPDATE`. |
+
+The direct `UPDATE` of `bins` (`0002`) and `create_batch_from_qr()` stay for earlier app versions.
+
+Checks: `F01`–`F06`, `G19`, `G20`.

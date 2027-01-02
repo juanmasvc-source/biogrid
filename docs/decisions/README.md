@@ -18,6 +18,7 @@ This directory stores **Architecture Decision Records (ADRs)** for **BioGrid**. 
 | [ADR-0009](ADR-0009-fixed-apk-signature.md) | Fixed Signature of the Android APK | Accepted | 2027-01-02 |
 | [ADR-0010](ADR-0010-contamination-rejection-at-pickup.md) | Contamination Rejection at Pickup | Accepted | 2027-01-02 |
 | [ADR-0011](ADR-0011-unattended-pickups.md) | Unattended Pickups | Accepted | 2027-01-02 |
+| [ADR-0012](ADR-0012-offline-queue.md) | Queue for Weak Signal | Proposed | 2027-01-02 |
 
 ---
 
