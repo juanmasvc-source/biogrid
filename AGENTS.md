@@ -46,6 +46,7 @@ This is the master engineering and context reference for all AI agents and contr
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Branching, Conventional Commits, and PR rules |
 | [SECURITY.md](SECURITY.md) | Public-repo security and privacy policy |
 | `supabase/functions/offer-push/` | Edge Function that sends offers to FCM (`ADR-0008`), pasted by hand in the dashboard |
+| `scripts/new-android-signing-key.ps1` | Creates the APK signing key (`ADR-0009`). Only the maintainer runs it; agents never run it or read its output |
 | `.agents/rules/context-freshness.md` | Mandatory rule preventing stale project context |
 | `.agents/workflows/` | `/start-task`, `/finish-task`, and `/update-context` procedures |
 

@@ -3,6 +3,7 @@
 - **Status:** Accepted (chosen by the maintainer on 2026-12-28)
 - **Date:** 2026-12-28
 - **Amends:** [ADR-0001](ADR-0001-mvp-technology-stack.md) (Web Push for alerts)
+- **Amended by:** [ADR-0009](ADR-0009-fixed-apk-signature.md) (`Proposed`): fixed signing key of the APK
 
 ## Context
 

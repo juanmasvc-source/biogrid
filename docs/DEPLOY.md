@@ -107,7 +107,7 @@ While on shift, the phone's real position is stored in `biogrid-dev`. Tell the p
 
 The Android app ([ADR-0005](decisions/ADR-0005-native-android-app-capacitor.md)) is compiled by the **Android test APK** workflow (`.github/workflows/android-apk.yml`). It does not affect the Cloudflare deployment. The first APK was compiled on 2026-12-28 and tried on a phone the same day (`docs/TEST-MATRIX.md`, section 6, trial 10).
 
-It also needs the Actions **secret** `GOOGLE_SERVICES_JSON` (section 9.5).
+It also needs the Actions **secret** `GOOGLE_SERVICES_JSON` (section 9.5), and the signing key for a fixed signature (section 10).
 
 **Once** (done on 2026-12-28): in GitHub, open **Settings > Secrets and variables > Actions > Variables** and add these two *repository variables*, with the values of `biogrid-dev`:
 
@@ -124,7 +124,9 @@ Without them the workflow fails and names what is missing. It also refuses a sec
 
 1. Open the finished run and download the `biogrid-test-apk` artifact (a zip with `app-debug.apk`). It is kept for 30 days.
 2. Open the APK on the phone and allow installing from that source.
-3. A new APK may be signed with a different debug key. If Android refuses to update, uninstall the app first and sign in again.
+3. With the fixed signature (section 10), a new APK installs over the previous one. Phones with an APK from before it must uninstall the app once and sign in again.
+
+An artifact called `biogrid-test-apk-temporary-signature` was built without the signing key. Do not give it to anyone: it cannot update an installed app.
 
 **Database:** the version with the native location service needs `0015` in the database it points to; without it, no location is sent. It is applied in `biogrid-dev` (2026-12-29) and **pending in production**.
 
@@ -223,3 +225,41 @@ Do not read `net.http_request_queue`: it holds the shared secret.
 - [Single-page applications](https://developers.cloudflare.com/workers/static-assets/routing/single-page-application/), [headers](https://developers.cloudflare.com/workers/static-assets/headers/), [billing](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/)
 - Supabase (read on 2027-01-01): [functions from the dashboard](https://supabase.com/docs/guides/functions/quickstart-dashboard), [function secrets](https://supabase.com/docs/guides/functions/secrets), [Vault](https://supabase.com/docs/guides/database/vault), [pg_net](https://supabase.com/docs/guides/database/extensions/pg_net)
 - Firebase (read on 2027-01-01): [registrations and installation IDs](https://firebase.google.com/docs/cloud-messaging/manage-tokens), [message priority](https://firebase.google.com/docs/cloud-messaging/android-message-priority), [HTTP v1 messages](https://firebase.google.com/docs/reference/fcm/rest/v1/projects.messages), [error codes](https://firebase.google.com/docs/reference/fcm/rest/v1/ErrorCode)
+
+## 10. Signing key of the APK
+
+Android installs an update only if it has the same signature as the installed app ([ADR-0009](decisions/ADR-0009-fixed-apk-signature.md)). The key is created once and must last as long as the app.
+
+| Where | What |
+| --- | --- |
+| Actions **secrets** `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD` | The key and its password. GitHub never shows them again |
+| Actions **variable** `ANDROID_SIGNING_CERT_SHA256` | Fingerprint of the certificate. Public: it is inside every APK |
+| `%USERPROFILE%\biogrid-signing-key` on the maintainer's computer, and its copy on a USB drive | Backup: `biogrid-signing-key.p12` and `password.txt` |
+
+### 10.1 Create it (maintainer, once)
+
+1. In PowerShell, from the repository folder:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts\new-android-signing-key.ps1
+   ```
+
+   It creates the key, saves the backup, and sends the secrets and the variable to GitHub. It shows the backup folder and the public fingerprint, never the key or the password. It needs the GitHub CLI signed in (`gh auth status`).
+2. Copy the whole backup folder to a USB drive, and keep it away from the computer. Both files are needed: a key without its password is a lost key.
+3. Run the workflow (section 8). The step *Check that the APK has the fixed signature* must pass, and the artifact must be called `biogrid-test-apk`.
+
+Running the script again is safe: it never replaces a key. It only sends the one in the backup to GitHub again, and it stops if GitHub has a different one.
+
+**Never** open, paste, or send these files in a chat (also not with an AI assistant), an email, an issue, or a commit.
+
+### 10.2 If the key is lost
+
+| What happened | What it means | What to do |
+| --- | --- | --- |
+| The secrets were deleted from GitHub, the backup exists | New APKs get a temporary signature. Installed apps keep working | Run the script again |
+| The computer was lost, the USB copy exists | Nothing changes for users | Copy the folder back to `%USERPROFILE%\biogrid-signing-key`. If someone else may have the computer, treat the key as leaked |
+| Every backup was lost, GitHub still has the secrets | Updates still work, but there is no backup, and GitHub will not show the key | Do not touch the secrets. Plan a change of key before there are more users |
+| **Backup and secrets were both lost** | **Nobody can recover the key, and no installed app can ever be updated.** Installed apps keep working as they are | Change the key (below) |
+| The key or its password leaked | Someone else can sign an APK that Android accepts as an update of ours | Change the key at once, and tell users to install only from us |
+
+**Changing the key:** rename the old backup folder (do not delete it), delete the two secrets and the variable in GitHub, run the script, and build a new APK. Then **every person must uninstall the app and install the new one**. Uninstalling signs them out and removes the permissions (location, notifications, camera), so they must sign in and allow them again. Accounts, pickups, and batches are on the server and are not lost. Nobody should uninstall during an accepted pickup.

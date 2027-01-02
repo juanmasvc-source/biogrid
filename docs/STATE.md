@@ -2,7 +2,7 @@
 
 ## Resume here
 
-**Next task (not started): a fixed signature for the APK.** The workflow may sign each APK with a different debug key, so Android can refuse an update and the person has to uninstall. It is needed before giving the app to recyclers. The signing key must never be in the repository. Once it exists, prove the change of sound channel in an update (N34 in `docs/TEST-MATRIX.md`).
+**In progress: a fixed signature for the APK (`ADR-0009`, `Proposed`), on `feat/apk-signing`, not merged.** The workflow and the script are ready. **Waiting for the maintainer** to create the key (`docs/DEPLOY.md`, section 10) and pass trial 18 (`docs/TEST-MATRIX.md`). Agents must never run that script or read the folder `biogrid-signing-key`. Until the key exists, each APK may have a different signature. Tested with a throwaway key only: the two signing steps, run locally in eight cases. The script itself has only been parsed, not run.
 
 **Real state (2027-01-01, all in `main`):**
 - **Database:** `0001`–`0013` applied in production (`biogrid`) and in `biogrid-dev` (except `0005`, not needed there). `0014` applied in `biogrid-dev` and in production (confirmed by the maintainer on 2026-12-29). **`0015` applied in `biogrid-dev` (107 rows, all `PASS`, confirmed by the maintainer on 2026-12-29); pending in production. `0016` applied in `biogrid-dev` (116 rows, all `PASS`, confirmed by the maintainer on 2027-01-01); pending in production.**
@@ -19,7 +19,7 @@
 - **Extra fake users in `biogrid-dev`** (created by the maintainer): `kitchen2.dev`, `recycler2.dev`, `recycler3.dev` (`@example.invalid`).
 
 **Next steps (in order):**
-1. **Fixed signature for the APK** (see above).
+1. **Fixed signature for the APK** (see above): create the key, build, trial 18, accept `ADR-0009`, merge.
 2. **Maintainer: apply `0015` and `0016` in production** (`docs/DEPLOY.md`, section 9) before any Android app points to it. Today every app uses `biogrid-dev`.
 3. **Signed consent** of `GAP-021`: still to be written.
 4. **Trial on an iPhone** with the web app: installation, location, camera, and sound (iPhones do not vibrate).
@@ -42,7 +42,7 @@
 
 ---
 
-- **Last updated:** 2027-01-01
+- **Last updated:** 2027-01-02
 - **Current internal engineering phase:** **MVP (Dec 2026–Jan 2027)** — `ADR-0001` accepted (`us-west-2` Oregon); minimal PWA skeleton in `app/` pushed to `origin/main`; migrations `0001`–`0003` applied in Supabase (`2026-12-13`, `seed.sql` not loaded, open sign-up disabled); `0004_dispatch_functions.sql` and `0005_cron_jobs.sql` applied in Supabase without errors (`2026-12-14`, Postgres 17.12, 2 `pg_cron` jobs); `0006`–`0008` applied in `biogrid-dev` and production (`2026-12-15`); `0009`–`0011` applied in both (`2026-12-22`); `0012`–`0013` applied in both (`2026-12-23`); login, role routing, kitchen and recycler screens in `app/`; `ADR-0002` `Accepted` (2026-12-13); `ADR-0003` `Accepted` (2026-12-23).
 - **Competition status:** GSC **Phase 1 (IGNITE)** proposal submitted on **24 November 2026**. The team advanced to Phase 2 (BUILD, until 22 Feb 2027), as confirmed by the maintainer on 2026-12-28.
 
@@ -101,12 +101,13 @@
 ## Blockers & Open Decisions
 
 1. **Branch protection on GitHub:** Confirm `main` branch protection rules are enabled in repository settings before starting MVP PRs.
-2. **Open MVP design & ops items:** offers with the app closed (`GAP-025`, `ADR-0005` part 3), release signing, DOM environment for component tests (`@testing-library/react` is installed but needs `jsdom` or similar, not approved yet), exhausted-queue operational notification (`GAP-002`), contamination rejection flow (`GAP-003`), tests before each deployment (CI), a separate production address, and map tile provider.
+2. **Open MVP design & ops items:** offers with the app closed (`GAP-025`, `ADR-0005` part 3), whether recyclers get a release build instead of a debug one (`ADR-0009`), DOM environment for component tests (`@testing-library/react` is installed but needs `jsdom` or similar, not approved yet), exhausted-queue operational notification (`GAP-002`), contamination rejection flow (`GAP-003`), tests before each deployment (CI), a separate production address, and map tile provider.
 
 ---
 
 ## Recent Decisions
 
+- **2027-01-02:** Fixed APK signature (`ADR-0009`, `Proposed`, agent choices to confirm): signing after Gradle with `apksigner`; a random password kept next to the key in the backup; another artifact name when the key is missing.
 - **2026-12-29:** The maintainer accepted `ADR-0007` after the native design passed on a real phone. The immutability rule now covers `0001`–`0015`.
 - **2026-12-29:** The maintainer decided that sending in the background must be fully native, with a report token per shift (`ADR-0007`, `0015`). Agent choices to confirm: at most one stored location every 10 s; the service asks for the token itself, so it never passes through the web code; with no position it still asks whether the shift goes on.
 - **2026-12-29:** Background location (`ADR-0007`, `Proposed`, agent choices to confirm): `@capacitor-community/background-geolocation` plus a small native heartbeat; no background sharing without the notification; closing the app stops it; no `ACCESS_BACKGROUND_LOCATION`.
@@ -146,5 +147,5 @@
 
 ## Next Steps
 
-1. **MVP:** a fixed signature for the Android APK.
+1. **MVP:** create the signing key and pass trial 18 (maintainer).
 2. **MVP:** apply `0015` in production (maintainer).
