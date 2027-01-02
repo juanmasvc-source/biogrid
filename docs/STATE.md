@@ -2,21 +2,14 @@
 
 ## Resume here
 
-**Current task, before production (2027-01-02): contamination rejection at pickup (`GAP-003`, `ADR-0010`, `Proposed`).** Built on the branch `feat/contamination-rejection`, **not merged**; `0017` is **not applied anywhere**. Checked on a local PostgreSQL 17 (126 checks `PASS`, races between sessions, 24 sessions for 40 s) and with 295 app tests, typecheck, lint, and build. Not tried in a browser or on a phone. In this order:
-1. The maintainer applies `0017` in `biogrid-dev` and runs `run_all_checks.sql` (126 rows, all `PASS`).
-2. Trial 19 (`docs/TEST-MATRIX.md`, section 11) with the app of the branch against `biogrid-dev`.
-3. Accept `ADR-0010`, and only then merge. **Never merge before step 1:** `main` deploys by itself, and the new kitchen screen needs the columns of `0017`.
-4. Apply `0017` in production before any app points to it.
-
-Pending in `GAP-003`: photo, rejection at the plant, disputes.
-
-**After that (not started): the rest of production.** The production database (`biogrid`) now has `0001`–`0016`, but no app points to it and it sends no notifications. Pending, in this order, and not to be started without the maintainer:
-1. **Decide which database the production app points to**, web and Android, and at which address (a new ADR; `docs/DEPLOY.md`, section 6). Today every app uses `biogrid-dev`.
-2. **Decide between a release and a debug APK** for recyclers (`ADR-0009`).
-3. **Edge Function `offer-push` and its secrets in production** (`docs/DEPLOY.md`, section 9.7), with a separate Firebase project before real users.
+**Next: the rest of production (not started).** Contamination rejection at pickup is done and in `main` (see below). The production database (`biogrid`) has `0001`–`0016`, but no app points to it and it sends no notifications. Pending, in this order, and not to be started without the maintainer:
+1. **Apply `0017` in production**, before any app points to it: the kitchen screen reads its columns. Do not run the checks or the seed there.
+2. **Decide which database the production app points to**, web and Android, and at which address (a new ADR; `docs/DEPLOY.md`, section 6). Today every app uses `biogrid-dev`.
+3. **Decide between a release and a debug APK** for recyclers (`ADR-0009`).
+4. **Edge Function `offer-push` and its secrets in production** (`docs/DEPLOY.md`, section 9.7), with a separate Firebase project before real users.
 
 **Real state (2027-01-02, all in `main`):**
-- **Database:** `0001`–`0016` applied in production (`biogrid`, PostgreSQL 17.12) and in `biogrid-dev` (except `0005`, not needed there). In `biogrid-dev`, all 116 checks are `PASS` (confirmed by the maintainer on 2027-01-01). In production (confirmed by the maintainer on 2027-01-02), `0015` was already applied (its table and 2 functions, seen with a read-only query) and `0016` was applied that day with "Success". **The checks and the seed were not run in production.**
+- **Database:** `0001`–`0016` applied in production (`biogrid`, PostgreSQL 17.12) and in `biogrid-dev` (except `0005`, not needed there). **`0017` is applied only in `biogrid-dev`; pending in production.** In `biogrid-dev`, all 126 checks are `PASS` (confirmed by the maintainer on 2027-01-02). In production (confirmed by the maintainer on 2027-01-02), `0015` was already applied (its table and 2 functions, seen with a read-only query) and `0016` was applied that day with "Success". **The checks and the seed were not run in production.**
 - **App:** login, kitchen, recycler (with QR collection) and plant screens, with the dispatch rules of `ADR-0003` (`Accepted`). **Deployed on Cloudflare Workers against `biogrid-dev`** (`ADR-0004`, `docs/DEPLOY.md`); every push to `main` deploys.
 - **Confirmed by the maintainer in `biogrid-dev`:** two kitchens at once (one offer and the waiting notice), "No puedo recoger", overdue pickup, ending the shift and signing out with an accepted pickup (keep, release, cancel), cancelling with an open offer, and closing the tab. Also QR collection with the typed code and the plant screen.
 - **Confirmed by the maintainer on a real Android phone (2026-12-28, app installed as a PWA):** GPS location, offer arrival, QR scan with the camera, and "Recogida" on the kitchen screen. The first alert sounded, but it was unpleasant and seemed like two offers, and the vibration was barely felt.
@@ -25,13 +18,14 @@ Pending in `GAP-003`: photo, rejection at the plant, disputes.
 - **Android part 2 (`ADR-0007`, `Accepted`): done.** While on shift, our own foreground service sends the location every 30 s with native HTTP and a token per shift (`0015`). Passed on a real phone (maintainer, 2026-12-29): a phone locked for 10 minutes (21 of 21 uploads), minimized for more than an hour, turning the shift off, closing from recents, airplane mode, GPS off, another device, signing out, and an offer received while minimized. Not reported: denied notifications, a shift ended by hand from the SQL editor, and battery use. The temporary diagnostic was removed; the APK without it has not been tried on a phone.
 - **Android part 3 (`ADR-0008`, `Accepted`): done.** Push notifications of offers with FCM, and 60-second offers. Set up in `biogrid-dev`. Passed on a real phone (maintainer, 2027-01-01, a POCO with Android 14): trials 15, 16, and 17 (`docs/TEST-MATRIX.md`, section 10). Not proven: the change of sound channel in an update, and an offer without the full-screen permission. Known limit: after closing the app from recents, offers arrive for about 3 minutes only, because the location stops (`ADR-0007`).
 - **Fixed APK signature (`ADR-0009`, `Accepted`): done.** The workflow signs with a key kept in Actions secrets and checks it against a public fingerprint. The maintainer created the key and has a backup outside the repository. A second build installed over the first on a real phone (trial 18, 2027-01-02). Agents must never run `scripts/new-android-signing-key.ps1` or read the folder `biogrid-signing-key`. The APK is still a debug build.
+- **Contamination rejection at pickup (`GAP-003`, `ADR-0010`, `Accepted`): done.** Reason and optional detail, no batch, and a new confirmation by the kitchen (`0017`). Trial 19 passed on a phone (APK of the branch) and on the web (maintainer, 2027-01-02). Pending in `GAP-003`: photo, rejection at the plant, disputes, and how long notes are kept.
 - **Shift lifecycle (`ADR-0006`, `Accepted`):** the app changes and `0014` are merged into `main`.
 - **Separate review (reported by the maintainer):** on a local copy with PostgreSQL 16 and PostGIS, the 86 checks and 182,000 actions with 24 sessions passed without deadlocks or invalid states.
 - **Not tested yet:** the shift fix on any device, and anything on an iPhone.
 - **Extra fake users in `biogrid-dev`** (created by the maintainer): `kitchen2.dev`, `recycler2.dev`, `recycler3.dev` (`@example.invalid`).
 
 **Next steps (in order):**
-1. **Contamination rejection**, then **the rest of production** (see above).
+1. **The rest of production** (see above), starting with `0017`.
 2. **Signed consent** of `GAP-021`: still to be written.
 3. **Trial on an iPhone** with the web app: installation, location, camera, and sound (iPhones do not vibrate).
 4. Team-dependent critical-path items in `docs/GAPS.md` (user interviews, lab outreach, regulatory consultation).
@@ -49,7 +43,7 @@ Pending in `GAP-003`: photo, rejection at the plant, disputes.
 - Read only `AGENTS.md` and `docs/STATE.md`.
 - Do not ask context questions already answered in the repo.
 - Work on one branch per task.
-- Never edit applied migrations (`0001`–`0016`); changes go in a new migration.
+- Never edit applied migrations (`0001`–`0017`); changes go in a new migration.
 
 ---
 
@@ -101,12 +95,13 @@ Pending in `GAP-003`: photo, rejection at the plant, disputes.
 - **MVP — First Deployment & Android Trial (2026-12-28):** Confirmed by the maintainer; results in "Resume here".
 - **MVP — Offer Alert Redesign (2026-12-28):** One repeating chime with a long vibration that stops at the tap, on expiry, when the offer disappears, with the shift, on sign-out, and when the screen closes (`recycler/offerAlert.ts`). An "Activar sonido y vibración" button (`recycler/AlertUnlock.tsx`) appears on shift while sound or vibration is blocked. 26 new tests (169 in total). No migration needed.
 - **MVP — Android Part 2, Background Location (2026-12-29):** Native foreground service and a report token per shift (`0015`, `ADR-0007` `Accepted`), after a first design that depended on JavaScript failed on a real phone. Results in "Resume here".
+- **MVP — Contamination Rejection at Pickup (2027-01-02):** `0017`, `ADR-0010`, 10 new SQL checks and 18 new app tests. Results in "Resume here".
 
 ---
 
 ## In Progress
 
-- Contamination rejection at pickup, on `feat/contamination-rejection` (see "Resume here"). Next: the rest of production.
+- Nothing in progress. Next: the rest of production (see "Resume here").
 
 ---
 
@@ -119,7 +114,8 @@ Pending in `GAP-003`: photo, rejection at the plant, disputes.
 
 ## Recent Decisions
 
-- **2027-01-02:** The maintainer put contamination rejection at pickup (`GAP-003`) before production: reason from a short list, optional note, no batch, new confirmation by the kitchen; no photo and no plant rejection for now. Agent choices to confirm (`ADR-0010`): four reasons (plastic, glass, metal, other), note of 140 characters, allowed off shift but not after the deadline, the fill level stays, and no other recycler is sent.
+- **2027-01-02:** The maintainer accepted `ADR-0010` after trial 19, and asked to merge it. `0017` is applied in `biogrid-dev` and pending in production. The immutability rule now covers `0001`–`0017`.
+- **2027-01-02:** The maintainer put contamination rejection at pickup (`GAP-003`) before production: reason from a short list, optional note, no batch, new confirmation by the kitchen; no photo and no plant rejection for now. Agent choices, accepted with `ADR-0010`: four reasons (plastic, glass, metal, other), note of 140 characters, allowed off shift but not after the deadline, the fill level stays, and no other recycler is sent.
 - **2027-01-02:** `0016` applied in production by the maintainer, who also found `0015` already applied there. Checks and seed are not run in production. Left for later: `offer-push` and its secrets there, the database of the production app, and a release or debug APK.
 - **2027-01-02:** Fixed APK signature (`ADR-0009`, `Accepted` by the maintainer after trial 18): signing after Gradle with `apksigner`; a random password kept next to the key in the backup; another artifact name when the key is missing.
 - **2026-12-29:** The maintainer accepted `ADR-0007` after the native design passed on a real phone. The immutability rule now covers `0001`–`0015`.

@@ -20,7 +20,7 @@ Covers dispatch, collection, and weighing with migrations `0012` and `0013` (`AD
 | Mark | Meaning | Status |
 | --- | --- | --- |
 | `V:file` | Automated test in `app/src/**/file.test.ts(x)` | **Run, passes** |
-| `S:id` | Check in `supabase/tests/run_all_checks.sql` | **Run in `biogrid-dev`, all `PASS`** (116 rows with `0016`). The 10 rows of `0017` have run only on a local copy (section 11) |
+| `S:id` | Check in `supabase/tests/run_all_checks.sql` | **Run in `biogrid-dev`, all `PASS`** (126 rows with `0017`, confirmed by the maintainer on 2027-01-02) |
 | `J:File` | Unit test of the native requests (`app/android/app/src/test/`), without a phone | **Run by the APK workflow, passes** |
 | `C` | Code review only | Read, not run |
 | `M:n` | Manual trial in section 6 | See the result of each trial |
@@ -287,7 +287,7 @@ Written before the code, on 2027-01-01. It states what should happen; "Verified 
 
 ## 11. Contamination rejection at pickup (`0017`, `ADR-0010`)
 
-`S:` checks here ran on a local PostgreSQL 17 with PostGIS and imitations of Supabase Auth, Vault, and `pg_net` (2027-01-02: 126 rows, all `PASS`). **`0017` is not applied in `biogrid-dev`.** `L` is a local test with several real sessions, described below.
+`S:` checks here ran first on a local PostgreSQL 17 with PostGIS and imitations of Supabase Auth, Vault, and `pg_net` (2027-01-02: 126 rows, all `PASS`). The maintainer then applied `0017` in `biogrid-dev`, where the 126 rows are `PASS` too (2027-01-02). **It is not applied in production.** `L` is a local test with several real sessions, described below.
 
 | # | Scenario | Expected | Verified by |
 | --- | --- | --- | --- |
@@ -310,4 +310,4 @@ Written before the code, on 2027-01-01. It states what should happen; "Verified 
 
 **Local concurrency test (`L`, 2027-01-02).** Two sessions, the first one holding its transaction open for 1.5 s: rejection against request, QR, another rejection, and release; QR against rejection and request. With the earlier `bin_ready_for_request()` of `0006`, the first case did create a request for an unconfirmed bin; with `0017` it is refused. Then 24 sessions for 40 s over 8 bins and 6 recyclers (48,743 actions: confirm, ask, cancel, accept, decline, reject, release, QR, sweep, and deadlines): no deadlock, no rejected request with a batch, no collected request without one, no recycler with two pickups, and no request for an unconfirmed bin.
 
-**Trial 19, in `biogrid-dev`** (**not done**; needs `0017` there): (a) accept a pickup, reject it with "Vidrio" and a detail, and check the message on the kitchen screen; (b) the button to ask is disabled until the bin is confirmed again, and then the request works; (c) "Volver" in both steps leaves the pickup as it was; (d) on a phone, the form is readable and the keyboard does not hide "Continuar".
+**Trial 19, in `biogrid-dev`** (**passed**: maintainer, 2027-01-02, on a phone with the APK of the branch and on the web): (a) accept a pickup, reject it with "Vidrio" and a detail, and check the message on the kitchen screen; (b) the button to ask is disabled until the bin is confirmed again, and then the request works; (c) "Volver" in both steps leaves the pickup as it was; (d) on a phone, the form is readable and the keyboard does not hide "Continuar".
