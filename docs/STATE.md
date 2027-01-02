@@ -2,21 +2,15 @@
 
 ## Resume here
 
-**Current task, before production (2027-01-02): unattended pickups (`GAP-002`, `ADR-0011`, `Proposed`).** Built on the branch `feat/unattended-pickups`, **not merged**; `0018` is **not applied anywhere**. Checked on a local PostgreSQL 17 (136 checks `PASS`, races between sessions, 24 sessions for 30 s) and with 306 app tests, typecheck, lint, and build. Not tried in a browser or on a phone. In this order:
-1. The maintainer applies `0018` in `biogrid-dev` and runs `run_all_checks.sql` (136 rows, all `PASS`).
-2. Trial 20 (`docs/TEST-MATRIX.md`, section 12) with the app of the branch against `biogrid-dev`.
-3. Accept `ADR-0011`, and only then merge. **Never merge before step 1:** `main` deploys by itself.
-4. Apply `0018` in production before any app points to it.
+**Next step (maintainer): apply `0018_unattended_pickups.sql` in production (`biogrid`)**, without the checks or the seed. It must be there before any app points to that database. Then the next task is the maintainer's choice.
 
-Pending in `GAP-002`: notifying the team, retry rules, and a maximum time for a full bin.
-
-**After that: the rest of production (not started).** The production database (`biogrid`) has `0001`–`0017`, but no app points to it and it sends no notifications. Pending, in this order, and not to be started without the maintainer:
+**The rest of production (not started).** The production database (`biogrid`) has `0001`–`0017` (`0018` pending), but no app points to it and it sends no notifications. Pending, in this order, and not to be started without the maintainer:
 1. **Decide which database the production app points to**, web and Android, and at which address (a new ADR; `docs/DEPLOY.md`, section 6). Today every app uses `biogrid-dev`.
 2. **Decide between a release and a debug APK** for recyclers (`ADR-0009`).
 3. **Edge Function `offer-push` and its secrets in production** (`docs/DEPLOY.md`, section 9.7), with a separate Firebase project before real users.
 
 **Real state (2027-01-02, all in `main`):**
-- **Database:** `0001`–`0017` applied in production (`biogrid`, PostgreSQL 17.12) and in `biogrid-dev` (except `0005`, not needed there). In `biogrid-dev`, all 126 checks are `PASS` (confirmed by the maintainer on 2027-01-02). In production (confirmed by the maintainer on 2027-01-02), `0015` was already applied (its table and 2 functions, seen with a read-only query) and `0016` and `0017` were applied that day with "Success". **The checks and the seed were not run in production.**
+- **Database:** `0001`–`0017` applied in production (`biogrid`, PostgreSQL 17.12) and in `biogrid-dev` (except `0005`, not needed there). **`0018` is applied in `biogrid-dev` and pending in production.** In `biogrid-dev`, all 136 checks are `PASS` (confirmed by the maintainer on 2027-01-02). In production (confirmed by the maintainer on 2027-01-02), `0015` was already applied (its table and 2 functions, seen with a read-only query) and `0016` and `0017` were applied that day with "Success". **The checks and the seed were not run in production.**
 - **App:** login, kitchen, recycler (with QR collection) and plant screens, with the dispatch rules of `ADR-0003` (`Accepted`). **Deployed on Cloudflare Workers against `biogrid-dev`** (`ADR-0004`, `docs/DEPLOY.md`); every push to `main` deploys.
 - **Confirmed by the maintainer in `biogrid-dev`:** two kitchens at once (one offer and the waiting notice), "No puedo recoger", overdue pickup, ending the shift and signing out with an accepted pickup (keep, release, cancel), cancelling with an open offer, and closing the tab. Also QR collection with the typed code and the plant screen.
 - **Confirmed by the maintainer on a real Android phone (2026-12-28, app installed as a PWA):** GPS location, offer arrival, QR scan with the camera, and "Recogida" on the kitchen screen. The first alert sounded, but it was unpleasant and seemed like two offers, and the vibration was barely felt.
@@ -26,13 +20,14 @@ Pending in `GAP-002`: notifying the team, retry rules, and a maximum time for a 
 - **Android part 3 (`ADR-0008`, `Accepted`): done.** Push notifications of offers with FCM, and 60-second offers. Set up in `biogrid-dev`. Passed on a real phone (maintainer, 2027-01-01, a POCO with Android 14): trials 15, 16, and 17 (`docs/TEST-MATRIX.md`, section 10). Not proven: the change of sound channel in an update, and an offer without the full-screen permission. Known limit: after closing the app from recents, offers arrive for about 3 minutes only, because the location stops (`ADR-0007`).
 - **Fixed APK signature (`ADR-0009`, `Accepted`): done.** The workflow signs with a key kept in Actions secrets and checks it against a public fingerprint. The maintainer created the key and has a backup outside the repository. A second build installed over the first on a real phone (trial 18, 2027-01-02). Agents must never run `scripts/new-android-signing-key.ps1` or read the folder `biogrid-signing-key`. The APK is still a debug build.
 - **Contamination rejection at pickup (`GAP-003`, `ADR-0010`, `Accepted`): done.** Reason and optional detail, no batch, and a new confirmation by the kitchen (`0017`). Trial 19 passed on a phone (APK of the branch) and on the web (maintainer, 2027-01-02). Pending in `GAP-003`: photo, rejection at the plant, disputes, and how long notes are kept.
+- **Unattended pickups (`GAP-002`, `ADR-0011`, `Accepted`): done.** The kitchen is told and can ask again, and the plant screen lists the case (`0018`). Trial 20 passed on a phone with the APK of the branch (maintainer, 2027-01-02). Pending in `GAP-002`: notifying the team, retry rules, and a maximum time for a full bin.
 - **Shift lifecycle (`ADR-0006`, `Accepted`):** the app changes and `0014` are merged into `main`.
 - **Separate review (reported by the maintainer):** on a local copy with PostgreSQL 16 and PostGIS, the 86 checks and 182,000 actions with 24 sessions passed without deadlocks or invalid states.
 - **Not tested yet:** the shift fix on any device, and anything on an iPhone.
 - **Extra fake users in `biogrid-dev`** (created by the maintainer): `kitchen2.dev`, `recycler2.dev`, `recycler3.dev` (`@example.invalid`).
 
 **Next steps (in order):**
-1. **Unattended pickups**, then **the rest of production** (see above).
+1. **`0018` in production**, then **the rest of production** (see above).
 2. **Signed consent** of `GAP-021`: still to be written.
 3. **Trial on an iPhone** with the web app: installation, location, camera, and sound (iPhones do not vibrate).
 4. Team-dependent critical-path items in `docs/GAPS.md` (user interviews, lab outreach, regulatory consultation).
@@ -50,7 +45,7 @@ Pending in `GAP-002`: notifying the team, retry rules, and a maximum time for a 
 - Read only `AGENTS.md` and `docs/STATE.md`.
 - Do not ask context questions already answered in the repo.
 - Work on one branch per task.
-- Never edit applied migrations (`0001`–`0017`); changes go in a new migration.
+- Never edit applied migrations (`0001`–`0018`); changes go in a new migration.
 
 ---
 
@@ -103,12 +98,13 @@ Pending in `GAP-002`: notifying the team, retry rules, and a maximum time for a 
 - **MVP — Offer Alert Redesign (2026-12-28):** One repeating chime with a long vibration that stops at the tap, on expiry, when the offer disappears, with the shift, on sign-out, and when the screen closes (`recycler/offerAlert.ts`). An "Activar sonido y vibración" button (`recycler/AlertUnlock.tsx`) appears on shift while sound or vibration is blocked. 26 new tests (169 in total). No migration needed.
 - **MVP — Android Part 2, Background Location (2026-12-29):** Native foreground service and a report token per shift (`0015`, `ADR-0007` `Accepted`), after a first design that depended on JavaScript failed on a real phone. Results in "Resume here".
 - **MVP — Contamination Rejection at Pickup (2027-01-02):** `0017`, `ADR-0010`, 10 new SQL checks and 18 new app tests. Results in "Resume here".
+- **MVP — Unattended Pickups (2027-01-02):** `0018`, `ADR-0011`, 10 new SQL checks and 11 new app tests. Results in "Resume here".
 
 ---
 
 ## In Progress
 
-- Unattended pickups, on `feat/unattended-pickups` (see "Resume here"). Next: the rest of production.
+- Nothing in code. Waiting for `0018` in production (see "Resume here").
 
 ---
 
@@ -121,7 +117,8 @@ Pending in `GAP-002`: notifying the team, retry rules, and a maximum time for a 
 
 ## Recent Decisions
 
-- **2027-01-02:** The maintainer decided how unattended pickups work (`GAP-002`): a clear message and a button to ask again for the kitchen, a list on the plant screen fed by a function for the plant role only, no automatic retries, and no notifications to the team for now. Agent choices to confirm (`ADR-0011`): a bin marked "Vacío" also leaves the list; attempts are the kitchen's consecutive requests, not the recyclers asked; the time shown is that of the last request; the plant screen also runs the sweep.
+- **2027-01-02:** The maintainer accepted `ADR-0011` after trial 20, and asked to merge it. `0018` is applied in `biogrid-dev` and pending in production. The immutability rule now covers `0001`–`0018`.
+- **2027-01-02:** The maintainer decided how unattended pickups work (`GAP-002`): a clear message and a button to ask again for the kitchen, a list on the plant screen fed by a function for the plant role only, no automatic retries, and no notifications to the team for now. Agent choices, accepted with `ADR-0011`: a bin marked "Vacío" also leaves the list; attempts are the kitchen's consecutive requests, not the recyclers asked; the time shown is that of the last request; the plant screen also runs the sweep.
 - **2027-01-02:** The maintainer accepted `ADR-0010` after trial 19, and asked to merge it. `0017` is applied in `biogrid-dev` and, later that day, in production. The immutability rule now covers `0001`–`0017`.
 - **2027-01-02:** The maintainer put contamination rejection at pickup (`GAP-003`) before production: reason from a short list, optional note, no batch, new confirmation by the kitchen; no photo and no plant rejection for now. Agent choices, accepted with `ADR-0010`: four reasons (plastic, glass, metal, other), note of 140 characters, allowed off shift but not after the deadline, the fill level stays, and no other recycler is sent.
 - **2027-01-02:** `0016` applied in production by the maintainer, who also found `0015` already applied there. Checks and seed are not run in production. Left for later: `offer-push` and its secrets there, the database of the production app, and a release or debug APK.

@@ -209,7 +209,7 @@ Contamination rejection at pickup. No policy changes, and `anon` gets nothing ne
 
 Checks: `C01`–`C08`, `G15`, `G16`.
 
-## 10. Changes in `0018` (`ADR-0011`, `Proposed`; **not applied anywhere**)
+## 10. Changes in `0018` (`ADR-0011`; applied in `biogrid-dev` on 2027-01-02, **pending in production**)
 
 Unattended pickups for the plant screen. No table, grant, or policy changes, and `anon` gets nothing new.
 

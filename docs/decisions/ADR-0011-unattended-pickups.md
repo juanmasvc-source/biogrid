@@ -1,6 +1,6 @@
 # ADR-0011: Unattended Pickups
 
-- **Status:** Proposed
+- **Status:** Accepted (by the maintainer on 2027-01-02, after trial 20)
 - **Date:** 2027-01-02
 - **Extends:** [ADR-0003](ADR-0003-dispatch-queue-and-pickup-deadline.md) (what happens after a request expires)
 
@@ -22,7 +22,7 @@ An expired **offer** is not an expired request. Cancelled and rejected requests 
 
 ## Decision
 
-Made by the maintainer: items 1, 2, 3, and 6. The rest are agent choices to confirm.
+Made by the maintainer: items 1, 2, 3, and 6. The rest are agent choices, accepted with this ADR.
 
 1. **Kitchen:** "Nadie pudo recoger el pedido de las HH:MM. El equipo puede verlo. Puedes volver a pedir." and the button "Volver a pedir", with the usual conditions (80-90 % and confirmed clean), which the server checks. The time tells a new failed attempt from the one before.
 2. **Plant screen:** "Recogidas sin atender", with the kitchen's name, the bin, the time of the last request, and the attempts; oldest first.
@@ -47,4 +47,4 @@ Made by the maintainer: items 1, 2, 3, and 6. The rest are agent choices to conf
 - A case stays until the kitchen asks again or marks "Vacío".
 - If a kitchen marks "Vacío" from one device within milliseconds of asking from another, the case can stay listed until the next request or "Vacío".
 - **Pending (`GAP-002`):** notifying the team, retry rules, a maximum time for a full bin, and measured waiting times.
-- **Checked on a local PostgreSQL 17 with PostGIS and imitations of Supabase Auth, Vault, and `pg_net`:** 136 checks `PASS`, races between sessions, and 24 sessions for 30 seconds (`docs/TEST-MATRIX.md`, section 12). Not applied in `biogrid-dev`, and not tried in a browser or on a phone.
+- **Checked on a local PostgreSQL 17 with PostGIS and imitations of Supabase Auth, Vault, and `pg_net`:** 136 checks `PASS`, races between sessions, and 24 sessions for 30 seconds (`docs/TEST-MATRIX.md`, section 12). Then confirmed by the maintainer in `biogrid-dev` (2027-01-02): `0018` applied, 136 checks `PASS`, and trial 20 passed on a phone with the APK of the branch. `0018` is pending in production.

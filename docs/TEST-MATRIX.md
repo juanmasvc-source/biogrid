@@ -20,7 +20,7 @@ Covers dispatch, collection, and weighing with migrations `0012` and `0013` (`AD
 | Mark | Meaning | Status |
 | --- | --- | --- |
 | `V:file` | Automated test in `app/src/**/file.test.ts(x)` | **Run, passes** |
-| `S:id` | Check in `supabase/tests/run_all_checks.sql` | **Run in `biogrid-dev`, all `PASS`** (126 rows with `0017`, confirmed by the maintainer on 2027-01-02). The 10 rows of `0018` have run only on a local copy (section 12) |
+| `S:id` | Check in `supabase/tests/run_all_checks.sql` | **Run in `biogrid-dev`, all `PASS`** (136 rows with `0018`, confirmed by the maintainer on 2027-01-02) |
 | `J:File` | Unit test of the native requests (`app/android/app/src/test/`), without a phone | **Run by the APK workflow, passes** |
 | `C` | Code review only | Read, not run |
 | `M:n` | Manual trial in section 6 | See the result of each trial |
@@ -314,7 +314,7 @@ Written before the code, on 2027-01-01. It states what should happen; "Verified 
 
 ## 12. Unattended pickups (`0018`, `ADR-0011`)
 
-`S:` checks here ran on a local PostgreSQL 17 with PostGIS and imitations of Supabase Auth, Vault, and `pg_net` (2027-01-02: 136 rows, all `PASS`). **`0018` is not applied in `biogrid-dev`.** `L` is a local test with several real sessions, described below. "Listed" means on the plant screen.
+`S:` checks here ran in `biogrid-dev` (maintainer, 2027-01-02: 136 rows, all `PASS`) and before that on a local PostgreSQL 17 with PostGIS and imitations of Supabase Auth, Vault, and `pg_net`. `0018` is pending in production. `L` is a local test with several real sessions, described below. "Listed" means on the plant screen.
 
 | # | Scenario | Expected | Verified by |
 | --- | --- | --- | --- |
@@ -335,8 +335,8 @@ Written before the code, on 2027-01-01. It states what should happen; "Verified 
 | X15 | The list cannot load | Its own message, never "No hay recogidas"; weighing still works | `V:unattended` `C` |
 | X16 | Kitchen and recyclers close the app during a search | The plant screen runs the sweep, so the case is closed and listed | `C` |
 | X17 | "Vacío" and a request within milliseconds, from two devices | The case can stay listed until the next request or "Vacío". Known limit | `L` |
-| X18 | New app version without `0018` in the database | The list shows an error and the kitchen text is not true. Apply `0018` before merging | `C` |
+| X18 | New app version without `0018` in the database | The list shows an error and the kitchen text is not true. Apply `0018` in a database before an app that uses it | `C` |
 
 **Local concurrency test (`L`, 2027-01-02).** With two sessions: two requests where the older transaction waits for the newer one, a last decline while the plant reads, two sweeps with a new request, and a new request while the plant reads. The plant saw each change only after its commit. Then 24 sessions for 30 s over 8 bins and 6 recyclers (44,683 transactions, no failures or deadlocks), with 3,448 readings of the list, 415 of them not empty: none listed a bin with an active request. Each reading was compared with the order of the event log in the same snapshot; 7 readings differed, all of one case, which is X17.
 
-**Trial 20, in `biogrid-dev`** (**not done**; needs `0018` there): (a) with no recycler on shift, ask for a pickup: the kitchen reads the message, and within 15 seconds the plant lists it with 1 attempt; (b) "Volver a pedir": 2 attempts; (c) turn a shift on and ask again: it leaves the list, and it does not come back after the QR collection; (d) repeat (a) and mark "Vacío": it leaves the list; (e) on a phone, both screens are readable.
+**Trial 20, in `biogrid-dev`** (**passed**: maintainer, 2027-01-02, on a phone with the APK of the branch): (a) with no recycler on shift, ask for a pickup: the kitchen reads the message, and within 15 seconds the plant lists it with 1 attempt; (b) "Volver a pedir": 2 attempts; (c) turn a shift on and ask again: it leaves the list, and it does not come back after the QR collection; (d) repeat (a) and mark "Vacío": it leaves the list; (e) on a phone, both screens are readable.
