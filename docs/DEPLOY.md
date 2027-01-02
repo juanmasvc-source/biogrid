@@ -107,6 +107,8 @@ While on shift, the phone's real position is stored in `biogrid-dev`. Tell the p
 
 The Android app ([ADR-0005](decisions/ADR-0005-native-android-app-capacitor.md)) is compiled by the **Android test APK** workflow (`.github/workflows/android-apk.yml`). It does not affect the Cloudflare deployment. The first APK was compiled on 2026-12-28 and tried on a phone the same day (`docs/TEST-MATRIX.md`, section 6, trial 10).
 
+It also needs the Actions **secret** `GOOGLE_SERVICES_JSON` (section 9.5).
+
 **Once** (done on 2026-12-28): in GitHub, open **Settings > Secrets and variables > Actions > Variables** and add these two *repository variables*, with the values of `biogrid-dev`:
 
 | Name | Value |
@@ -126,9 +128,96 @@ Without them the workflow fails and names what is missing. It also refuses a sec
 
 **Database:** the version with the native location service needs `0015` in the database it points to; without it, no location is sent. It is applied in `biogrid-dev` (2026-12-29) and **pending in production**.
 
-The app does not update itself. It uses the phone's real GPS, so a fake bin must be near the phone (section 4). Trials: `docs/TEST-MATRIX.md`, section 6, trials 10 and 12.
+The app does not update itself. It uses the phone's real GPS, so a fake bin must be near the phone (section 4). Trials: `docs/TEST-MATRIX.md`, section 6, trials 10 and 12, and section 10.
 
-## 9. Sources (Cloudflare documentation, read on 2026-12-23; Capacitor documentation, [capacitorjs.com/docs](https://capacitorjs.com/docs/getting-started), read on 2026-12-28)
+## 9. Notifications of offers (Firebase and Supabase)
+
+What the maintainer does by hand ([ADR-0008](decisions/ADR-0008-offer-push-notifications.md)). Do it in **`biogrid-dev`** first. The steps follow the documentation read on 2027-01-01, not the dashboards, where names may differ slightly.
+
+**Two values are secret: the service account file and the shared secret.** Type or paste them only in the dashboards named here. Never in a chat (also not with an AI assistant), an issue, a commit, or the SQL Editor, which keeps a history.
+
+### 9.1 Firebase: an account that can only send messages
+
+1. In the [Firebase console](https://console.firebase.google.com/), open the project, then **Project settings > Cloud Messaging**. *Firebase Cloud Messaging API (V1)* must say **Enabled**; if not, enable it from its menu.
+2. Open the same project in the [Google Cloud console](https://console.cloud.google.com/), then **IAM & Admin > Service Accounts > Create service account**. Name: `offer-push`.
+3. Give it one role: **Firebase Cloud Messaging API Admin**. Do not use the account under *Project settings > Service accounts* in Firebase: it can manage the whole project.
+4. Open the new account, then **Keys > Add key > Create new key > JSON**. A file is downloaded. Keep it outside the repository folder; step 9.4 deletes it.
+
+### 9.2 Supabase: database and function
+
+1. **SQL Editor:** run `supabase/migrations/0016_offer_push.sql` in full, then `supabase/tests/run_all_checks.sql`. Expect **116 rows, all `PASS`**. Stop here if any fails.
+2. **Edge Functions > Deploy a new function > Via Editor.** Name it exactly `offer-push`. Replace the sample code with the whole file `supabase/functions/offer-push/index.ts` and deploy.
+3. In the function's settings, turn **Verify JWT off** and save. The database has no login session, so the function checks the shared secret instead. **Check this switch again after every new deployment.**
+
+### 9.3 Supabase: the secrets
+
+1. Create the shared secret on your computer. In PowerShell 7, this copies it without showing it:
+
+   ```powershell
+   [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)) | Set-Clipboard
+   ```
+
+2. **Edge Functions > Secrets**, add:
+
+   | Name | Value |
+   | --- | --- |
+   | `PUSH_SHARED_SECRET` | The shared secret (paste) |
+   | `FCM_SERVICE_ACCOUNT` | The whole content of the JSON file, from `{` to `}` |
+
+3. **Integrations > Vault > Add new secret**, twice (enable Vault first if asked):
+
+   | Name | Value |
+   | --- | --- |
+   | `offer_push_secret` | The **same** shared secret, without spaces or line breaks |
+   | `offer_push_url` | The function's address, shown on its page: `https://<project>.supabase.co/functions/v1/offer-push` |
+
+If you copy something else in between and lose the shared secret, create a new one and set it in both places.
+
+### 9.4 Clean up
+
+Delete the JSON file, also from the recycle bin, and copy any other text to empty the clipboard. If the file is ever lost or shared, delete that key in Google Cloud (**Keys**) and create another.
+
+### 9.5 The APK
+
+1. The Actions secret `GOOGLE_SERVICES_JSON` holds the content of `google-services.json` (done on 2027-01-01). The workflow writes the file, checks that it is for `com.gridmakers.biogrid`, and fails if it is missing or if it is the service account by mistake.
+2. Build and install as in section 8.
+
+The values of `google-services.json` are inside every APK, by design, and the test APK is public. They do not allow sending messages. Recommended: in Google Cloud, **APIs & Services > Credentials**, limit that Android API key to *Firebase Installations API* and *FCM Registration API*.
+
+### 9.6 Check it
+
+1. Turn the shift on. The screen must say "Te avisaremos de las ofertas también con la app minimizada o el teléfono bloqueado".
+2. Minimize the app and request a pickup from the kitchen, with a bin near the phone (section 4). Then follow trial 15 in `docs/TEST-MATRIX.md`, section 10.
+
+If nothing rings, look at the answers that the database got (they hold no secrets):
+
+```sql
+SELECT created, status_code, content, error_msg
+FROM net._http_response ORDER BY id DESC LIMIT 5;
+```
+
+| What you see | Meaning |
+| --- | --- |
+| No rows | No phone registered, or a Vault secret is missing, misspelled, or not `https://` |
+| `401` with `unauthorized` | The two copies of the shared secret differ |
+| `401` with anything else | *Verify JWT* is still on |
+| `404` | Wrong `offer_push_url` |
+| `500` `not_configured` | A secret of the function is missing, or the JSON is not complete |
+| `502` `database` | The function cannot use the database; see its logs |
+| `200` with `"failed":1` | Firebase refused it; the function's logs give the code. `403`: role or API of step 9.1 |
+| `200` with `"rejected":1` | That phone was no longer registered and was deleted. Open the app again |
+| `200` with all at 0 | The offer was for a session that does not hold the shift |
+| `200` with `"sent":1` | Firebase took it: look at the phone's settings (notifications, silent mode, battery) |
+
+Do not read `net.http_request_queue`: it holds the shared secret.
+
+**To stop all notifications at once,** delete `offer_push_url` in Vault. Dispatch goes on as before. **To change the shared secret,** set the new one in both places; meanwhile offers only ring in the open app.
+
+**Production:** repeat 9.2 and 9.3 there, after `0015`, with a new shared secret. Use a separate Firebase project (to decide before real users).
+
+## 10. Sources (Cloudflare documentation, read on 2026-12-23; Capacitor documentation, [capacitorjs.com/docs](https://capacitorjs.com/docs/getting-started), read on 2026-12-28)
 
 - [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/), [configuration](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/), [build image](https://developers.cloudflare.com/workers/ci-cd/builds/build-image/), [branches](https://developers.cloudflare.com/workers/ci-cd/builds/build-branches/), [watch paths](https://developers.cloudflare.com/workers/ci-cd/builds/build-watch-paths/), [limits](https://developers.cloudflare.com/workers/ci-cd/builds/limits-and-pricing/)
 - [Single-page applications](https://developers.cloudflare.com/workers/static-assets/routing/single-page-application/), [headers](https://developers.cloudflare.com/workers/static-assets/headers/), [billing](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/)
+- Supabase (read on 2027-01-01): [functions from the dashboard](https://supabase.com/docs/guides/functions/quickstart-dashboard), [function secrets](https://supabase.com/docs/guides/functions/secrets), [Vault](https://supabase.com/docs/guides/database/vault), [pg_net](https://supabase.com/docs/guides/database/extensions/pg_net)
+- Firebase (read on 2027-01-01): [registrations and installation IDs](https://firebase.google.com/docs/cloud-messaging/manage-tokens), [message priority](https://firebase.google.com/docs/cloud-messaging/android-message-priority), [HTTP v1 messages](https://firebase.google.com/docs/reference/fcm/rest/v1/projects.messages), [error codes](https://firebase.google.com/docs/reference/fcm/rest/v1/ErrorCode)

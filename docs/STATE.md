@@ -2,6 +2,11 @@
 
 ## Resume here
 
+**Waiting for the maintainer (2027-01-01, branch `feat/offer-push`, pushed, NOT merged):** push notifications of offers (`ADR-0008`, `Proposed`) and 60-second offers.
+- Written and tested without a phone: `0016`, Edge Function `offer-push`, native code, app, workflow. Scenarios in `docs/TEST-MATRIX.md`, section 10.
+- **Not applied, deployed, or tried:** the 116 SQL checks ran only on a local PostgreSQL with imitations of Auth, Vault, and `pg_net`.
+- Known limit: after closing the app from recents, offers arrive for about 3 minutes only, because the location stops (`ADR-0007`).
+
 **Real state (2026-12-29, all in `main`):**
 - **Database:** `0001`–`0013` applied in production (`biogrid`) and in `biogrid-dev` (except `0005`, not needed there). `0014` applied in `biogrid-dev` and in production (confirmed by the maintainer on 2026-12-29). **`0015` applied in `biogrid-dev` (107 rows, all `PASS`, confirmed by the maintainer on 2026-12-29); pending in production.**
 - **App:** login, kitchen, recycler (with QR collection) and plant screens, with the dispatch rules of `ADR-0003` (`Accepted`). **Deployed on Cloudflare Workers against `biogrid-dev`** (`ADR-0004`, `docs/DEPLOY.md`); every push to `main` deploys.
@@ -16,13 +21,13 @@
 - **Extra fake users in `biogrid-dev`** (created by the maintainer): `kitchen2.dev`, `recycler2.dev`, `recycler3.dev` (`@example.invalid`).
 
 **Next steps (in order):**
-1. **Android part 3 (next task): push notifications of offers with FCM** (`ADR-0005`). The maintainer creates the Firebase project.
+1. **Maintainer: review `0016`, then follow `docs/DEPLOY.md`, section 9, in `biogrid-dev`**, install the APK of the branch, and do trial 15 (`docs/TEST-MATRIX.md`, section 10). Merge only after that. Then accept `ADR-0008` and add `0016` to the immutable migrations in `AGENTS.md` and `CONTRIBUTING.md`.
 2. **Maintainer: apply `0015` in production** before any Android app points to it. Today every app uses `biogrid-dev`.
 3. **Signed consent** of `GAP-021`: still to be written.
 4. **Trial on an iPhone** with the web app: installation, location, camera, and sound (iPhones do not vibrate).
 5. Team-dependent critical-path items in `docs/GAPS.md` (user interviews, lab outreach, regulatory consultation).
 
-**Known pending:** until FCM exists, a recycler with the Android app minimized stays eligible but gets no notification of an offer. In the web app, a shift still ends after 10 minutes in the background. Other known limits are in `docs/TEST-MATRIX.md`, section 7, and `ADR-0007`.
+**Known pending:** until `feat/offer-push` is merged and set up, a recycler with the Android app minimized stays eligible but gets no notification of an offer. In the web app, a shift still ends after 10 minutes in the background. Other known limits are in `docs/TEST-MATRIX.md`, section 7, and `ADR-0007`.
 
 **Maintainer preferences:**
 - Short answers with the important points highlighted.
@@ -39,7 +44,7 @@
 
 ---
 
-- **Last updated:** 2026-12-29
+- **Last updated:** 2027-01-01
 - **Current internal engineering phase:** **MVP (Dec 2026–Jan 2027)** — `ADR-0001` accepted (`us-west-2` Oregon); minimal PWA skeleton in `app/` pushed to `origin/main`; migrations `0001`–`0003` applied in Supabase (`2026-12-13`, `seed.sql` not loaded, open sign-up disabled); `0004_dispatch_functions.sql` and `0005_cron_jobs.sql` applied in Supabase without errors (`2026-12-14`, Postgres 17.12, 2 `pg_cron` jobs); `0006`–`0008` applied in `biogrid-dev` and production (`2026-12-15`); `0009`–`0011` applied in both (`2026-12-22`); `0012`–`0013` applied in both (`2026-12-23`); login, role routing, kitchen and recycler screens in `app/`; `ADR-0002` `Accepted` (2026-12-13); `ADR-0003` `Accepted` (2026-12-23).
 - **Competition status:** GSC **Phase 1 (IGNITE)** proposal submitted on **24 November 2026**. The team advanced to Phase 2 (BUILD, until 22 Feb 2027), as confirmed by the maintainer on 2026-12-28.
 
@@ -143,5 +148,5 @@
 
 ## Next Steps
 
-1. **MVP:** FCM notifications of offers (`ADR-0005`, part 3).
+1. **MVP:** set up and try the FCM notifications of offers (`ADR-0008`, branch `feat/offer-push`).
 2. **MVP:** apply `0015` in production (maintainer).

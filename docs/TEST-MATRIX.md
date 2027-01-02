@@ -12,14 +12,15 @@ Covers dispatch, collection, and weighing with migrations `0012` and `0013` (`AD
 > - Confirmed by the maintainer on 2026-12-28: `0014` applied in `biogrid-dev`, and `run_all_checks.sql` there gave **97 rows, all `PASS`**.
 > - Confirmed by the maintainer on 2026-12-29: `0015` applied in `biogrid-dev`, and `run_all_checks.sql` there gave **107 rows, all `PASS`**. `0015` is **not applied in production**.
 > - Confirmed by the maintainer on 2026-12-29, on a real phone: the native background location (trials 12 and 13).
-> - **Not tested yet:** anything on an iPhone, the parts of trial 12 marked as not reported, and two real sessions racing on `0015`.
+> - On 2027-01-01, `0016` and the 116 checks ran on a local PostgreSQL 19 with PostGIS (PGlite) and **imitations** of Supabase Auth, Vault, and `pg_net`: all `PASS`. Not run in `biogrid-dev` yet.
+> - **Not tested yet:** push notifications on a phone (section 10), anything on an iPhone, the parts of trial 12 marked as not reported, and two real sessions racing on `0015`.
 
 ## How to read "Verified by"
 
 | Mark | Meaning | Status |
 | --- | --- | --- |
 | `V:file` | Automated test in `app/src/**/file.test.ts(x)` | **Run, passes** |
-| `S:id` | Check in `supabase/tests/run_all_checks.sql` | **Run in `biogrid-dev`, all `PASS`** |
+| `S:id` | Check in `supabase/tests/run_all_checks.sql` | **Run in `biogrid-dev`, all `PASS`**. With `0016` (116 rows): only on a local copy so far |
 | `J:File` | Unit test of the native requests (`app/android/app/src/test/`), without a phone | **Run by the APK workflow, passes** |
 | `C` | Code review only | Read, not run |
 | `M:n` | Manual trial in section 6 | See the result of each trial |
@@ -29,7 +30,7 @@ Covers dispatch, collection, and weighing with migrations `0012` and `0013` (`AD
 | Short name | Request | Offer / batch |
 | --- | --- | --- |
 | **None** | no active request | — |
-| **Offer** | `pending_offer` | one `offered` offer, 30 s |
+| **Offer** | `pending_offer` | one `offered` offer, 60 s (30 s before `0016`) |
 | **Waiting** | `pending_offer`, `wait_started_at` set | no offer; every eligible recycler is busy; at most 10 min |
 | **Accepted** | `accepted`, `pickup_deadline` in 2 h | offer `accepted` |
 | **Overdue** | `accepted`, deadline passed, not swept yet | lasts until the next sweep (about 10 s) |
@@ -64,7 +65,7 @@ Covers dispatch, collection, and weighing with migrations `0012` and `0013` (`AD
 | # | Action | State | Expected | Verified by |
 | --- | --- | --- | --- | --- |
 | R01 | Accept | Offer | Accepted, 2-hour deadline | `S:D04` `S:L01` |
-| R02 | Accept | Offer past 30 s | "Se acabó el tiempo"; next recycler | `S:D09` |
+| R02 | Accept | Offer past 60 s | "Se acabó el tiempo"; next recycler | `S:D09` |
 | R03 | Accept | Cancelled, or taken | "Ya no está disponible" | `S:D05` `V:offerRules` |
 | R04 | Accept | someone else's offer | `42501` | `S:D03` |
 | R05 | Decline | Offer | Next recycler; the caller gets the nearest waiting request | `S:D10` `S:W05` `S:W06` |
@@ -81,7 +82,7 @@ Covers dispatch, collection, and weighing with migrations `0012` and `0013` (`AD
 | R16 | Scan the right QR | Searching again, Collected, Weighed, Cancelled, Expired | `P0002`, "ya no está vigente" | `S:Q02` `S:L03` `V:qrRules` |
 | R17 | Scan a wrong or blank code | Accepted | `P0002` / not sent; pickup unchanged | `S:Q01` `V:qrRules` |
 | R18 | See time left | Accepted | "Recoge antes de las HH:MM"; warning from 30 minutes before | `V:pickupDeadline` `V:cards` |
-| R19 | Do nothing | Offer | Expires after 30 s; next recycler | `S:D12` |
+| R19 | Do nothing | Offer | Expires after 60 s; next recycler | `S:D12` |
 | R20 | Do nothing | Accepted | After 2 h: another recycler; "Se acabó el plazo para recoger" | `S:L03` `V:workNotices` |
 | R21 | Turn shift on | requests waiting | The next sweep (within 10 s) offers the oldest | `S:W07` |
 | R22 | Turn shift on | has an accepted pickup | No offers until it ends; the app says so | `S:W04` `C` |
@@ -108,7 +109,7 @@ Covers dispatch, collection, and weighing with migrations `0012` and `0013` (`AD
 
 | # | Event | Expected | Verified by |
 | --- | --- | --- | --- |
-| Y01 | Offer past 30 s | Closed; next recycler | `S:D12` |
+| Y01 | Offer past 60 s | Closed; next recycler | `S:D12` |
 | Y02 | Waiting, a recycler becomes free | They get the **nearest** waiting request | `S:W05` `S:W06` |
 | Y03 | Waiting, general retry | **Oldest** request first | `S:W07` |
 | Y04 | Waiting for 10 min | Expired | `S:W08` |
@@ -125,10 +126,10 @@ Covers dispatch, collection, and weighing with migrations `0012` and `0013` (`AD
 | X01 | **Double click** | Buttons disabled while sending; the index refuses a second request (`C`) | One answer, scan, or release at a time; a repeated release names its request, so it cannot touch another (`V:singleFlight` `S:L04`) | One weighing at a time (`V:singleFlight` `S:Q07`) |
 | X02 | **Two at once** | Two kitchens: two recyclers, or one waits (`S:W01` `S:W02`; real race `M:2`). Cancel against accept: the row lock lets one win (`C` `M:3`) | Two dispatchers for one recycler: profile lock, new check, unique index (`S:W03`; real race `M:2`) | Two operators: the second gets `55000` (`S:Q07`) |
 | X03 | **Sign out** | Request continues; status shown after signing in (`C`) | Shift off. Offer: declined with the shift (`S:S01`). Accepted: asks keep or release; a failed release keeps the session open (`V:leaveShift`) | No effect (`C`) |
-| X04 | **Close the tab** | Request continues. In `biogrid-dev` somebody must have an app open for deadlines to run (`C`) | Offer expires in 30 s; no new offers 3 min after the last location (`S:D13`). The server ends the shift after 10 min (`S:S05`, section 8). Accepted: 2-hour deadline (`S:L03`) | Typed weights are lost, nothing was sent (`C`) |
+| X04 | **Close the tab** | Request continues. In `biogrid-dev` somebody must have an app open for deadlines to run (`C`) | Offer expires in 60 s; no new offers 3 min after the last location (`S:D13`). The server ends the shift after 10 min (`S:S05`, section 8). Accepted: 2-hour deadline (`S:L03`) | Typed weights are lost, nothing was sent (`C`) |
 | X05 | **Offline, request not sent** | "No hay conexión"; nothing changes (`C`) | Same (`V:recyclerApi` `V:qrRules`) | Same (`V:weighingRules`) |
 | X06 | **Offline, reply lost** | The list is read again; a repeated request is refused (`C`) | Accept, release, or scan that did work is recognised after re-reading (`V:workNotices` `V:qrRules`) | Second try says "ya fue pesado" (`V:weighingRules`) |
-| X07 | **Session expired** | "Tu sesión venció" on actions (`C`) | Same, or the login screen. The offer expires in 30 s, dispatch skips them after 3 min, the server ends the shift after 10 min (`S:S05`), and the next sign-in leaves it off (`V:AuthProvider`) | Same (`V:weighingRules`) |
+| X07 | **Session expired** | "Tu sesión venció" on actions (`C`) | Same, or the login screen. The offer expires in 60 s, dispatch skips them after 3 min, the server ends the shift after 10 min (`S:S05`), and the next sign-in leaves it off (`V:AuthProvider`) | Same (`V:weighingRules`) |
 | X08 | **Reload** | State read from the server; sweep at once (`V:dispatchSweep` `C`) | Shift (section 8), offer, pickup, and deadline read from the server. **Sound and vibration may need one tap after a reload** (browser rule); a button asks for it (`V:AlertUnlock` `M:4`) | List read again (`C`) |
 
 ---
@@ -227,7 +228,7 @@ Written before the code, on 2026-12-29. It states what should happen; "Verified 
 | B22 | Phone restarted or new APK installed | Sharing does not start by itself; as B10 | `C` |
 | B23 | Accepted pickup, shift turned off | Sharing stops; the pickup stays and the QR still works | `S:S02` `V:leaveShift` |
 | B24 | The web view is reloaded while sharing | The service left behind is stopped before anything else | `V:backgroundSharing` |
-| B25 | Offer while the app is minimized | The phone stays eligible, but **there is no notification until part 3**: an unseen offer expires in 30 s and goes to the next recycler | `M:14`; the expiry `S:D12` |
+| B25 | Offer while the app is minimized | The phone stays eligible, and with part 3 it is notified (section 10): an unseen offer expires in 60 s and goes to the next recycler | `M:14`; the expiry `S:D12` |
 | B26 | A request hangs (weak signal, stalled DNS) | Given up after 20 s; the next report goes on | `J:ReportApi` `C` |
 | B27 | Someone gets a report token | It writes one recycler's location, during that shift only. It reads nothing | `S:T02` `S:T03` `S:T04` `S:G12` |
 | B28 | Android discards the hidden screen but not the app | Sharing goes on, with its notification. Opening the app starts it again | `C` |

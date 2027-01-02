@@ -45,6 +45,7 @@ This is the master engineering and context reference for all AI agents and contr
 | [CHANGELOG.md](CHANGELOG.md) | Chronological record of repository changes |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Branching, Conventional Commits, and PR rules |
 | [SECURITY.md](SECURITY.md) | Public-repo security and privacy policy |
+| `supabase/functions/offer-push/` | Edge Function that sends offers to FCM (`ADR-0008`), pasted by hand in the dashboard |
 | `.agents/rules/context-freshness.md` | Mandatory rule preventing stale project context |
 | `.agents/workflows/` | `/start-task`, `/finish-task`, and `/update-context` procedures |
 
