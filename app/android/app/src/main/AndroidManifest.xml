@@ -41,6 +41,23 @@
             android:exported="false"
             android:foregroundServiceType="location"
             android:stopWithTask="true" />
+
+        <!-- Notifications of offers (ADR-0008), also with the app closed. -->
+        <service
+            android:name=".OfferMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+        <!-- Nothing is registered with Firebase until a recycler starts a shift. -->
+        <meta-data
+            android:name="firebase_messaging_auto_init_enabled"
+            android:value="false" />
+        <!-- register() and installation IDs, which replace the registration tokens. -->
+        <meta-data
+            android:name="firebase_messaging_installation_id_enabled"
+            android:value="true" />
     </application>
 
     <!-- Permissions -->
