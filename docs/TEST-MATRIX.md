@@ -314,7 +314,7 @@ Written before the code, on 2027-01-01. It states what should happen; "Verified 
 
 ## 12. Unattended pickups (`0018`, `ADR-0011`)
 
-`S:` checks here ran in `biogrid-dev` (maintainer, 2027-01-02: 136 rows, all `PASS`) and before that on a local PostgreSQL 17 with PostGIS and imitations of Supabase Auth, Vault, and `pg_net`. `0018` is pending in production. `L` is a local test with several real sessions, described below. "Listed" means on the plant screen.
+`S:` checks here ran in `biogrid-dev` (maintainer, 2027-01-02: 136 rows, all `PASS`) and before that on a local PostgreSQL 17 with PostGIS and imitations of Supabase Auth, Vault, and `pg_net`. `0018` is also applied in production, without the checks. `L` is a local test with several real sessions, described below. "Listed" means on the plant screen.
 
 | # | Scenario | Expected | Verified by |
 | --- | --- | --- | --- |

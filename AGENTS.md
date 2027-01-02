@@ -60,7 +60,7 @@ This is the master engineering and context reference for all AI agents and contr
 4. **Git Discipline:** `main` is protected. Use short-lived branches (`feat/`, `fix/`, `docs/`, `chore/`), small focused changes, Pull Requests, and English Conventional Commits. Use a GitHub noreply email for commits, never a personal email.
 5. **Architecture Decisions:** Record significant stack, data, or security choices as ADRs in `docs/decisions/`.
 6. **AI Transparency:** Log any new AI tool or workflow category in [docs/AI-USE.md](docs/AI-USE.md).
-7. **Applied Migrations Are Immutable:** Supabase migrations already applied (`0001`–`0018`; `0018` only in `biogrid-dev` so far) are **never edited**; any change to them goes in a new migration. A migration that has not been applied yet may be corrected in place.
+7. **Applied Migrations Are Immutable:** Supabase migrations already applied (`0001`–`0018`, all in production) are **never edited**; any change to them goes in a new migration. A migration that has not been applied yet may be corrected in place.
 
 ---
 

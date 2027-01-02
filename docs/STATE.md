@@ -2,15 +2,13 @@
 
 ## Resume here
 
-**Next step (maintainer): apply `0018_unattended_pickups.sql` in production (`biogrid`)**, without the checks or the seed. It must be there before any app points to that database. Then the next task is the maintainer's choice.
-
-**The rest of production (not started).** The production database (`biogrid`) has `0001`–`0017` (`0018` pending), but no app points to it and it sends no notifications. Pending, in this order, and not to be started without the maintainer:
+**The rest of production (not started).** The production database (`biogrid`) has `0001`–`0018`, but no app points to it and it sends no notifications. Pending, in this order, and not to be started without the maintainer:
 1. **Decide which database the production app points to**, web and Android, and at which address (a new ADR; `docs/DEPLOY.md`, section 6). Today every app uses `biogrid-dev`.
 2. **Decide between a release and a debug APK** for recyclers (`ADR-0009`).
 3. **Edge Function `offer-push` and its secrets in production** (`docs/DEPLOY.md`, section 9.7), with a separate Firebase project before real users.
 
 **Real state (2027-01-02, all in `main`):**
-- **Database:** `0001`–`0017` applied in production (`biogrid`, PostgreSQL 17.12) and in `biogrid-dev` (except `0005`, not needed there). **`0018` is applied in `biogrid-dev` and pending in production.** In `biogrid-dev`, all 136 checks are `PASS` (confirmed by the maintainer on 2027-01-02). In production (confirmed by the maintainer on 2027-01-02), `0015` was already applied (its table and 2 functions, seen with a read-only query) and `0016` and `0017` were applied that day with "Success". **The checks and the seed were not run in production.**
+- **Database:** `0001`–`0018` applied in production (`biogrid`, PostgreSQL 17.12) and in `biogrid-dev` (except `0005`, not needed there). In `biogrid-dev`, all 136 checks are `PASS` (confirmed by the maintainer on 2027-01-02). In production (confirmed by the maintainer on 2027-01-02), `0015` was already applied (its table and 2 functions, seen with a read-only query) and `0016`, `0017` and `0018` were applied that day with "Success". **The checks and the seed were not run in production.**
 - **App:** login, kitchen, recycler (with QR collection) and plant screens, with the dispatch rules of `ADR-0003` (`Accepted`). **Deployed on Cloudflare Workers against `biogrid-dev`** (`ADR-0004`, `docs/DEPLOY.md`); every push to `main` deploys.
 - **Confirmed by the maintainer in `biogrid-dev`:** two kitchens at once (one offer and the waiting notice), "No puedo recoger", overdue pickup, ending the shift and signing out with an accepted pickup (keep, release, cancel), cancelling with an open offer, and closing the tab. Also QR collection with the typed code and the plant screen.
 - **Confirmed by the maintainer on a real Android phone (2026-12-28, app installed as a PWA):** GPS location, offer arrival, QR scan with the camera, and "Recogida" on the kitchen screen. The first alert sounded, but it was unpleasant and seemed like two offers, and the vibration was barely felt.
@@ -27,7 +25,7 @@
 - **Extra fake users in `biogrid-dev`** (created by the maintainer): `kitchen2.dev`, `recycler2.dev`, `recycler3.dev` (`@example.invalid`).
 
 **Next steps (in order):**
-1. **`0018` in production**, then **the rest of production** (see above).
+1. **The rest of production** (see above).
 2. **Signed consent** of `GAP-021`: still to be written.
 3. **Trial on an iPhone** with the web app: installation, location, camera, and sound (iPhones do not vibrate).
 4. Team-dependent critical-path items in `docs/GAPS.md` (user interviews, lab outreach, regulatory consultation).
@@ -104,7 +102,7 @@
 
 ## In Progress
 
-- Nothing in code. Waiting for `0018` in production (see "Resume here").
+- Nothing in code.
 
 ---
 
@@ -117,7 +115,7 @@
 
 ## Recent Decisions
 
-- **2027-01-02:** The maintainer accepted `ADR-0011` after trial 20, and asked to merge it. `0018` is applied in `biogrid-dev` and pending in production. The immutability rule now covers `0001`–`0018`.
+- **2027-01-02:** The maintainer accepted `ADR-0011` after trial 20, and asked to merge it. `0018` is applied in `biogrid-dev` and, later that day, in production. The immutability rule now covers `0001`–`0018`.
 - **2027-01-02:** The maintainer decided how unattended pickups work (`GAP-002`): a clear message and a button to ask again for the kitchen, a list on the plant screen fed by a function for the plant role only, no automatic retries, and no notifications to the team for now. Agent choices, accepted with `ADR-0011`: a bin marked "Vacío" also leaves the list; attempts are the kitchen's consecutive requests, not the recyclers asked; the time shown is that of the last request; the plant screen also runs the sweep.
 - **2027-01-02:** The maintainer accepted `ADR-0010` after trial 19, and asked to merge it. `0017` is applied in `biogrid-dev` and, later that day, in production. The immutability rule now covers `0001`–`0017`.
 - **2027-01-02:** The maintainer put contamination rejection at pickup (`GAP-003`) before production: reason from a short list, optional note, no batch, new confirmation by the kitchen; no photo and no plant rejection for now. Agent choices, accepted with `ADR-0010`: four reasons (plastic, glass, metal, other), note of 140 characters, allowed off shift but not after the deadline, the fill level stays, and no other recycler is sent.
