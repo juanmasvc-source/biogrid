@@ -17,10 +17,13 @@ export type AuthState =
 
 export interface AuthContextValue {
   state: AuthState;
+  /** Known before the profile is loaded, and when it cannot be. */
+  userId: string | null;
   /** Both actions resolve to a message for the user, or null on success. */
   signIn: (email: string, password: string) => Promise<string | null>;
   signOut: () => Promise<string | null>;
-  reloadProfile: () => void;
+  /** `quiet` keeps the current screen until there is an answer. */
+  reloadProfile: (quiet?: boolean) => void;
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null);

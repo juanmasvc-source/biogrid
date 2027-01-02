@@ -1,6 +1,7 @@
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { Navigate } from 'react-router';
 import { MessageScreen } from '../components/MessageScreen';
+import { usePendingCount } from '../lib/useOutbox';
 import type { UserRole } from '../lib/database.types';
 import { resolveAccess } from './access';
 import { useAuth } from './authContext';
@@ -12,7 +13,7 @@ interface RouteGuardProps {
 }
 
 export function RouteGuard({ role, children }: RouteGuardProps) {
-  const { state, reloadProfile } = useAuth();
+  const { state } = useAuth();
   const access = resolveAccess(state, role);
 
   switch (access.kind) {
@@ -39,10 +40,35 @@ export function RouteGuard({ role, children }: RouteGuardProps) {
         </MessageScreen>
       );
     case 'profile_error':
-      return (
-        <MessageScreen title="No pudimos cargar tu perfil" onRetry={reloadProfile}>
-          Revisa tu conexión a internet y vuelve a intentar.
-        </MessageScreen>
-      );
+      return <ProfileError />;
   }
+}
+
+const RETRY_MS = 15_000;
+
+/**
+ * Usually the app was opened without signal. It tries again by itself, because
+ * what is waiting to be sent goes out from the user's own screen.
+ */
+function ProfileError() {
+  const { userId, reloadProfile } = useAuth();
+  const pending = usePendingCount(userId);
+
+  useEffect(() => {
+    const retry = () => reloadProfile(true);
+    const timer = window.setInterval(retry, RETRY_MS);
+    window.addEventListener('online', retry);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('online', retry);
+    };
+  }, [reloadProfile]);
+
+  return (
+    <MessageScreen title="No pudimos cargar tu perfil" onRetry={() => reloadProfile()}>
+      Revisa tu conexión a internet. Volveremos a intentar solos.
+      {pending > 0 &&
+        ` Tienes ${pending === 1 ? '1 envío pendiente' : `${pending} envíos pendientes`}: sigue guardado en este equipo y se enviará cuando vuelva la señal.`}
+    </MessageScreen>
+  );
 }

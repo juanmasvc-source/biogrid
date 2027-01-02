@@ -1,6 +1,7 @@
 import { act, createElement } from 'react';
 import type { Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { QrScan } from '../lib/outbox';
 import type { RecyclerWork } from './recyclerApi';
 
 /** The hook with the real alert, a fake server, and a component that draws nothing. */
@@ -172,5 +173,51 @@ describe('rejecting for contamination', () => {
     expect(api.rejectPickup).toHaveBeenCalledTimes(1);
     expect(work.pickups).toHaveLength(1);
     expect(work.notice).toEqual({ text: 'offline', tone: 'err' });
+  });
+});
+
+describe('a code from the queue', () => {
+  const scan: QrScan = {
+    kind: 'qr',
+    id: 's1',
+    requestId: 'r1',
+    binLabel: 'A',
+    qrText: 'QR',
+    savedAt: 1,
+    attempted: true,
+  };
+  const withPickup = {
+    ...none,
+    pickups: [{ request_id: 'r1', pickup_deadline: new Date(4e12).toISOString() }],
+  } as RecyclerWork;
+
+  beforeEach(async () => {
+    api.fetchRecyclerWork.mockResolvedValue(withPickup);
+    await act(() => work.refresh());
+  });
+
+  it('confirms the collection and removes the pickup', async () => {
+    api.fetchRecyclerWork.mockResolvedValue(none);
+    await act(() => work.scanSettled(scan, { kind: 'done' }));
+    expect(work.pickups).toEqual([]);
+    expect(work.notice?.text).toBe('Recolección registrada.');
+  });
+
+  it('keeps the pickup when the code was wrong', async () => {
+    await act(() => work.scanSettled(scan, { kind: 'failed', reason: 'wrong_code' }));
+    expect(work.pickups).toHaveLength(1);
+    expect(work.notice).toBeNull();
+  });
+
+  it('does not say that the pickup is gone while its code waits, nor ask about it', async () => {
+    const { getOutbox } = await import('../lib/outbox');
+    getOutbox('user-1').add(scan);
+    let asked: unknown;
+    await act(async () => void (asked = await work.checkPickup()));
+    expect(asked).toBeNull();
+    api.fetchRecyclerWork.mockResolvedValue(none);
+    await act(() => work.refresh());
+    expect(work.pickups).toEqual([]);
+    expect(work.notice).toBeNull();
   });
 });

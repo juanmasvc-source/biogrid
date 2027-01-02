@@ -1,12 +1,14 @@
-import { describe, expect, it, vi } from 'vitest';
-import { OFFLINE } from '../lib/requestErrors';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { QrScan } from '../lib/outbox';
+import { OFFLINE, UNCONFIRMED } from '../lib/requestErrors';
 import {
-  collectBatch,
+  answerOffer,
   endShift,
   fetchRecyclerWork,
   rejectPickup,
   releasePickup,
   sendLocation,
+  sendScan,
   syncShift,
 } from './recyclerApi';
 
@@ -90,7 +92,7 @@ describe('releasePickup', () => {
   });
 
   it.each([
-    [0, OFFLINE],
+    [0, UNCONFIRMED],
     [401, 'Tu sesión venció. Cierra sesión y vuelve a ingresar.'],
     [500, 'No pudimos liberar la recolección. Vuelve a intentar.'],
   ])('explains a failure with status %s', async (status, message) => {
@@ -122,7 +124,7 @@ describe('rejectPickup', () => {
   });
 
   it.each([
-    [0, OFFLINE],
+    [0, UNCONFIRMED],
     [401, 'Tu sesión venció. Cierra sesión y vuelve a ingresar.'],
     [500, 'No pudimos registrar el rechazo. Vuelve a intentar.'],
   ])('explains a failure with status %s', async (status, error) => {
@@ -131,21 +133,47 @@ describe('rejectPickup', () => {
   });
 });
 
-describe('collectBatch', () => {
-  it('sends the text read as is and returns the new batch', async () => {
-    rpc.mockResolvedValueOnce({ data: 'batch-1', error: null, status: 200 });
-    await expect(collectBatch(' BG qr text ')).resolves.toEqual({ batchId: 'batch-1' });
-    expect(rpc).toHaveBeenCalledWith('create_batch_from_qr', { p_qr_code: ' BG qr text ' });
+describe('sendScan', () => {
+  const scan: QrScan = {
+    kind: 'qr',
+    id: 's1',
+    requestId: 'r1',
+    binLabel: 'A',
+    qrText: ' BG qr text ',
+    savedAt: 1,
+    attempted: true,
+  };
+
+  it('sends the text read as is, with the pickup it was read for', async () => {
+    answerRpcs({ collect_pickup: ok('collected') });
+    await expect(sendScan(scan)).resolves.toEqual({ kind: 'done' });
+    expect(rpc).toHaveBeenCalledWith('collect_pickup', {
+      p_request_id: 'r1',
+      p_qr_code: ' BG qr text ',
+    });
   });
 
-  it('turns a server rejection into a failure kind', async () => {
-    rpc.mockResolvedValueOnce({ data: null, error: { code: 'P0002' }, status: 404 });
-    await expect(collectBatch('x')).resolves.toEqual({ failure: 'no_match' });
+  it.each(['wrong_code', 'overdue', 'not_active'])('reports %s', async (reason) => {
+    answerRpcs({ collect_pickup: ok(reason) });
+    await expect(sendScan(scan)).resolves.toEqual({ kind: 'failed', reason });
   });
 
-  it('reports a lost connection', async () => {
-    rpc.mockResolvedValueOnce({ data: null, error: { code: '' }, status: 0 });
-    await expect(collectBatch('x')).resolves.toEqual({ failure: 'offline' });
+  it('keeps the code when the reply was lost', async () => {
+    answerRpcs({ collect_pickup: { data: null, error: { code: '' }, status: 0 } });
+    await expect(sendScan(scan)).resolves.toEqual({ kind: 'retry', cause: 'lost' });
+  });
+});
+
+describe('without network', () => {
+  afterEach(() => void vi.unstubAllGlobals());
+
+  it('offers, releases and rejections are not sent, and say so', async () => {
+    rpc.mockReset();
+    vi.stubGlobal('navigator', { onLine: false });
+    await expect(answerOffer('o1', 'accept')).resolves.toEqual({ error: OFFLINE });
+    await expect(rejectPickup('r1', 'glass', '')).resolves.toEqual({ error: OFFLINE });
+    await expect(releasePickup('r1')).resolves.toBe(OFFLINE);
+    expect(rpc).not.toHaveBeenCalled();
   });
 });
 

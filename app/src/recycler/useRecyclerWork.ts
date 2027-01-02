@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { sweepDispatch, useDispatchSweep } from '../lib/dispatchSweep';
 import type { ContaminationReason } from '../lib/database.types';
+import { getOutbox, pendingScan, type QrScan, type SendResult } from '../lib/outbox';
 import { serverNow } from '../lib/serverClock';
 import { singleFlight } from '../lib/singleFlight';
 import { closeOfferNotification } from '../push/push';
 import { silenceOfferAlert, stopOfferAlert, syncOfferAlert } from './offerAlert';
 import type { Notice } from './offerRules';
-import { canSubmitCode, collectNotice, COLLECTED_NOTICE } from './qrRules';
+import { COLLECTED_NOTICE } from './qrRules';
 import {
   answerOffer,
-  collectBatch,
   fetchRecyclerWork,
   rejectPickup,
   releasePickup,
@@ -36,7 +36,6 @@ export function useRecyclerWork(userId: string, onShift: boolean) {
   const [failed, setFailed] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [answering, setAnswering] = useState(false);
-  const [collecting, setCollecting] = useState(false);
   const [releasing, setReleasing] = useState(false);
   const [rejecting, setRejecting] = useState(false);
 
@@ -63,12 +62,19 @@ export function useRecyclerWork(userId: string, onShift: boolean) {
     if (!next) return null;
 
     if (acting.current === 0) {
-      const change = changeNotice(current.current, next, shift.current, serverNow());
+      // A pickup with a code on its way may be gone because it was recorded: the
+      // reply to that code tells, not this.
+      const { entries } = getOutbox(userId).getState();
+      const previous = current.current && {
+        ...current.current,
+        pickups: current.current.pickups.filter((p) => !pendingScan(entries, p.request_id)),
+      };
+      const change = changeNotice(previous, next, shift.current, serverNow());
       if (change !== undefined) setNotice(change);
     }
     show(next);
     return next;
-  }, [show]);
+  }, [show, userId]);
 
   useEffect(() => {
     shift.current = onShift;
@@ -158,34 +164,20 @@ export function useRecyclerWork(userId: string, onShift: boolean) {
     [patch, refresh],
   );
 
-  // One collection at a time: a second scan or click while one is being sent
-  // is ignored. Resolves to true when the pickup was recorded.
-  const collect = useMemo(
-    () =>
-      singleFlight(async (qrText: string): Promise<boolean> => {
-        if (!canSubmitCode(qrText)) return false;
-        acting.current += 1;
-        setCollecting(true);
-        setNotice(null);
-        try {
-          const result = await collectBatch(qrText);
-          if ('batchId' in result) patch({ pickups: [] });
-          // The server rejects a late code but cannot hand the pickup over in
-          // the same call.
-          else if (result.failure === 'overdue') await sweepDispatch();
-          const next = await refresh();
-          if ('batchId' in result) {
-            setNotice(COLLECTED_NOTICE);
-            return true;
-          }
-          const stillHasPickup = next ? next.pickups.length > 0 : null;
-          setNotice(collectNotice(result.failure, stillHasPickup));
-          return false;
-        } finally {
-          setCollecting(false);
-          acting.current -= 1;
-        }
-      }),
+  /** What the server said about a code from the queue. */
+  const scanSettled = useCallback(
+    async (scan: QrScan, result: SendResult) => {
+      setNotice(null);
+      if (result.kind === 'done') {
+        const pickups = current.current?.pickups ?? [];
+        patch({ pickups: pickups.filter((pickup) => pickup.request_id !== scan.requestId) });
+        setNotice(COLLECTED_NOTICE);
+      }
+      // The server rejects a late code but cannot hand the pickup over in the
+      // same call.
+      else if (result.kind === 'failed' && result.reason === 'overdue') await sweepDispatch();
+      await refresh();
+    },
     [patch, refresh],
   );
 
@@ -261,8 +253,10 @@ export function useRecyclerWork(userId: string, onShift: boolean) {
       refresh(),
       new Promise((resolve) => window.setTimeout(resolve, PICKUP_CHECK_MS)),
     ]);
-    return current.current?.pickups[0] ?? null;
-  }, [refresh]);
+    const { entries } = getOutbox(userId).getState();
+    // With its code scanned there is nothing to decide: it is sent on its own.
+    return current.current?.pickups.find((p) => !pendingScan(entries, p.request_id)) ?? null;
+  }, [refresh, userId]);
 
   return {
     offer: shownOffer,
@@ -272,8 +266,7 @@ export function useRecyclerWork(userId: string, onShift: boolean) {
     notice,
     answering,
     answer,
-    collecting,
-    collect: async (qrText: string) => (await collect(qrText)) === true,
+    scanSettled,
     releasing,
     release,
     rejecting,

@@ -31,6 +31,14 @@ describe('weighBatch', () => {
     });
   });
 
+  it('is not sent without network', async () => {
+    rpc.mockClear();
+    vi.stubGlobal('navigator', { onLine: false });
+    await expect(weighBatch('b1', 1, null)).resolves.toEqual({ failure: 'offline' });
+    expect(rpc).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
   it('reports an already weighed batch', async () => {
     rpc.mockResolvedValueOnce({ data: null, error: { code: '55000' }, status: 400 });
     await expect(weighBatch('b1', 1, null)).resolves.toEqual({ failure: 'already_weighed' });

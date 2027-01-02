@@ -1,3 +1,4 @@
+import { isOffline } from '../lib/requestErrors';
 import { supabase } from '../lib/supabase';
 import { weighFailure, type WeighFailure } from './weighingRules';
 
@@ -63,7 +64,7 @@ export async function weighBatch(
   grossKg: number,
   tareKg: number | null,
 ): Promise<{ ok: true } | { failure: WeighFailure }> {
-  if (!supabase) return { failure: 'offline' };
+  if (!supabase || isOffline()) return { failure: 'offline' };
   const { error, status } = await supabase.rpc('receive_batch', {
     p_batch_id: batchId,
     p_weight_kg: grossKg,

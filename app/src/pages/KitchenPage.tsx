@@ -1,8 +1,12 @@
 import { useAuth } from '../auth/authContext';
 import { AppHeader } from '../components/AppHeader';
 import { MessageScreen } from '../components/MessageScreen';
+import { OutboxNotice } from '../components/OutboxNotice';
 import { BinCard } from '../kitchen/BinCard';
+import { sendBinChange } from '../kitchen/kitchenApi';
 import { useKitchenBins } from '../kitchen/useKitchenBins';
+import { pendingBinChange, type OutboxEntry, type SendResult } from '../lib/outbox';
+import { useOutbox } from '../lib/useOutbox';
 
 export function KitchenPage() {
   const { state } = useAuth();
@@ -26,7 +30,15 @@ interface KitchenBinsProps {
 }
 
 function KitchenBins({ userId, orgId, displayName }: KitchenBinsProps) {
-  const { bins, failed, refresh } = useKitchenBins(orgId);
+  const { bins, failed, refresh, applySaved } = useKitchenBins(orgId);
+  const outbox = useOutbox(userId, {
+    send,
+    onSettled: (entry, result) => {
+      if (entry.kind === 'bin' && result.kind === 'done' && result.version) {
+        applySaved(entry, result.version);
+      } else void refresh();
+    },
+  });
 
   return (
     <>
@@ -34,6 +46,8 @@ function KitchenBins({ userId, orgId, displayName }: KitchenBinsProps) {
       <main className="container">
         <h1>Tus contenedores</h1>
         <p className="subtitle">Hola, {displayName}</p>
+
+        <OutboxNotice {...outbox} onDismiss={outbox.remove} />
 
         {failed && (
           <div role="alert" className="notice err">
@@ -51,10 +65,41 @@ function KitchenBins({ userId, orgId, displayName }: KitchenBinsProps) {
         {bins?.length === 0 && (
           <p>Tu cocina aún no tiene contenedores registrados. Contacta al administrador.</p>
         )}
-        {bins?.map((bin) => (
-          <BinCard key={bin.id} bin={bin} userId={userId} onChanged={refresh} />
-        ))}
+        {bins?.map((bin) => {
+          const change = pendingBinChange(outbox.entries, bin.id);
+          return (
+            <BinCard
+              key={bin.id}
+              bin={bin}
+              change={change}
+              sending={outbox.firstTry && outbox.sendingId === change?.id}
+              userId={userId}
+              onChange={(fillLevel, clean) =>
+                outbox.add({
+                  kind: 'bin',
+                  id: crypto.randomUUID(),
+                  binId: bin.id,
+                  binLabel: bin.label,
+                  fillLevel,
+                  clean,
+                  baseVersion: bin.updated_at,
+                  baseRequestId: bin.request?.id ?? null,
+                  savedAt: Date.now(),
+                  attempted: false,
+                })
+              }
+              onChanged={refresh}
+            />
+          );
+        })}
       </main>
     </>
   );
+}
+
+/** A kitchen's queue only holds bin changes. */
+async function send(entry: OutboxEntry): Promise<SendResult> {
+  return entry.kind === 'bin'
+    ? sendBinChange(entry)
+    : { kind: 'failed', reason: 'refused' };
 }

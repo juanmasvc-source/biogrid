@@ -12,7 +12,7 @@ vi.mock('react-router', () => ({
 function render(state: AuthState): string {
   return renderToStaticMarkup(
     <AuthContext.Provider
-      value={{ state, signIn: vi.fn(), signOut: vi.fn(), reloadProfile: vi.fn() }}
+      value={{ state, userId: null, signIn: vi.fn(), signOut: vi.fn(), reloadProfile: vi.fn() }}
     >
       <RouteGuard role="kitchen">KITCHEN SCREEN</RouteGuard>
     </AuthContext.Provider>,
@@ -45,6 +45,10 @@ describe('RouteGuard', () => {
     );
     expect(html).toContain('Cerrar sesión');
     expect(html).not.toContain('KITCHEN SCREEN');
+  });
+
+  it('tries again by itself when the profile could not be loaded', () => {
+    expect(render({ status: 'profile_error' })).toContain('Volveremos a intentar solos.');
   });
 
   it('explains a role without a screen', () => {

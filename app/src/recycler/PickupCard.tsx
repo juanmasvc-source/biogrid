@@ -9,10 +9,12 @@ interface PickupCardProps {
   pickup: ActivePickup;
   /** Another action on this pickup is being sent. */
   busy: boolean;
+  /** Its code was scanned, so it can no longer be given up. */
+  scanned?: boolean;
   onRelease: () => void;
 }
 
-export function PickupCard({ pickup, busy, onRelease }: PickupCardProps) {
+export function PickupCard({ pickup, busy, scanned = false, onRelease }: PickupCardProps) {
   const { latitude, longitude } = pickup;
   const [now, setNow] = useState(serverNow);
   const [confirming, setConfirming] = useState(false);
@@ -54,7 +56,7 @@ export function PickupCard({ pickup, busy, onRelease }: PickupCardProps) {
         </button>
       )}
 
-      <div className="offer-actions pickup-release">
+      <div className="offer-actions pickup-release" hidden={scanned}>
         {confirming ? (
           <>
             <p>¿Seguro? Buscaremos otra recicladora y no podrás recuperar esta recolección.</p>

@@ -1,14 +1,19 @@
 import { useState } from 'react';
 import { useAuth, type Profile } from '../auth/authContext';
 import { AppHeader } from '../components/AppHeader';
+import { OutboxNotice } from '../components/OutboxNotice';
+import { pendingScan, type OutboxEntry, type SendResult } from '../lib/outbox';
+import { useOutbox } from '../lib/useOutbox';
 import { useOfferPush } from '../push/useOfferPush';
 import { AlertUnlock } from '../recycler/AlertUnlock';
 import { LeavePickupCard } from '../recycler/LeavePickupCard';
 import { leaveShift, type LeaveAction, type LeaveChoice } from '../recycler/leaveShift';
 import { silenceOfferAlert } from '../recycler/offerAlert';
 import { OfferCard } from '../recycler/OfferCard';
+import { PendingScanCard } from '../recycler/PendingScanCard';
 import { PickupCard } from '../recycler/PickupCard';
 import { QrPickupCard } from '../recycler/QrPickupCard';
+import { sendScan, type ActivePickup } from '../recycler/recyclerApi';
 import { RejectPickupCard } from '../recycler/RejectPickupCard';
 import { ShiftCard } from '../recycler/ShiftCard';
 import { useRecyclerWork } from '../recycler/useRecyclerWork';
@@ -26,7 +31,16 @@ function RecyclerHome({ profile }: { profile: Profile }) {
   const push = useOfferPush(shift.onShift);
   const work = useRecyclerWork(profile.id, shift.onShift);
   const { offer, pickups, failed, notice } = work;
-  const pickupBusy = work.releasing || work.collecting || work.rejecting;
+  const pickupBusy = work.releasing || work.rejecting;
+  const outbox = useOutbox(profile.id, {
+    send,
+    onSettled: (entry, result) => {
+      if (entry.kind === 'qr') void work.scanSettled(entry, result);
+    },
+  });
+  const scanOf = (pickup: ActivePickup) => pendingScan(outbox.entries, pickup.request_id);
+  // A recycler has one accepted pickup at most, unless it predates that rule.
+  const toScan = pickups.find((pickup) => !scanOf(pickup));
 
   /** Set while asking what to do with the accepted pickup before leaving. */
   const [leaving, setLeaving] = useState<{ action: LeaveAction; requestId: string } | null>(
@@ -87,6 +101,8 @@ function RecyclerHome({ profile }: { profile: Profile }) {
           />
         )}
 
+        <OutboxNotice {...outbox} onDismiss={outbox.remove} />
+
         {failed && (
           <div role="alert" className="notice err">
             <p>No pudimos actualizar tus recolecciones. Revisa tu conexión.</p>
@@ -115,15 +131,44 @@ function RecyclerHome({ profile }: { profile: Profile }) {
             key={pickup.request_id}
             pickup={pickup}
             busy={pickupBusy}
+            scanned={scanOf(pickup) !== undefined}
             onRelease={() => void work.release(pickup.request_id)}
           />
         ))}
 
         {/* Only with an accepted pickup, on or off shift: the server matches the QR to it. */}
-        {pickups.length > 0 && (
-          <QrPickupCard busy={pickupBusy} onCollect={work.collect} />
+        {toScan && (
+          <QrPickupCard
+            busy={pickupBusy}
+            onCollect={(qrText) =>
+              outbox.add({
+                kind: 'qr',
+                id: crypto.randomUUID(),
+                requestId: toScan.request_id,
+                binLabel: toScan.bin_label,
+                qrText,
+                savedAt: Date.now(),
+                attempted: false,
+              })
+            }
+          />
         )}
-        {pickups.map((pickup) => (
+        {pickups.map((pickup) => {
+          const scan = scanOf(pickup);
+          return (
+            scan && (
+              <PendingScanCard
+                key={pickup.request_id}
+                scan={scan}
+                deadline={pickup.pickup_deadline}
+                sending={outbox.firstTry && outbox.sendingId === scan.id}
+                onSendNow={outbox.flush}
+                onScanAgain={() => outbox.remove(scan.id)}
+              />
+            )
+          );
+        })}
+        {pickups.filter((pickup) => !scanOf(pickup)).map((pickup) => (
           <RejectPickupCard
             key={pickup.request_id}
             busy={pickupBusy}
@@ -146,4 +191,9 @@ function RecyclerHome({ profile }: { profile: Profile }) {
       </main>
     </>
   );
+}
+
+/** A recycler's queue only holds QR codes. */
+async function send(entry: OutboxEntry): Promise<SendResult> {
+  return entry.kind === 'qr' ? sendScan(entry) : { kind: 'failed', reason: 'refused' };
 }

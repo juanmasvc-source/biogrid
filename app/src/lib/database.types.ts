@@ -1,5 +1,5 @@
 /**
- * Hand-written database types, derived from supabase/migrations/0001-0018.
+ * Hand-written database types, derived from supabase/migrations/0001-0019.
  * Update this file in the same change as any migration that alters the schema.
  *
  * Insert and Update types list only the columns that `authenticated` may
@@ -84,6 +84,9 @@ export type Database = {
           location: unknown;
           created_at: string;
           updated_at: string;
+          /** Last change saved with `save_bin_state` (0019). */
+          last_change_id: string | null;
+          last_change_at: string | null;
         };
         Insert: never;
         Update: {
@@ -235,6 +238,26 @@ export type Database = {
       };
     };
     Functions: {
+      /** One row. `version` only with `saved` (0019). */
+      save_bin_state: {
+        Args: {
+          p_bin_id: string;
+          p_fill_level: FillLevel;
+          p_clean_confirmed: boolean;
+          p_base_version: string;
+          p_base_request_id: string | null;
+          p_change_id: string;
+        };
+        Returns: {
+          outcome: 'saved' | 'request_active' | 'collected' | 'rejected' | 'changed';
+          version: string | null;
+        }[];
+      };
+      /** `collected` also when it was recorded before (0019). */
+      collect_pickup: {
+        Args: { p_request_id: string; p_qr_code: string };
+        Returns: 'collected' | 'wrong_code' | 'overdue' | 'not_active';
+      };
       current_user_role: {
         Args: Record<string, never>;
         /** NULL when the user has no profile. */

@@ -1,4 +1,4 @@
-import { OFFLINE } from '../lib/requestErrors';
+import { OFFLINE, UNCONFIRMED } from '../lib/requestErrors';
 
 export interface Notice {
   text: string;
@@ -86,14 +86,17 @@ export type WeighFailure =
   | 'already_weighed'
   | 'invalid'
   | 'not_found'
+  /** Not sent: the device has no network. */
   | 'offline'
+  /** No reply: it may have been recorded. */
+  | 'unconfirmed'
   | 'session'
   | 'forbidden'
   | 'failed';
 
 /** Maps a Supabase error (SQLSTATE `code`, HTTP `status`) to a failure kind. */
 export function weighFailure(code: string | undefined, status: number): WeighFailure {
-  if (status === 0) return 'offline';
+  if (status === 0) return 'unconfirmed';
   if (status === 401) return 'session';
   if (code === '55000') return 'already_weighed';
   if (code === '22023' || code === '22003') return 'invalid';
@@ -115,6 +118,7 @@ export const WEIGH_NOTICE: Record<WeighFailure, Notice> = {
   },
   not_found: { text: 'No encontramos este lote. Actualiza la lista.', tone: 'err' },
   offline: { text: OFFLINE, tone: 'err' },
+  unconfirmed: { text: UNCONFIRMED, tone: 'err' },
   session: { text: 'Tu sesión venció. Cierra sesión y vuelve a ingresar.', tone: 'err' },
   forbidden: { text: 'Tu cuenta no puede registrar pesajes.', tone: 'err' },
   failed: { text: 'No pudimos registrar el pesaje. Vuelve a intentar.', tone: 'err' },

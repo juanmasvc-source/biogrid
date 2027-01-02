@@ -230,6 +230,12 @@ h1 {
   margin: 0 0 10px;
 }
 
+.outbox-list {
+  margin: 6px 0 10px;
+  padding-left: 20px;
+  overflow-wrap: anywhere;
+}
+
 .notice-detail {
   display: block;
   margin-top: 6px;
@@ -431,6 +437,10 @@ h1 {
 .offer-actions {
   display: grid;
   gap: 10px;
+}
+
+.offer-actions[hidden] {
+  display: none;
 }
 
 .pickup-release {

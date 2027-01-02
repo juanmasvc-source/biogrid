@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { OFFLINE } from '../lib/requestErrors';
+import { OFFLINE, UNCONFIRMED } from '../lib/requestErrors';
 import {
   checkWeighing,
   confirmLabel,
@@ -88,7 +88,7 @@ describe('formatting', () => {
 
 describe('weighFailure', () => {
   it('reads connection and session problems from the status first', () => {
-    expect(weighFailure('', 0)).toBe('offline');
+    expect(weighFailure('', 0)).toBe('unconfirmed');
     expect(weighFailure('PGRST301', 401)).toBe('session');
   });
 
@@ -105,6 +105,7 @@ describe('weighFailure', () => {
     expect(WEIGH_NOTICE.already_weighed.text).toMatch(/ya fue pesado/);
     expect(WEIGH_NOTICE.invalid.text).toMatch(/Revisa el peso/);
     expect(WEIGH_NOTICE.offline.text).toBe(OFFLINE);
+    expect(WEIGH_NOTICE.unconfirmed.text).toBe(UNCONFIRMED);
     expect(WEIGH_NOTICE.session.text).toMatch(/sesión venció/);
     expect(WEIGH_NOTICE.forbidden.text).toMatch(/no puede registrar pesajes/);
     expect(WEIGHED_NOTICE).toEqual({ text: 'Pesaje registrado.', tone: 'ok' });

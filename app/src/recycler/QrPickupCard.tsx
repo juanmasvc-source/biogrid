@@ -15,7 +15,7 @@ export function QrPickupCard({
   onCollect,
 }: {
   busy: boolean;
-  onCollect: (qrText: string) => Promise<boolean>;
+  onCollect: (qrText: string) => void;
 }) {
   const [camera, setCamera] = useState<Camera>('off');
   const [cameraError, setCameraError] = useState<string | null>(null);
@@ -37,10 +37,9 @@ export function QrPickupCard({
   }, []);
 
   const submit = useCallback(
-    async (qrText: string) => {
+    (qrText: string) => {
       stopCamera();
-      const done = await onCollectRef.current(qrText);
-      if (done) setTyped('');
+      onCollectRef.current(qrText);
     },
     [stopCamera],
   );
@@ -60,7 +59,8 @@ export function QrPickupCard({
           (result) => {
             if (readDone.current) return;
             readDone.current = true;
-            void submit(result.data);
+            if (canSubmitCode(result.data)) submit(result.data);
+            else stopCamera();
           },
           {
             returnDetailedScanResult: true,
@@ -105,7 +105,7 @@ export function QrPickupCard({
 
   function onTypedSubmit(event: FormEvent) {
     event.preventDefault();
-    if (!busy && canSubmitCode(typed)) void submit(typed);
+    if (!busy && canSubmitCode(typed)) submit(typed);
   }
 
   const cameraActive = camera === 'starting' || camera === 'on';
@@ -195,7 +195,7 @@ export function QrPickupCard({
           className="btn btn-block btn-outline"
           disabled={busy || !canSubmitCode(typed)}
         >
-          {busy ? 'Registrando…' : 'Registrar código'}
+          Registrar código
         </button>
       </form>
     </section>

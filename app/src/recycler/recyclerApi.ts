@@ -1,10 +1,11 @@
 import type { ContaminationReason, Database } from '../lib/database.types';
-import { OFFLINE, requestErrorMessage } from '../lib/requestErrors';
+import type { QrScan, SendResult } from '../lib/outbox';
+import { isOffline, OFFLINE, requestErrorMessage } from '../lib/requestErrors';
+import { sendOutcome } from '../lib/sendOutcome';
 import { syncServerClock } from '../lib/serverClock';
 import { supabase } from '../lib/supabase';
 import type { OfferAnswer } from './offerRules';
 import type { Position } from './position';
-import { collectFailure, type CollectFailure } from './qrRules';
 import type { ShiftState } from './shiftRules';
 
 type Functions = Database['public']['Functions'];
@@ -91,7 +92,7 @@ export async function answerOffer(
   offerId: string,
   action: 'accept' | 'decline',
 ): Promise<{ answer: OfferAnswer } | { error: string }> {
-  if (!supabase) return { error: OFFLINE };
+  if (!supabase || isOffline()) return { error: OFFLINE };
   const { data, error, status } = await supabase.rpc(
     action === 'accept' ? 'accept_offer' : 'decline_offer',
     { p_offer_id: offerId },
@@ -105,18 +106,17 @@ export async function answerOffer(
 }
 
 /**
- * Sends the text read from the bin's QR (or typed by hand) as is. The server
- * decides whether it matches an accepted pickup and records the batch.
+ * Sends the text read from the bin's QR (or typed by hand) as is, with the
+ * pickup it was read for. The server checks both and records a single batch,
+ * however many times it is sent.
  */
-export async function collectBatch(
-  qrText: string,
-): Promise<{ batchId: string } | { failure: CollectFailure }> {
-  if (!supabase) return { failure: 'offline' };
-  const { data, error, status } = await supabase.rpc('create_batch_from_qr', {
-    p_qr_code: qrText,
-  });
-  if (error) return { failure: collectFailure(error.code, status) };
-  return { batchId: data };
+export async function sendScan(scan: QrScan): Promise<SendResult> {
+  if (!supabase) return { kind: 'retry', cause: 'lost' };
+  return sendOutcome(
+    supabase.rpc('collect_pickup', { p_request_id: scan.requestId, p_qr_code: scan.qrText }),
+    (answer) =>
+      answer === 'collected' ? { done: true } : { done: false, reason: answer },
+  );
 }
 
 /**
@@ -124,7 +124,7 @@ export async function collectBatch(
  * pickup that is no longer theirs counts as success: there is nothing to undo.
  */
 export async function releasePickup(requestId: string): Promise<string | null> {
-  if (!supabase) return OFFLINE;
+  if (!supabase || isOffline()) return OFFLINE;
   const { error, status } = await supabase.rpc('release_pickup', { p_request_id: requestId });
   return error
     ? requestErrorMessage(status, 'No pudimos liberar la recolección. Vuelve a intentar.')
@@ -140,7 +140,7 @@ export async function rejectPickup(
   reason: ContaminationReason,
   note: string,
 ): Promise<{ rejected: boolean } | { error: string }> {
-  if (!supabase) return { error: OFFLINE };
+  if (!supabase || isOffline()) return { error: OFFLINE };
   const { data, error, status } = await supabase.rpc('reject_pickup', {
     p_request_id: requestId,
     p_reason: reason,

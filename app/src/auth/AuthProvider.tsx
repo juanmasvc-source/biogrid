@@ -40,12 +40,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [userId, setUserId] = useState<string | null | undefined>(
     supabase ? undefined : null,
   );
-  const [attempt, setAttempt] = useState(0);
+  const [attempt, setAttempt] = useState({ number: 0, quiet: false });
   const [loaded, setLoaded] = useState<{ key: string; state: AuthState } | null>(null);
   /** Set by a password sign-in until its shift has been turned off. */
   const freshSignIn = useRef(false);
 
-  const key = userId ? `${userId}:${attempt}` : null;
+  const key = userId ? `${userId}:${attempt.number}` : null;
 
   useEffect(() => {
     if (!supabase) return;
@@ -109,14 +109,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       : null;
   }, [userId]);
 
-  const reloadProfile = useCallback(() => setAttempt((n) => n + 1), []);
+  const reloadProfile = useCallback(
+    (quiet = false) => setAttempt(({ number }) => ({ number: number + 1, quiet })),
+    [],
+  );
 
   const value = useMemo<AuthContextValue>(() => {
     let state: AuthState = { status: 'loading' };
     if (userId === null) state = { status: 'signed_out' };
     else if (loaded && loaded.key === key) state = loaded.state;
-    return { state, signIn, signOut, reloadProfile };
-  }, [userId, key, loaded, signIn, signOut, reloadProfile]);
+    // Another try in the background, for the same user.
+    else if (attempt.quiet && loaded && userId && loaded.key.startsWith(`${userId}:`)) {
+      state = loaded.state;
+    }
+    return { state, userId: userId ?? null, signIn, signOut, reloadProfile };
+  }, [userId, key, attempt.quiet, loaded, signIn, signOut, reloadProfile]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

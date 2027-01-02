@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { FillLevel, RequestStatus } from '../lib/database.types';
+import type { BinChange } from '../lib/outbox';
 import { BinCard } from './BinCard';
 
 vi.mock('../lib/supabase', () => ({ supabase: null }));
@@ -10,6 +11,7 @@ vi.mock('../lib/supabase', () => ({ supabase: null }));
 function render(
   status: RequestStatus,
   bin: { fill_level?: FillLevel; clean_confirmed?: boolean } = {},
+  extra: { change?: BinChange; sending?: boolean } = {},
 ) {
   return renderToStaticMarkup(
     <BinCard
@@ -18,6 +20,7 @@ function render(
         label: 'Contenedor A',
         fill_level: 'p80_90',
         clean_confirmed: true,
+        updated_at: 'v0',
         ...bin,
         request: {
           id: 'r1',
@@ -29,7 +32,9 @@ function render(
           rejection_note: null,
         },
       }}
+      {...extra}
       userId="u1"
+      onChange={vi.fn()}
       onChanged={vi.fn()}
     />,
   );
@@ -56,5 +61,40 @@ describe('BinCard after nobody collected it', () => {
   it('uses the normal button in any other case', () => {
     expect(render('collected')).toContain('Solicitar recolección');
     expect(render('pending_offer')).not.toMatch(ASK_AGAIN);
+  });
+});
+
+describe('BinCard with a change waiting to be sent', () => {
+  const change: BinChange = {
+    kind: 'bin',
+    id: 'c1',
+    binId: 'b1',
+    binLabel: 'Contenedor A',
+    fillLevel: 'p80_90',
+    clean: true,
+    baseVersion: 'v0',
+    baseRequestId: 'r1',
+    savedAt: 0,
+    attempted: true,
+  };
+  const old = { fill_level: 'p50', clean_confirmed: false } as const;
+
+  it('shows what the kitchen chose, marked as pending', () => {
+    const html = render('collected', old, { change });
+    expect(html).toMatch(/aria-pressed="true"[^>]*>80-90 %/);
+    expect(html).toMatch(/type="checkbox"[^>]*checked=""/);
+    expect(html).toContain('Pendiente de enviar.');
+  });
+
+  it('does not let the kitchen ask until the server has the change', () => {
+    const html = render('collected', old, { change });
+    expect(html).toMatch(/disabled=""[^>]*>Solicitar recolección/);
+    expect(html).toContain('El pedido todavía no se ha enviado.');
+  });
+
+  it('only says that it is being sent during the first try', () => {
+    const html = render('collected', old, { change, sending: true });
+    expect(html).toContain('Enviando…');
+    expect(html).not.toContain('Pendiente de enviar');
   });
 });

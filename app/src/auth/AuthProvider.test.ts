@@ -116,6 +116,19 @@ describe('password sign-in', () => {
     expect(context.state.status).toBe('ready');
   });
 
+  it('keeps the screen during a try in the background', async () => {
+    fake.endShift.mockResolvedValueOnce(false);
+    await announce(null);
+    await signIn();
+    let answer!: (done: boolean) => void;
+    fake.endShift.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    await act(async () => context.reloadProfile(true));
+    expect(context.state.status).toBe('profile_error');
+    expect(context.userId).toBe('user-1');
+    await act(async () => answer(true));
+    expect(context.state.status).toBe('ready');
+  });
+
   it('leaves nothing pending after a wrong password', async () => {
     fake.auth.signInWithPassword.mockResolvedValueOnce({
       error: { code: 'invalid_credentials', status: 400 },

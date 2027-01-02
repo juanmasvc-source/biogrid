@@ -1,5 +1,7 @@
 import type { ContaminationReason, FillLevel, RequestStatus } from '../lib/database.types';
-import { OFFLINE, requestErrorMessage } from '../lib/requestErrors';
+import type { BinChange, SendResult } from '../lib/outbox';
+import { isOffline, OFFLINE, requestErrorMessage } from '../lib/requestErrors';
+import { sendOutcome } from '../lib/sendOutcome';
 import { supabase } from '../lib/supabase';
 
 export interface KitchenRequest {
@@ -18,6 +20,8 @@ export interface KitchenBin {
   label: string;
   fill_level: FillLevel;
   clean_confirmed: boolean;
+  /** Version of the bin, sent back with a change exactly as it was read. */
+  updated_at: string;
   /** Most recent pickup request, if any. */
   request: KitchenRequest | null;
 }
@@ -36,7 +40,7 @@ export async function fetchKitchenBins(orgId: string): Promise<KitchenBin[] | nu
   const { data, error } = await supabase
     .from('bins')
     .select(
-      'id, label, fill_level, clean_confirmed, pickup_requests(id, status, created_at, dispatch_round, pickup_deadline, rejection_reason, rejection_note)',
+      'id, label, fill_level, clean_confirmed, updated_at, pickup_requests(id, status, created_at, dispatch_round, pickup_deadline, rejection_reason, rejection_note)',
     )
     .eq('org_id', orgId)
     .order('label')
@@ -50,23 +54,32 @@ export async function fetchKitchenBins(orgId: string): Promise<KitchenBin[] | nu
   }));
 }
 
-export async function updateBin(
-  binId: string,
-  changes: { fill_level?: FillLevel; clean_confirmed: boolean },
-): ActionResult {
-  if (!supabase) return OFFLINE;
-  const failed = 'No pudimos guardar el cambio. Vuelve a intentar.';
-  const { data, error, status } = await supabase
-    .from('bins')
-    .update({ ...changes, updated_at: new Date().toISOString() })
-    .eq('id', binId)
-    .select('id');
-  if (error) return toMessage(error, status, failed);
-  return data.length === 0 ? failed : null;
+/**
+ * Sends a level and its clean confirmation. The server applies them only if the
+ * bin is still as this kitchen saw it, and recognizes a repeated send.
+ */
+export async function sendBinChange(change: BinChange): Promise<SendResult> {
+  if (!supabase) return { kind: 'retry', cause: 'lost' };
+  // Its earlier change is gone without an answer, so nothing tells what it was based on.
+  if (change.baseVersion === null) return { kind: 'failed', reason: 'changed' };
+  return sendOutcome(
+    supabase.rpc('save_bin_state', {
+      p_bin_id: change.binId,
+      p_fill_level: change.fillLevel,
+      p_clean_confirmed: change.clean,
+      p_base_version: change.baseVersion,
+      p_base_request_id: change.baseRequestId,
+      p_change_id: change.id,
+    }),
+    ([{ outcome, version }]) =>
+      outcome === 'saved'
+        ? { done: true, version: version ?? undefined }
+        : { done: false, reason: outcome },
+  );
 }
 
 export async function requestPickup(binId: string, userId: string): ActionResult {
-  if (!supabase) return OFFLINE;
+  if (!supabase || isOffline()) return OFFLINE;
   const { error, status } = await supabase
     .from('pickup_requests')
     .insert({ bin_id: binId, created_by: userId });
@@ -79,7 +92,7 @@ export async function requestPickup(binId: string, userId: string): ActionResult
 }
 
 export async function cancelRequest(requestId: string): ActionResult {
-  if (!supabase) return OFFLINE;
+  if (!supabase || isOffline()) return OFFLINE;
   const { data, error, status } = await supabase
     .from('pickup_requests')
     .update({ status: 'cancelled', updated_at: new Date().toISOString() })
