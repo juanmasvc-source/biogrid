@@ -2,7 +2,15 @@
 
 ## Resume here
 
-**Next task (not started): the rest of production.** The production database (`biogrid`) now has `0001`–`0016`, but no app points to it and it sends no notifications. Pending, in this order, and not to be started without the maintainer:
+**Current task, before production (2027-01-02): contamination rejection at pickup (`GAP-003`, `ADR-0010`, `Proposed`).** Built on the branch `feat/contamination-rejection`, **not merged**; `0017` is **not applied anywhere**. Checked on a local PostgreSQL 17 (126 checks `PASS`, races between sessions, 24 sessions for 40 s) and with 295 app tests, typecheck, lint, and build. Not tried in a browser or on a phone. In this order:
+1. The maintainer applies `0017` in `biogrid-dev` and runs `run_all_checks.sql` (126 rows, all `PASS`).
+2. Trial 19 (`docs/TEST-MATRIX.md`, section 11) with the app of the branch against `biogrid-dev`.
+3. Accept `ADR-0010`, and only then merge. **Never merge before step 1:** `main` deploys by itself, and the new kitchen screen needs the columns of `0017`.
+4. Apply `0017` in production before any app points to it.
+
+Pending in `GAP-003`: photo, rejection at the plant, disputes.
+
+**After that (not started): the rest of production.** The production database (`biogrid`) now has `0001`–`0016`, but no app points to it and it sends no notifications. Pending, in this order, and not to be started without the maintainer:
 1. **Decide which database the production app points to**, web and Android, and at which address (a new ADR; `docs/DEPLOY.md`, section 6). Today every app uses `biogrid-dev`.
 2. **Decide between a release and a debug APK** for recyclers (`ADR-0009`).
 3. **Edge Function `offer-push` and its secrets in production** (`docs/DEPLOY.md`, section 9.7), with a separate Firebase project before real users.
@@ -23,7 +31,7 @@
 - **Extra fake users in `biogrid-dev`** (created by the maintainer): `kitchen2.dev`, `recycler2.dev`, `recycler3.dev` (`@example.invalid`).
 
 **Next steps (in order):**
-1. **The rest of production** (see above).
+1. **Contamination rejection**, then **the rest of production** (see above).
 2. **Signed consent** of `GAP-021`: still to be written.
 3. **Trial on an iPhone** with the web app: installation, location, camera, and sound (iPhones do not vibrate).
 4. Team-dependent critical-path items in `docs/GAPS.md` (user interviews, lab outreach, regulatory consultation).
@@ -98,19 +106,20 @@
 
 ## In Progress
 
-- Nothing. Next: the rest of production (see "Resume here").
+- Contamination rejection at pickup, on `feat/contamination-rejection` (see "Resume here"). Next: the rest of production.
 
 ---
 
 ## Blockers & Open Decisions
 
 1. **Branch protection on GitHub:** Confirm `main` branch protection rules are enabled in repository settings before starting MVP PRs.
-2. **Open MVP design & ops items:** offers with the app closed (`GAP-025`, `ADR-0005` part 3), whether recyclers get a release build instead of a debug one (`ADR-0009`), DOM environment for component tests (`@testing-library/react` is installed but needs `jsdom` or similar, not approved yet), exhausted-queue operational notification (`GAP-002`), contamination rejection flow (`GAP-003`), tests before each deployment (CI), which database and address the production app uses, and map tile provider.
+2. **Open MVP design & ops items:** offers with the app closed (`GAP-025`, `ADR-0005` part 3), whether recyclers get a release build instead of a debug one (`ADR-0009`), DOM environment for component tests (`@testing-library/react` is installed but needs `jsdom` or similar, not approved yet), exhausted-queue operational notification (`GAP-002`), photo, plant rejection, and disputes for contamination (`GAP-003`), tests before each deployment (CI), which database and address the production app uses, and map tile provider.
 
 ---
 
 ## Recent Decisions
 
+- **2027-01-02:** The maintainer put contamination rejection at pickup (`GAP-003`) before production: reason from a short list, optional note, no batch, new confirmation by the kitchen; no photo and no plant rejection for now. Agent choices to confirm (`ADR-0010`): four reasons (plastic, glass, metal, other), note of 140 characters, allowed off shift but not after the deadline, the fill level stays, and no other recycler is sent.
 - **2027-01-02:** `0016` applied in production by the maintainer, who also found `0015` already applied there. Checks and seed are not run in production. Left for later: `offer-push` and its secrets there, the database of the production app, and a release or debug APK.
 - **2027-01-02:** Fixed APK signature (`ADR-0009`, `Accepted` by the maintainer after trial 18): signing after Gradle with `apksigner`; a random password kept next to the key in the backup; another artifact name when the key is missing.
 - **2026-12-29:** The maintainer accepted `ADR-0007` after the native design passed on a real phone. The immutability rule now covers `0001`–`0015`.
@@ -152,4 +161,4 @@
 
 ## Next Steps
 
-1. **MVP:** the rest of production (see "Resume here").
+1. **MVP:** contamination rejection, then the rest of production (see "Resume here").

@@ -20,7 +20,7 @@ Covers dispatch, collection, and weighing with migrations `0012` and `0013` (`AD
 | Mark | Meaning | Status |
 | --- | --- | --- |
 | `V:file` | Automated test in `app/src/**/file.test.ts(x)` | **Run, passes** |
-| `S:id` | Check in `supabase/tests/run_all_checks.sql` | **Run in `biogrid-dev`, all `PASS`** (116 rows with `0016`) |
+| `S:id` | Check in `supabase/tests/run_all_checks.sql` | **Run in `biogrid-dev`, all `PASS`** (116 rows with `0016`). The 10 rows of `0017` have run only on a local copy (section 11) |
 | `J:File` | Unit test of the native requests (`app/android/app/src/test/`), without a phone | **Run by the APK workflow, passes** |
 | `C` | Code review only | Read, not run |
 | `M:n` | Manual trial in section 6 | See the result of each trial |
@@ -37,6 +37,7 @@ Covers dispatch, collection, and weighing with migrations `0012` and `0013` (`AD
 | **Collected** | `collected` | batch `in_transit` |
 | **Weighed** | `collected` | batch `weighed` |
 | **Cancelled** / **Expired** | terminal | offers closed |
+| **Rejected** | `rejected_contaminated`, terminal (`0017`, section 11) | offer `accepted`, no batch |
 
 "Searching again" is **Offer** or **Waiting** with `dispatch_round` > 1.
 
@@ -283,3 +284,30 @@ Written before the code, on 2027-01-01. It states what should happen; "Verified 
 **Trial 17, sound of the new channel** (**passed**: maintainer, a POCO with Android 14, 2027-01-01. Our chime sounds, the floating window appears and stays, and "Sonido" shows `offer_chime`. Not reported: whether it was installed over the previous APK or after uninstalling, so the change of channel in an update is not proven): install the new APK, over the previous one if Android allows it, and turn the shift on. Each APK of the workflow may have a different signature; if Android refuses, uninstall first, and then this trial covers the sound but not the change of channel in an update. In Android's settings for BioGrid there is only one "Ofertas", and its sound is not a number. Then request a pickup with the app minimized: our chime sounds.
 
 **Trial 18, update with the fixed signature** (**passed**: maintainer, a POCO with Android 14, 2027-01-02. The second build installed over the first without errors, the session and the permissions were kept, and the offer rang with our chime. Both builds had the same code and version number. Needs the key of `docs/DEPLOY.md`, section 10): (a) uninstall the app, install an APK called `biogrid-test-apk`, sign in, and allow the permissions; (b) run the workflow again and install the new APK without uninstalling: Android accepts it, the session and the permissions are kept, and an offer still rings. This does not prove the change of channel of N34: the APKs with the earlier channel have another signature, so they must be uninstalled, and the channel goes with them.
+
+## 11. Contamination rejection at pickup (`0017`, `ADR-0010`)
+
+`S:` checks here ran on a local PostgreSQL 17 with PostGIS and imitations of Supabase Auth, Vault, and `pg_net` (2027-01-02: 126 rows, all `PASS`). **`0017` is not applied in `biogrid-dev`.** `L` is a local test with several real sessions, described below.
+
+| # | Scenario | Expected | Verified by |
+| --- | --- | --- | --- |
+| J01 | Recycler with an accepted pickup rejects it | Asks for a reason (and an optional detail), then to confirm. Request closed, no batch, recycler free | `S:C01` `S:C06` `V:cards` |
+| J02 | No reason, or a detail over 140 characters | The app does not let it through; the server answers `22023` | `S:C05` `V:cards` |
+| J03 | Kitchen screen after a rejection | "No se recogió: había vidrio. Corrígelo y vuelve a confirmar que está limpio.", plus the detail. The check is off and the level stays | `S:C01` `S:C02` `V:pickupRules` |
+| J04 | Kitchen asks again without confirming | Button disabled; the server refuses (`42501`). After confirming, it works | `S:C02` `V:pickupRules` |
+| J05 | Kitchen asks at the same instant as the rejection | It waits for the rejection and is refused | `L` |
+| J06 | Reject at the same time as the QR, in either order | The first one wins: batch or rejection, never both | `S:C03` `S:C04` `L` |
+| J07 | Reject and release at the same time | The first one wins | `S:C03` `L` |
+| J08 | Double tap, or reject again after a lost reply | One rejection; the first reason stays; the app says that it was recorded | `S:C03` `V:useRecyclerWork` `L` |
+| J09 | Reject when overdue, reopened, collected, or someone else's | `not_active`; "No se registró el rechazo" | `S:C03` `S:C04` `V:useRecyclerWork` |
+| J10 | Reject off shift, with a kept pickup | Works, like the QR | `S:C08` |
+| J11 | Offline, nothing sent | "No hay conexión"; the pickup, reason, and detail stay on screen | `V:recyclerApi` `V:useRecyclerWork` |
+| J12 | Kitchen, plant, or user without a profile calls it | `42501` | `S:G15` |
+| J13 | Writing the columns by hand, or a rejection without a reason | No privilege for clients; `23514` for anyone else | `S:C07` `S:G16` |
+| J14 | Another recycler reads the rejection | 0 rows | `S:C02` |
+| J15 | App version from before `0017` | Keeps working, without the button; the kitchen sees the earlier generic text | `C` |
+| J16 | New app version without `0017` in the database | **The kitchen screen cannot load its bins.** Apply `0017` before merging | `C` |
+
+**Local concurrency test (`L`, 2027-01-02).** Two sessions, the first one holding its transaction open for 1.5 s: rejection against request, QR, another rejection, and release; QR against rejection and request. With the earlier `bin_ready_for_request()` of `0006`, the first case did create a request for an unconfirmed bin; with `0017` it is refused. Then 24 sessions for 40 s over 8 bins and 6 recyclers (48,743 actions: confirm, ask, cancel, accept, decline, reject, release, QR, sweep, and deadlines): no deadlock, no rejected request with a batch, no collected request without one, no recycler with two pickups, and no request for an unconfirmed bin.
+
+**Trial 19, in `biogrid-dev`** (**not done**; needs `0017` there): (a) accept a pickup, reject it with "Vidrio" and a detail, and check the message on the kitchen screen; (b) the button to ask is disabled until the bin is confirmed again, and then the request works; (c) "Volver" in both steps leaves the pickup as it was; (d) on a phone, the form is readable and the keyboard does not hide "Continuar".
