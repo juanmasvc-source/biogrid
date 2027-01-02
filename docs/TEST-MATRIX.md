@@ -12,14 +12,15 @@ Covers dispatch, collection, and weighing with migrations `0012` and `0013` (`AD
 > - Confirmed by the maintainer on 2026-12-28: `0014` applied in `biogrid-dev`, and `run_all_checks.sql` there gave **97 rows, all `PASS`**.
 > - Confirmed by the maintainer on 2026-12-29: `0015` applied in `biogrid-dev`, and `run_all_checks.sql` there gave **107 rows, all `PASS`**. `0015` is **not applied in production**.
 > - Confirmed by the maintainer on 2026-12-29, on a real phone: the native background location (trials 12 and 13).
-> - **Not tested yet:** anything on an iPhone, the parts of trial 12 marked as not reported, and two real sessions racing on `0015`.
+> - On 2027-01-01, `0016` and the 116 checks ran on a local PostgreSQL 19 with PostGIS (PGlite) and **imitations** of Supabase Auth, Vault, and `pg_net`: all `PASS`. The maintainer then set up `biogrid-dev` and passed trial 15 there; the 116 checks there were all `PASS` too (confirmed by the maintainer on 2027-01-01).
+> - **Not tested yet:** the change of sound channel when the app is updated over an earlier version (N34), an offer without the full-screen permission (N33), anything on an iPhone, the parts of trial 12 marked as not reported, and two real sessions racing on `0015`.
 
 ## How to read "Verified by"
 
 | Mark | Meaning | Status |
 | --- | --- | --- |
 | `V:file` | Automated test in `app/src/**/file.test.ts(x)` | **Run, passes** |
-| `S:id` | Check in `supabase/tests/run_all_checks.sql` | **Run in `biogrid-dev`, all `PASS`** |
+| `S:id` | Check in `supabase/tests/run_all_checks.sql` | **Run in `biogrid-dev`, all `PASS`** (116 rows with `0016`) |
 | `J:File` | Unit test of the native requests (`app/android/app/src/test/`), without a phone | **Run by the APK workflow, passes** |
 | `C` | Code review only | Read, not run |
 | `M:n` | Manual trial in section 6 | See the result of each trial |
@@ -29,7 +30,7 @@ Covers dispatch, collection, and weighing with migrations `0012` and `0013` (`AD
 | Short name | Request | Offer / batch |
 | --- | --- | --- |
 | **None** | no active request | — |
-| **Offer** | `pending_offer` | one `offered` offer, 30 s |
+| **Offer** | `pending_offer` | one `offered` offer, 60 s (30 s before `0016`) |
 | **Waiting** | `pending_offer`, `wait_started_at` set | no offer; every eligible recycler is busy; at most 10 min |
 | **Accepted** | `accepted`, `pickup_deadline` in 2 h | offer `accepted` |
 | **Overdue** | `accepted`, deadline passed, not swept yet | lasts until the next sweep (about 10 s) |
@@ -64,7 +65,7 @@ Covers dispatch, collection, and weighing with migrations `0012` and `0013` (`AD
 | # | Action | State | Expected | Verified by |
 | --- | --- | --- | --- | --- |
 | R01 | Accept | Offer | Accepted, 2-hour deadline | `S:D04` `S:L01` |
-| R02 | Accept | Offer past 30 s | "Se acabó el tiempo"; next recycler | `S:D09` |
+| R02 | Accept | Offer past 60 s | "Se acabó el tiempo"; next recycler | `S:D09` |
 | R03 | Accept | Cancelled, or taken | "Ya no está disponible" | `S:D05` `V:offerRules` |
 | R04 | Accept | someone else's offer | `42501` | `S:D03` |
 | R05 | Decline | Offer | Next recycler; the caller gets the nearest waiting request | `S:D10` `S:W05` `S:W06` |
@@ -81,7 +82,7 @@ Covers dispatch, collection, and weighing with migrations `0012` and `0013` (`AD
 | R16 | Scan the right QR | Searching again, Collected, Weighed, Cancelled, Expired | `P0002`, "ya no está vigente" | `S:Q02` `S:L03` `V:qrRules` |
 | R17 | Scan a wrong or blank code | Accepted | `P0002` / not sent; pickup unchanged | `S:Q01` `V:qrRules` |
 | R18 | See time left | Accepted | "Recoge antes de las HH:MM"; warning from 30 minutes before | `V:pickupDeadline` `V:cards` |
-| R19 | Do nothing | Offer | Expires after 30 s; next recycler | `S:D12` |
+| R19 | Do nothing | Offer | Expires after 60 s; next recycler | `S:D12` |
 | R20 | Do nothing | Accepted | After 2 h: another recycler; "Se acabó el plazo para recoger" | `S:L03` `V:workNotices` |
 | R21 | Turn shift on | requests waiting | The next sweep (within 10 s) offers the oldest | `S:W07` |
 | R22 | Turn shift on | has an accepted pickup | No offers until it ends; the app says so | `S:W04` `C` |
@@ -108,7 +109,7 @@ Covers dispatch, collection, and weighing with migrations `0012` and `0013` (`AD
 
 | # | Event | Expected | Verified by |
 | --- | --- | --- | --- |
-| Y01 | Offer past 30 s | Closed; next recycler | `S:D12` |
+| Y01 | Offer past 60 s | Closed; next recycler | `S:D12` |
 | Y02 | Waiting, a recycler becomes free | They get the **nearest** waiting request | `S:W05` `S:W06` |
 | Y03 | Waiting, general retry | **Oldest** request first | `S:W07` |
 | Y04 | Waiting for 10 min | Expired | `S:W08` |
@@ -125,10 +126,10 @@ Covers dispatch, collection, and weighing with migrations `0012` and `0013` (`AD
 | X01 | **Double click** | Buttons disabled while sending; the index refuses a second request (`C`) | One answer, scan, or release at a time; a repeated release names its request, so it cannot touch another (`V:singleFlight` `S:L04`) | One weighing at a time (`V:singleFlight` `S:Q07`) |
 | X02 | **Two at once** | Two kitchens: two recyclers, or one waits (`S:W01` `S:W02`; real race `M:2`). Cancel against accept: the row lock lets one win (`C` `M:3`) | Two dispatchers for one recycler: profile lock, new check, unique index (`S:W03`; real race `M:2`) | Two operators: the second gets `55000` (`S:Q07`) |
 | X03 | **Sign out** | Request continues; status shown after signing in (`C`) | Shift off. Offer: declined with the shift (`S:S01`). Accepted: asks keep or release; a failed release keeps the session open (`V:leaveShift`) | No effect (`C`) |
-| X04 | **Close the tab** | Request continues. In `biogrid-dev` somebody must have an app open for deadlines to run (`C`) | Offer expires in 30 s; no new offers 3 min after the last location (`S:D13`). The server ends the shift after 10 min (`S:S05`, section 8). Accepted: 2-hour deadline (`S:L03`) | Typed weights are lost, nothing was sent (`C`) |
+| X04 | **Close the tab** | Request continues. In `biogrid-dev` somebody must have an app open for deadlines to run (`C`) | Offer expires in 60 s; no new offers 3 min after the last location (`S:D13`). The server ends the shift after 10 min (`S:S05`, section 8). Accepted: 2-hour deadline (`S:L03`) | Typed weights are lost, nothing was sent (`C`) |
 | X05 | **Offline, request not sent** | "No hay conexión"; nothing changes (`C`) | Same (`V:recyclerApi` `V:qrRules`) | Same (`V:weighingRules`) |
 | X06 | **Offline, reply lost** | The list is read again; a repeated request is refused (`C`) | Accept, release, or scan that did work is recognised after re-reading (`V:workNotices` `V:qrRules`) | Second try says "ya fue pesado" (`V:weighingRules`) |
-| X07 | **Session expired** | "Tu sesión venció" on actions (`C`) | Same, or the login screen. The offer expires in 30 s, dispatch skips them after 3 min, the server ends the shift after 10 min (`S:S05`), and the next sign-in leaves it off (`V:AuthProvider`) | Same (`V:weighingRules`) |
+| X07 | **Session expired** | "Tu sesión venció" on actions (`C`) | Same, or the login screen. The offer expires in 60 s, dispatch skips them after 3 min, the server ends the shift after 10 min (`S:S05`), and the next sign-in leaves it off (`V:AuthProvider`) | Same (`V:weighingRules`) |
 | X08 | **Reload** | State read from the server; sweep at once (`V:dispatchSweep` `C`) | Shift (section 8), offer, pickup, and deadline read from the server. **Sound and vibration may need one tap after a reload** (browser rule); a button asks for it (`V:AlertUnlock` `M:4`) | List read again (`C`) |
 
 ---
@@ -227,8 +228,56 @@ Written before the code, on 2026-12-29. It states what should happen; "Verified 
 | B22 | Phone restarted or new APK installed | Sharing does not start by itself; as B10 | `C` |
 | B23 | Accepted pickup, shift turned off | Sharing stops; the pickup stays and the QR still works | `S:S02` `V:leaveShift` |
 | B24 | The web view is reloaded while sharing | The service left behind is stopped before anything else | `V:backgroundSharing` |
-| B25 | Offer while the app is minimized | The phone stays eligible, but **there is no notification until part 3**: an unseen offer expires in 30 s and goes to the next recycler | `M:14`; the expiry `S:D12` |
+| B25 | Offer while the app is minimized | The phone stays eligible, and with part 3 it is notified (section 10): an unseen offer expires in 60 s and goes to the next recycler | `M:14`; the expiry `S:D12` |
 | B26 | A request hangs (weak signal, stalled DNS) | Given up after 20 s; the next report goes on | `J:ReportApi` `C` |
 | B27 | Someone gets a report token | It writes one recycler's location, during that shift only. It reads nothing | `S:T02` `S:T03` `S:T04` `S:G12` |
 | B28 | Android discards the hidden screen but not the app | Sharing goes on, with its notification. Opening the app starts it again | `C` |
 | B29 | App version without `0015` in the database | The screen says that the location could not be sent; the shift ends after 10 min | `J:ReportApi` |
+
+## 10. Push notifications of offers in the Android app (`0016`, `ADR-0008`)
+
+Written before the code, on 2027-01-01. It states what should happen; "Verified by" says what has been checked. `E` is the test of the Edge Function, and `M:15` is the trial at the end of this section, **passed on 2027-01-01**. `M:16`, on the floating window, **passed the same day** except case (e), not reported. `M:17`, on the sound of the new channel, **passed the same day**, but does not prove the change of channel in an update.
+
+| # | Scenario | Expected | Verified by |
+| --- | --- | --- | --- |
+| N01 | Offer, app minimized | Notification with our chime and vibration every 3 s: "Nueva recolección disponible" | `S:N01` `E` `J:OfferMessage`; on a phone `M:15` |
+| N02 | Offer, phone locked | As N01, also on the lock screen | `M:15` |
+| N03 | Offer, app closed from recents less than 3 min ago | As N01. Later there are no offers: the location is too old (`S:D13`) | `M:15` |
+| N04 | App force-stopped | Nothing until the app is opened (Android rule) | `C` |
+| N05 | Offer, app on screen | Only the in-app alert; no notification | `C` `M:15` |
+| N06 | Tap on the notification | The app opens on the offer, and the notification goes away | `C` `M:15` |
+| N07 | App opened from its icon with a notification showing | The notification goes away; the offer is on screen and rings there | `C` `M:15` |
+| N08 | Accepted or declined | The notification goes away on every phone of that recycler | `S:N02` `E` `V:useRecyclerWork` `M:15` |
+| N09 | Nobody answers in 60 s | The phone removes it by itself. No message is sent | `S:N02` `J:OfferMessage` `M:15` |
+| N10 | The kitchen cancels | It goes away (normal priority: a sleeping phone may keep it until the deadline) | `S:N02` `E` `M:15` |
+| N11 | The shift ends with an open offer | As N10; the next recycler is notified | `S:N02` |
+| N12 | The closure arrives before the offer | The offer is not shown | `C` |
+| N13 | The message arrives late | FCM drops it after the deadline; if it was delayed, it shows only for the time left | `E` `J:OfferMessage` |
+| N14 | The phone's clock is wrong | The notification still ends, at most 60 s after it arrives | `J:OfferMessage` |
+| N15 | Next offer right after the previous one | Replaces it and sounds again | `C` `M:15` |
+| N16 | Contents | Event, offer id, and seconds. No address, name, zone, distance, or coordinate | `E` `S:N01` |
+| N17 | Sign out | The phone is unregistered and its row deleted with the session; no more notifications | `S:N04` `V:AuthProvider` `M:15` |
+| N18 | Session revoked or ended from another place | The row goes with the session | `S:N04` |
+| N19 | Another recycler signs in on the same phone | The device becomes theirs; the previous one gets nothing there | `S:N03` |
+| N20 | Two phones with the same account | Only the one that holds the shift rings | `S:N05` |
+| N21 | FCM rejects the device | Its row is deleted | `E` `S:N06` |
+| N22 | FCM or Google fails for a moment | One retry; the device is kept | `E` |
+| N23 | Notifications denied, or only offers blocked | The screen says so and how to allow them | `V:shiftRules` `M:15` |
+| N24 | No Firebase in the APK, no internet, or `0016` missing | The screen says that the app must stay open; it retries | `V:offerPush` |
+| N25 | Vault secrets missing, `pg_net` failing | Dispatch works as before, without notifications | `S:N07` |
+| N26 | Someone calls the Edge Function | `401` without the secret. With a made-up offer id, nothing is sent | `E` |
+| N27 | A kitchen, plant, or signed-out user | Cannot register a device; nobody can read them | `S:G13` `S:G14` |
+| N28 | The transaction that made the offer fails | Nothing is sent: `pg_net` waits for the commit | `C` |
+| N29 | Web app or iPhone | As before, without push | `C` |
+| N30 | Silent mode or Do Not Disturb | The phone's rules win: it may only vibrate, or show nothing | `C` |
+| N31 | Offer, phone unlocked and in another app | The floating window stays until the offer is opened, swiped away, cancelled, or runs out | `C` `M:16` |
+| N32 | Offer, phone locked or screen off | As N02: the app does not open by itself, and the notification stays | `C` `M:16` |
+| N33 | Full-screen permission revoked (Google Play, or by hand) | Notification, sound, and vibration as before; the floating window may hide earlier | `C` (`M:16` (e) not reported) |
+| N34 | The app is updated | The channel "Ofertas" keeps our chime: it is addressed by name. The earlier channel, by number, is deleted | `C`; file in the APK checked by the workflow; the sound by `M:17`. **The change of channel in an update is not proven** |
+| N35 | Power button, or notification panel opened, while it rings | It goes silent and the notification stays. After unlocking, the floating window does not come back (Android behaviour, accepted) | `M:16` |
+
+**Trial 15, on a real phone** (**passed**: the maintainer reported that all 7 cases passed on a POCO with Android 14, 2027-01-01. The floating window hid after about 10 s, while the notification and the sound went on; N31 answers that. Needs `docs/DEPLOY.md`, section 9): turn the shift on and check that the screen says the notices are on. Then request a pickup from the kitchen with the app (a) minimized, (b) locked for 10 minutes, (c) closed from recents less than 3 minutes before, and (d) on screen. In (a), try: tapping it, accepting, letting it run out, cancelling from the kitchen, and a second offer right after declining. Then (e) block "Ofertas" in Android's settings, and (f) sign out and request again: silence.
+
+**Trial 16, floating window** (**passed** except (e), not reported: maintainer, a POCO with Android 14, 2027-01-01; in (d), with the offer arriving while locked, it rang, vibrated, and showed on the lock screen. See also N35): (a) phone unlocked, in another app: the window stays for the whole offer if nobody touches it, and goes away at the deadline; (b) the same, cancelling from the kitchen; (c) tap it: the app opens on the offer; (d) phone locked with the screen off, and again with the lock screen showing: it rings, the app does not open, and the notification stays; (e) turn off full-screen notifications for BioGrid in Android's special app access: it still rings.
+
+**Trial 17, sound of the new channel** (**passed**: maintainer, a POCO with Android 14, 2027-01-01. Our chime sounds, the floating window appears and stays, and "Sonido" shows `offer_chime`. Not reported: whether it was installed over the previous APK or after uninstalling, so the change of channel in an update is not proven): install the new APK, over the previous one if Android allows it, and turn the shift on. Each APK of the workflow may have a different signature; if Android refuses, uninstall first, and then this trial covers the sound but not the change of channel in an update. In Android's settings for BioGrid there is only one "Ofertas", and its sound is not a number. Then request a pickup with the app minimized: our chime sounds.

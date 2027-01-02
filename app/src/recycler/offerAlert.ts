@@ -1,4 +1,5 @@
 import { serverNow } from '../lib/serverClock';
+import { isOfferPushReady } from '../push/push';
 import type { PendingOffer } from './recyclerApi';
 
 /** The chime and the vibration both end well before the next repetition. */
@@ -32,6 +33,8 @@ let ringing: {
   deadline: number;
   /** The last ring could not be heard or felt in full. */
   muted: boolean;
+  /** Arrived with the app hidden, where the Android notification rings (ADR-0008). */
+  quiet: boolean;
   repeat: Timer;
   expiry: Timer;
 } | null = null;
@@ -91,6 +94,7 @@ export function syncOfferAlert(
     offerId: offer.offer_id,
     deadline: Date.now() + msLeft,
     muted: false,
+    quiet: isHidden() && isOfferPushReady(),
     repeat: startRepeating(),
     expiry: setTimeout(stopOfferAlert, msLeft),
   };
@@ -131,8 +135,16 @@ function alertStateChanged(): void {
   listeners.forEach((listener) => listener());
 }
 
+function isHidden(): boolean {
+  return typeof document !== 'undefined' && document.visibilityState === 'hidden';
+}
+
 /** Never throws: the offer card matters more. */
 function ring(): void {
+  if (ringing?.quiet) {
+    if (isHidden()) return;
+    ringing.quiet = false;
+  }
   if (ringing) ringing.muted = isAlertBlocked();
   vibrate(VIBRATION_MS);
   stopChime();

@@ -66,6 +66,28 @@ jobs:
           npm ci
           npm run android:sync
 
+      # Firebase (ADR-0008). Never print the file: these logs are public.
+      - name: Write google-services.json from the secret
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          file=app/android/app/google-services.json
+          if [ -z "$GOOGLE_SERVICES_JSON" ]; then
+            echo "::error::Missing Actions secret GOOGLE_SERVICES_JSON. Add it under Settings > Secrets and variables > Actions > Secrets (docs/DEPLOY.md)."
+            exit 1
+          fi
+          printf '%s' "$GOOGLE_SERVICES_JSON" > "$file"
+          if ! jq -e 'any(.client[]; .client_info.android_client_info.package_name == "com.gridmakers.biogrid")' \
+            "$file" >/dev/null 2>&1; then
+            echo "::error::GOOGLE_SERVICES_JSON is not the google-services.json of com.gridmakers.biogrid."
+            exit 1
+          fi
+          # The service account can send messages, and must never be in an APK.
+          if jq -e '.. | objects | has("private_key")' "$file" 2>/dev/null | grep -q true; then
+            echo "::error::GOOGLE_SERVICES_JSON holds a private key. Use google-services.json, and revoke that key."
+            exit 1
+          fi
+
       - name: Test the native code and compile the APK
         working-directory: app/android
         run: ./gradlew :app:testDebugUnitTest :app:assembleDebug --no-daemon
@@ -77,7 +99,8 @@ jobs:
           aapt2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
           permissions=$("$aapt2" dump permissions "$apk")
           for name in CAMERA ACCESS_COARSE_LOCATION ACCESS_FINE_LOCATION VIBRATE \
-            FOREGROUND_SERVICE FOREGROUND_SERVICE_LOCATION POST_NOTIFICATIONS WAKE_LOCK; do
+            FOREGROUND_SERVICE FOREGROUND_SERVICE_LOCATION POST_NOTIFICATIONS WAKE_LOCK \
+            USE_FULL_SCREEN_INTENT; do
             grep -q "android.permission.$name'" <<<"$permissions" ||
               { echo "::error::The APK lacks the $name permission."; exit 1; }
           done
@@ -92,6 +115,17 @@ jobs:
             grep -q "$attribute" <<<"$service" ||
               { echo "::error::The location service lacks $attribute."; echo "$service"; exit 1; }
           done
+          grep -q 'biogrid.OfferMessagingService' <<<"$manifest" ||
+            { echo "::error::The APK lacks the offer messaging service."; exit 1; }
+          resources=$("$aapt2" dump resources "$apk")
+          # The offers channel finds its sound by this name.
+          grep -q ' raw/offer_chime$' <<<"$resources" ||
+            { echo "::error::The APK lacks the sound raw/offer_chime."; exit 1; }
+          # Only whether it is there: the values stay out of the log.
+          if ! grep -q 'string/google_app_id' <<<"$resources"; then
+            echo "::error::The APK was compiled without Firebase."
+            exit 1
+          fi
           if ! unzip -p "$apk" assets/capacitor.config.json | jq -e \
             '.loggingBehavior == "none" and (.plugins.CapacitorHttp.enabled | not)' >/dev/null; then
             echo "::error::The APK config must turn off bridge logs and CapacitorHttp (ADR-0007)."

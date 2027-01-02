@@ -68,7 +68,7 @@ Every function below is defined with `SECURITY DEFINER` (except `server_time()` 
 | `public.cleanup_location_on_shift_end()` | None (trigger only) | Fired by `profiles` trigger | Deletes `recycler_locations` row when `on_shift` becomes `false`. |
 | `public.trg_fn_recycler_locations_stamp()` *(`0011`)* | None (trigger only) | Fired `BEFORE INSERT OR UPDATE` on `recycler_locations` | Sets `updated_at = now()`, replacing any client value. |
 | `public.purge_stale_recycler_locations()` | None (`service_role` / `postgres`) | Server maintenance / `pg_cron` | Deletes `recycler_locations` for off-shift users or older than 24 h (`0003`; scheduled hourly by `0005`). |
-| `public.offer_window()` | `authenticated`, `service_role` | Read-only constant | Returns acceptance timer duration (`interval '30 seconds'`). |
+| `public.offer_window()` | `authenticated`, `service_role` | Read-only constant | Returns acceptance timer duration (`interval '30 seconds'`; `interval '60 seconds'` from `0016`). |
 | `public.max_offers_per_request()` | `authenticated`, `service_role` | Read-only constant | Returns max sequential offers per request (`5`). |
 | `public.location_max_age()` | `authenticated`, `service_role` | Read-only constant | Returns maximum recycler location age for dispatch eligibility (`interval '15 minutes'`; `interval '3 minutes'` from `0011`). |
 | `public.dispatch_next_offer(p_request_id uuid)` | `service_role` *(internal)* | Internal / server only | Locks request (then any pending offer), selects nearest on-shift recycler within 5 km with location `updated_at >= now() - location_max_age()` not yet offered, creates `offered` row (`offered_at = clock_timestamp()`, `expires_at = clock_timestamp() + offer_window()`; `offer_created` event with `actor_id = NULL`), or marks request `expired`. |
@@ -181,3 +181,18 @@ The Android app reports the location from native code, with a token instead of a
 | `trg_fn_profiles_revoke_report_token()` | None (trigger) | Before any write to `profiles.on_shift` | Deletes the token. |
 
 `0015` ends with a check that fails the migration if `anon` could call any other function or read any table of `public`. Check `G12` repeats it. **Every new function must still `REVOKE ALL ... FROM PUBLIC, anon`.**
+
+## 8. Changes in `0016` (`ADR-0008`; applied in `biogrid-dev` on 2027-01-01, **pending in production**)
+
+Notifications of offers. `anon` gets nothing new.
+
+| Object | Access | Caller check | Change |
+| --- | --- | --- | --- |
+| `push_devices` | No role, not even `service_role` | RLS on, no policies | New. Firebase installation ID, user, and login session of a phone. Deleted with the session (foreign key to `auth.sessions`). |
+| `register_push_device(p_installation_id)` | `authenticated` | `recycler`, own existing session | Links the phone to the caller's session and takes it from any earlier one. Nobody can read it back. |
+| `offer_push_targets(p_offer_id)` | `service_role` | Called by the Edge Function | Installation IDs to notify and whole seconds left (0: closed). No user, place, or distance. |
+| `forget_push_device(p_installation_id)` | `service_role` | Called by the Edge Function | Deletes a phone that FCM rejected. |
+| `trg_fn_pickup_offers_push()` | None (trigger) | New offer, or an offer closed before its deadline | Reads two Vault secrets and queues a `pg_net` request with the offer id. Never raises an error. |
+| `offer_window()` | Unchanged | Unchanged | 60 seconds. |
+
+Checks: `N01`–`N07`, `G13`, `G14`.

@@ -2,27 +2,30 @@
 
 ## Resume here
 
-**Real state (2026-12-29, all in `main`):**
-- **Database:** `0001`–`0013` applied in production (`biogrid`) and in `biogrid-dev` (except `0005`, not needed there). `0014` applied in `biogrid-dev` and in production (confirmed by the maintainer on 2026-12-29). **`0015` applied in `biogrid-dev` (107 rows, all `PASS`, confirmed by the maintainer on 2026-12-29); pending in production.**
+**Next task (not started): a fixed signature for the APK.** The workflow may sign each APK with a different debug key, so Android can refuse an update and the person has to uninstall. It is needed before giving the app to recyclers. The signing key must never be in the repository. Once it exists, prove the change of sound channel in an update (N34 in `docs/TEST-MATRIX.md`).
+
+**Real state (2027-01-01, all in `main`):**
+- **Database:** `0001`–`0013` applied in production (`biogrid`) and in `biogrid-dev` (except `0005`, not needed there). `0014` applied in `biogrid-dev` and in production (confirmed by the maintainer on 2026-12-29). **`0015` applied in `biogrid-dev` (107 rows, all `PASS`, confirmed by the maintainer on 2026-12-29); pending in production. `0016` applied in `biogrid-dev` (116 rows, all `PASS`, confirmed by the maintainer on 2027-01-01); pending in production.**
 - **App:** login, kitchen, recycler (with QR collection) and plant screens, with the dispatch rules of `ADR-0003` (`Accepted`). **Deployed on Cloudflare Workers against `biogrid-dev`** (`ADR-0004`, `docs/DEPLOY.md`); every push to `main` deploys.
 - **Confirmed by the maintainer in `biogrid-dev`:** two kitchens at once (one offer and the waiting notice), "No puedo recoger", overdue pickup, ending the shift and signing out with an accepted pickup (keep, release, cancel), cancelling with an open offer, and closing the tab. Also QR collection with the typed code and the plant screen.
 - **Confirmed by the maintainer on a real Android phone (2026-12-28, app installed as a PWA):** GPS location, offer arrival, QR scan with the camera, and "Recogida" on the kitchen screen. The first alert sounded, but it was unpleasant and seemed like two offers, and the vibration was barely felt.
 - **New offer alert (2026-12-28):** one rising chime and a long vibration, repeated every 3 seconds until the offer is answered or closes, and an "Activar sonido y vibración" button on shift while the browser still waits for a tap. The maintainer confirmed that the sound, the vibration, and the "Actualizar" notice work on a real Android phone.
 - **Android app (`ADR-0005`, part 1 of 3):** the test APK (`biogrid-test-apk` artifact, 30 days, points to `biogrid-dev`) passed on the maintainer's phone on 2026-12-28: icon, sign-in, location, offer with sound and vibration, QR camera, map, Back button, and header. **Failed:** the shift turned on by itself after signing in.
 - **Android part 2 (`ADR-0007`, `Accepted`): done.** While on shift, our own foreground service sends the location every 30 s with native HTTP and a token per shift (`0015`). Passed on a real phone (maintainer, 2026-12-29): a phone locked for 10 minutes (21 of 21 uploads), minimized for more than an hour, turning the shift off, closing from recents, airplane mode, GPS off, another device, signing out, and an offer received while minimized. Not reported: denied notifications, a shift ended by hand from the SQL editor, and battery use. The temporary diagnostic was removed; the APK without it has not been tried on a phone.
+- **Android part 3 (`ADR-0008`, `Accepted`): done.** Push notifications of offers with FCM, and 60-second offers. Set up in `biogrid-dev`. Passed on a real phone (maintainer, 2027-01-01, a POCO with Android 14): trials 15, 16, and 17 (`docs/TEST-MATRIX.md`, section 10). Not proven: the change of sound channel in an update, and an offer without the full-screen permission. Known limit: after closing the app from recents, offers arrive for about 3 minutes only, because the location stops (`ADR-0007`).
 - **Shift lifecycle (`ADR-0006`, `Accepted`):** the app changes and `0014` are merged into `main`.
 - **Separate review (reported by the maintainer):** on a local copy with PostgreSQL 16 and PostGIS, the 86 checks and 182,000 actions with 24 sessions passed without deadlocks or invalid states.
 - **Not tested yet:** the shift fix on any device, and anything on an iPhone.
 - **Extra fake users in `biogrid-dev`** (created by the maintainer): `kitchen2.dev`, `recycler2.dev`, `recycler3.dev` (`@example.invalid`).
 
 **Next steps (in order):**
-1. **Android part 3 (next task): push notifications of offers with FCM** (`ADR-0005`). The maintainer creates the Firebase project.
-2. **Maintainer: apply `0015` in production** before any Android app points to it. Today every app uses `biogrid-dev`.
+1. **Fixed signature for the APK** (see above).
+2. **Maintainer: apply `0015` and `0016` in production** (`docs/DEPLOY.md`, section 9) before any Android app points to it. Today every app uses `biogrid-dev`.
 3. **Signed consent** of `GAP-021`: still to be written.
 4. **Trial on an iPhone** with the web app: installation, location, camera, and sound (iPhones do not vibrate).
 5. Team-dependent critical-path items in `docs/GAPS.md` (user interviews, lab outreach, regulatory consultation).
 
-**Known pending:** until FCM exists, a recycler with the Android app minimized stays eligible but gets no notification of an offer. In the web app, a shift still ends after 10 minutes in the background. Other known limits are in `docs/TEST-MATRIX.md`, section 7, and `ADR-0007`.
+**Known pending:** in the web app, a shift still ends after 10 minutes in the background. Other known limits are in `docs/TEST-MATRIX.md`, section 7, and `ADR-0007`.
 
 **Maintainer preferences:**
 - Short answers with the important points highlighted.
@@ -35,11 +38,11 @@
 - Read only `AGENTS.md` and `docs/STATE.md`.
 - Do not ask context questions already answered in the repo.
 - Work on one branch per task.
-- Never edit applied migrations (`0001`–`0015`); changes go in a new migration.
+- Never edit applied migrations (`0001`–`0016`); changes go in a new migration.
 
 ---
 
-- **Last updated:** 2026-12-29
+- **Last updated:** 2027-01-01
 - **Current internal engineering phase:** **MVP (Dec 2026–Jan 2027)** — `ADR-0001` accepted (`us-west-2` Oregon); minimal PWA skeleton in `app/` pushed to `origin/main`; migrations `0001`–`0003` applied in Supabase (`2026-12-13`, `seed.sql` not loaded, open sign-up disabled); `0004_dispatch_functions.sql` and `0005_cron_jobs.sql` applied in Supabase without errors (`2026-12-14`, Postgres 17.12, 2 `pg_cron` jobs); `0006`–`0008` applied in `biogrid-dev` and production (`2026-12-15`); `0009`–`0011` applied in both (`2026-12-22`); `0012`–`0013` applied in both (`2026-12-23`); login, role routing, kitchen and recycler screens in `app/`; `ADR-0002` `Accepted` (2026-12-13); `ADR-0003` `Accepted` (2026-12-23).
 - **Competition status:** GSC **Phase 1 (IGNITE)** proposal submitted on **24 November 2026**. The team advanced to Phase 2 (BUILD, until 22 Feb 2027), as confirmed by the maintainer on 2026-12-28.
 
@@ -143,5 +146,5 @@
 
 ## Next Steps
 
-1. **MVP:** FCM notifications of offers (`ADR-0005`, part 3).
+1. **MVP:** a fixed signature for the Android APK.
 2. **MVP:** apply `0015` in production (maintainer).

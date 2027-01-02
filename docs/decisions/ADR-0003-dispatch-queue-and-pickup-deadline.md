@@ -2,6 +2,7 @@
 
 - **Status:** Accepted (by the maintainer on 2026-12-23)
 - **Date:** 2026-12-23
+- **Amended by:** [ADR-0008](ADR-0008-offer-push-notifications.md) on 2027-01-01: an offer lasts 60 s
 
 ## Context
 
@@ -18,6 +19,7 @@ Implemented in `0012` and `0013` (applied in `biogrid-dev` and in production, co
 
 1. **One offer per recycler.** A recycler has at most one pending offer, and none with an accepted pickup. To create an offer, the server locks the recycler's `profiles` row with `FOR NO KEY UPDATE SKIP LOCKED`, checks again that they are free, and inserts. A partial unique index is the last guarantee.
 2. **Waiting queue.** If every eligible recycler is busy, the request stays `pending_offer` without an offer for at most 10 minutes per round (`max_recycler_wait()`). A recycler who becomes free gets the **nearest** waiting request; the periodic sweep retries the **oldest** first. With nobody eligible, the request expires at once, as before.
+   **Offer window (amended, `0016`):** a recycler has **60 seconds** to answer (`offer_window()`); it was 30. A notification takes some seconds to arrive, and the phone has to be unlocked. With at most 5 offers per round, a request that nobody answers now runs out after 5 minutes, not 2.5.
 3. **Deadline and release.** An accepted pickup must be collected within 2 hours (`pickup_window()`). When that passes, or the recycler calls `release_pickup`, the request starts a new round: offer cap and wait restart, and that recycler is never asked again. Recyclers who only declined may be asked again in the new round.
 4. **Leaving.** Ending the shift declines the pending offer in a database trigger. An accepted pickup is kept unless the recycler chooses to release it; its QR works off shift.
 5. **One sweep.** `process_expired_offers()` keeps its name, so the `0005` job is unchanged, and now closes overdue offers, pickups, and waits. The open kitchen and recycler screens also call it every 10 seconds. The app does not know whether a cron job exists; in production the extra calls are harmless.

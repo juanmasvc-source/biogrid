@@ -1,3 +1,4 @@
 # The wrapper script runs on Linux in CI and must keep LF endings.
 gradlew text eol=lf
 *.jar binary
+*.wav binary

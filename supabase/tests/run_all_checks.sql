@@ -3,12 +3,13 @@
 -- ============================================================================
 -- BioGrid automated SQL checks (RLS, dispatch, custody, reception).
 --
--- Prerequisites: migrations 0001-0004, 0006, 0007 and 0010-0015,
+-- Prerequisites: migrations 0001-0004, 0006, 0007 and 0010-0016,
 -- supabase/seed.sql, dev_setup.sql (0005 is not needed; 0008 does nothing
 -- without pg_cron).
 --
--- EXPECTED: 107 rows (104 check ids; R01 reports 4 rows, R01a-R01d). EVERY row
--- must PASS. T01-T08, G11 and G12 need 0015. S04-S11, G09, G10 and D19 need 0014. The W and L checks,
+-- EXPECTED: 116 rows (113 check ids; R01 reports 4 rows, R01a-R01d). EVERY row
+-- must PASS. N01-N07, G13 and G14 need 0016, and so do D01, D08, D09, D12, O02 and
+-- S03 (60-second offers). T01-T08, G11 and G12 need 0015. S04-S11, G09, G10 and D19 need 0014. The W and L checks,
 -- S01-S03, R12, G07, G08 and D18 need 0012 and 0013. Without 0011, D13-D15 and D17 fail. Without 0010, O01-O05 fail.
 -- Without 0007, G06 fails. Without 0006, RLS checks fail with 42P17 (infinite
 -- recursion in policy) and the G checks and Q08 fail because a user without a
@@ -30,7 +31,7 @@
 --            policy helpers (0007), O = recycler offer RPCs (0010),
 --            W = one offer per recycler and waiting queue, L = pickup deadline
 --            and release, S = the shift (0012-0014), T = location reports with a
---            shift token (0015).
+--            shift token (0015), N = push notifications of offers (0016).
 --
 -- Limitation: one session cannot test true concurrency. D03-D06 cover the
 -- "two recyclers" rule sequentially and through the unique index, and W01-W04
@@ -762,7 +763,7 @@ BEGIN
     INTO v_window, v_dist
     FROM public.pickup_offers WHERE request_id = v_req AND rank = 1;
     v_ok := v_offers = '1:R1:offered'
-      AND abs(v_window - 30) < 1
+      AND abs(v_window - 60) < 1
       AND v_dist % 100 = 0;
     v_msg := format('offers=%s window_s=%s approx_m=%s', v_offers, round(v_window, 2), v_dist);
     RAISE EXCEPTION USING ERRCODE = 'BG001';
@@ -770,7 +771,7 @@ BEGIN
     WHEN SQLSTATE 'BG001' THEN NULL;
     WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
   END;
-  PERFORM pg_temp.bg_report('D01', 'rank-1 offer goes to the nearest recycler', '1:R1:offered, 30 s window, rounded distance', v_ok, v_msg);
+  PERFORM pg_temp.bg_report('D01', 'rank-1 offer goes to the nearest recycler', '1:R1:offered, 60 s window, rounded distance', v_ok, v_msg);
 END;
 $t$;
 
@@ -903,7 +904,7 @@ BEGIN
     v_req := pg_temp.bg_new_request();
     BEGIN
       INSERT INTO public.pickup_offers (request_id, recycler_id, rank, expires_at)
-      VALUES (v_req, '99999999-0000-4000-8000-000000000003', 2, clock_timestamp() + interval '30 seconds');
+      VALUES (v_req, '99999999-0000-4000-8000-000000000003', 2, clock_timestamp() + interval '60 seconds');
       v_msg := 'second pending offer inserted';
     EXCEPTION WHEN OTHERS THEN
       v_state := SQLSTATE;
@@ -953,7 +954,7 @@ BEGIN
     PERFORM pg_temp.bg_fixture();
     v_req := pg_temp.bg_new_request();
     v_offer := pg_temp.bg_offer(v_req, 1);
-    PERFORM pg_temp.bg_age_offers(v_req, interval '25 seconds');
+    PERFORM pg_temp.bg_age_offers(v_req, interval '55 seconds');
     PERFORM pg_temp.bg_claims('99999999-0000-4000-8000-000000000002');
     SET LOCAL ROLE authenticated;
     v_result := public.accept_offer(v_offer);
@@ -964,7 +965,7 @@ BEGIN
     WHEN SQLSTATE 'BG001' THEN NULL;
     WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
   END;
-  PERFORM pg_temp.bg_report('D08', 'accepting 25 s after the offer still works', 'accepted', v_ok, v_msg);
+  PERFORM pg_temp.bg_report('D08', 'accepting 55 s after the offer still works', 'accepted', v_ok, v_msg);
 END;
 $t$;
 
@@ -977,7 +978,7 @@ BEGIN
     PERFORM pg_temp.bg_fixture();
     v_req := pg_temp.bg_new_request();
     v_offer := pg_temp.bg_offer(v_req, 1);
-    PERFORM pg_temp.bg_age_offers(v_req, interval '31 seconds');
+    PERFORM pg_temp.bg_age_offers(v_req, interval '61 seconds');
     PERFORM pg_temp.bg_claims('99999999-0000-4000-8000-000000000002');
     SET LOCAL ROLE authenticated;
     v_result := public.accept_offer(v_offer);
@@ -992,7 +993,7 @@ BEGIN
     WHEN SQLSTATE 'BG001' THEN NULL;
     WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
   END;
-  PERFORM pg_temp.bg_report('D09', 'accepting after 30 s fails and escalates', 'expired; 1:R1:expired 2:R2:offered', v_ok, v_msg);
+  PERFORM pg_temp.bg_report('D09', 'accepting after 60 s fails and escalates', 'expired; 1:R1:expired 2:R2:offered', v_ok, v_msg);
 END;
 $t$;
 
@@ -1053,7 +1054,7 @@ BEGIN
   BEGIN
     PERFORM pg_temp.bg_fixture();
     v_req := pg_temp.bg_new_request();
-    PERFORM pg_temp.bg_age_offers(v_req, interval '31 seconds');
+    PERFORM pg_temp.bg_age_offers(v_req, interval '61 seconds');
     PERFORM pg_temp.bg_claims('99999999-0000-4000-8000-000000000001');
     SET LOCAL ROLE authenticated;
     v_first := public.process_expired_offers();
@@ -1703,7 +1704,7 @@ BEGIN
     RESET ROLE;
 
     -- Past its deadline, but not yet closed by process_expired_offers().
-    PERFORM pg_temp.bg_age_offers(v_req, interval '31 seconds');
+    PERFORM pg_temp.bg_age_offers(v_req, interval '61 seconds');
 
     SET LOCAL ROLE authenticated;
     SELECT count(*) INTO v_after FROM public.get_my_pending_offer();
@@ -1867,7 +1868,7 @@ BEGIN
     v_b := pg_temp.bg_request_for('22222222-2222-4222-8222-222222222202');
     BEGIN
       INSERT INTO public.pickup_offers (request_id, recycler_id, rank, expires_at)
-      VALUES (v_b, '99999999-0000-4000-8000-000000000002', 1, clock_timestamp() + interval '30 seconds');
+      VALUES (v_b, '99999999-0000-4000-8000-000000000002', 1, clock_timestamp() + interval '60 seconds');
       v_state := 'no error';
     EXCEPTION WHEN OTHERS THEN
       v_state := SQLSTATE;
@@ -2467,7 +2468,7 @@ BEGIN
   BEGIN
     PERFORM pg_temp.bg_fixture();
     v_a := pg_temp.bg_new_request();
-    PERFORM pg_temp.bg_age_offers(v_a, interval '31 seconds');
+    PERFORM pg_temp.bg_age_offers(v_a, interval '61 seconds');
     PERFORM pg_temp.bg_claims('99999999-0000-4000-8000-000000000002');
     SET LOCAL ROLE authenticated;
     UPDATE public.profiles SET on_shift = false WHERE id = '99999999-0000-4000-8000-000000000002';
@@ -3412,7 +3413,345 @@ END;
 $t$;
 
 -- ============================================================================
--- 14. Result table (must stay the last statement)
+-- 14. N: push notifications of offers (0016)
+--     Nothing is really sent: pg_net waits for a commit, and every check rolls
+--     back. Device ids, address, and secret are FAKE.
+-- ============================================================================
+
+-- Fixture plus one phone for a session of R1 that holds the shift, and the Vault
+-- secrets (any real ones are replaced only inside the check).
+CREATE OR REPLACE FUNCTION pg_temp.bg_push_fixture(p_secrets boolean DEFAULT true)
+RETURNS void
+LANGUAGE plpgsql
+AS $f$
+BEGIN
+  PERFORM pg_temp.bg_fixture();
+  PERFORM pg_temp.bg_token('99999999-0000-4000-8000-000000000002', 'aaaaaaaa-0000-4000-8000-000000000001');
+  PERFORM pg_temp.bg_register('99999999-0000-4000-8000-000000000002', 'aaaaaaaa-0000-4000-8000-000000000001', 'FAKE-phone-1');
+  PERFORM pg_temp.bg_claims(NULL);
+  DELETE FROM vault.secrets WHERE name IN ('offer_push_url', 'offer_push_secret');
+  IF p_secrets THEN
+    PERFORM vault.create_secret('https://push.example.invalid/offer-push', 'offer_push_url');
+    PERFORM vault.create_secret('FAKE-shared-secret', 'offer_push_secret');
+  END IF;
+END;
+$f$;
+
+-- What the app sends after the phone registered with Firebase.
+CREATE OR REPLACE FUNCTION pg_temp.bg_register(p_uid uuid, p_session uuid, p_device text)
+RETURNS boolean
+LANGUAGE plpgsql
+AS $f$
+DECLARE
+  v_ok boolean;
+BEGIN
+  INSERT INTO auth.sessions (id, user_id) VALUES (p_session, p_uid) ON CONFLICT DO NOTHING;
+  PERFORM pg_temp.bg_session(p_uid, p_session::text);
+  SET LOCAL ROLE authenticated;
+  v_ok := public.register_push_device(p_device);
+  RESET ROLE;
+  RETURN v_ok;
+END;
+$f$;
+
+-- Requests queued for one offer.
+CREATE OR REPLACE FUNCTION pg_temp.bg_queued(p_offer uuid)
+RETURNS bigint
+LANGUAGE sql
+AS $f$
+  SELECT count(*) FROM net.http_request_queue AS q
+  WHERE q.url = 'https://push.example.invalid/offer-push'
+    AND convert_from(q.body, 'UTF8')::jsonb ->> 'offer_id' = p_offer::text;
+$f$;
+
+-- Who would be told about an offer, as 'device:open' or 'device:closed'.
+CREATE OR REPLACE FUNCTION pg_temp.bg_targets(p_offer uuid)
+RETURNS text
+LANGUAGE plpgsql
+AS $f$
+DECLARE
+  v_text text;
+BEGIN
+  SET LOCAL ROLE service_role;
+  SELECT COALESCE(string_agg(
+    t.installation_id || CASE WHEN t.seconds_left > 0 THEN ':open' ELSE ':closed' END,
+    ' ' ORDER BY t.installation_id), 'none')
+  INTO v_text
+  FROM public.offer_push_targets(p_offer) AS t;
+  RESET ROLE;
+  RETURN v_text;
+END;
+$f$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text; v_req uuid; v_n bigint; v_n2 bigint; v_body jsonb; v_headers jsonb;
+BEGIN
+  BEGIN
+    PERFORM pg_temp.bg_push_fixture();
+    v_req := pg_temp.bg_new_request();
+    v_n := pg_temp.bg_queued(pg_temp.bg_offer(v_req, 1));
+    SELECT convert_from(q.body, 'UTF8')::jsonb, q.headers INTO v_body, v_headers
+    FROM net.http_request_queue AS q
+    WHERE q.url = 'https://push.example.invalid/offer-push';
+    -- R2 has no phone.
+    PERFORM pg_temp.bg_claims('99999999-0000-4000-8000-000000000002');
+    PERFORM public.decline_offer(pg_temp.bg_offer(v_req, 1));
+    v_n2 := pg_temp.bg_queued(pg_temp.bg_offer(v_req, 2));
+    v_ok := v_n = 1 AND v_n2 = 0
+      AND v_body = jsonb_build_object('offer_id', pg_temp.bg_offer(v_req, 1))
+      AND v_headers ->> 'x-push-secret' = 'FAKE-shared-secret';
+    v_msg := format('R1=%s R2=%s keys=%s', v_n, v_n2, (SELECT string_agg(k, ',') FROM jsonb_object_keys(v_body) AS k));
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('N01', 'a new offer queues one request with only its id, and only for a recycler with a phone', 'R1=1 R2=0 keys=offer_id', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text; v_req uuid; v_offer uuid; v_way text; v_states text[] := ARRAY[]::text[];
+BEGIN
+  BEGIN
+    FOREACH v_way IN ARRAY ARRAY['accept', 'decline', 'cancel', 'shift', 'overdue'] LOOP
+      PERFORM pg_temp.bg_push_fixture();
+      v_req := pg_temp.bg_new_request();
+      v_offer := pg_temp.bg_offer(v_req, 1);
+      PERFORM pg_temp.bg_claims('99999999-0000-4000-8000-000000000002');
+      CASE v_way
+        WHEN 'accept' THEN PERFORM public.accept_offer(v_offer);
+        WHEN 'decline' THEN PERFORM public.decline_offer(v_offer);
+        WHEN 'cancel' THEN UPDATE public.pickup_requests SET status = 'cancelled' WHERE id = v_req;
+        WHEN 'shift' THEN UPDATE public.profiles SET on_shift = false WHERE id = '99999999-0000-4000-8000-000000000002';
+        WHEN 'overdue' THEN
+          PERFORM pg_temp.bg_age_offers(v_req, interval '61 seconds');
+          PERFORM public.process_expired_offers();
+      END CASE;
+      v_states := v_states || format('%s=%s %s', v_way, pg_temp.bg_queued(v_offer), pg_temp.bg_targets(v_offer));
+    END LOOP;
+    v_ok := v_states = ARRAY[
+      'accept=2 FAKE-phone-1:closed', 'decline=2 FAKE-phone-1:closed', 'cancel=2 FAKE-phone-1:closed',
+      'shift=2 FAKE-phone-1:closed', 'overdue=1 FAKE-phone-1:closed'
+    ];
+    v_msg := array_to_string(v_states, '; ');
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('N02', 'an offer closed before its deadline queues a second request; an overdue one does not', 'two requests four times, then one; always closed', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text; v_states text[] := ARRAY[]::text[];
+  c_r1 constant uuid := '99999999-0000-4000-8000-000000000002';
+  c_r2 constant uuid := '99999999-0000-4000-8000-000000000003';
+BEGIN
+  BEGIN
+    PERFORM pg_temp.bg_push_fixture();
+    -- Another ID for the same session, then the same phone for R2.
+    v_states := v_states || pg_temp.bg_register(c_r1, 'aaaaaaaa-0000-4000-8000-000000000001', 'FAKE-phone-1b')::text;
+    v_states := v_states || (SELECT string_agg(installation_id, ' ') FROM public.push_devices WHERE user_id = c_r1);
+    v_states := v_states || pg_temp.bg_register(c_r2, 'bbbbbbbb-0000-4000-8000-000000000002', 'FAKE-phone-1b')::text;
+    v_states := v_states || (SELECT count(*)::text FROM public.push_devices WHERE user_id = c_r1);
+    v_states := v_states || (SELECT string_agg(installation_id, ' ') FROM public.push_devices WHERE user_id = c_r2);
+    -- Refused: not an ID, missing, and someone else's session.
+    v_states := v_states || pg_temp.bg_register(c_r1, 'aaaaaaaa-0000-4000-8000-000000000001', 'not an id')::text;
+    v_states := v_states || pg_temp.bg_register(c_r1, 'aaaaaaaa-0000-4000-8000-000000000001', NULL)::text;
+    v_states := v_states || pg_temp.bg_register(c_r1, 'bbbbbbbb-0000-4000-8000-000000000002', 'FAKE-phone-3')::text;
+    v_ok := v_states = ARRAY['true', 'FAKE-phone-1b', 'true', '0', 'FAKE-phone-1b', 'false', 'false', 'false'];
+    v_msg := array_to_string(v_states, ', ');
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('N03', 'a phone has one owner and a session one phone', 'replaced, then moved to R2; refused three times', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text; v_before bigint; v_after bigint;
+BEGIN
+  BEGIN
+    PERFORM pg_temp.bg_push_fixture();
+    PERFORM pg_temp.bg_register('99999999-0000-4000-8000-000000000002', 'cccccccc-0000-4000-8000-000000000003', 'FAKE-phone-2');
+    SELECT count(*) INTO v_before FROM public.push_devices WHERE installation_id LIKE 'FAKE-%';
+    -- What Supabase Auth does when signing out.
+    DELETE FROM auth.sessions WHERE id = 'aaaaaaaa-0000-4000-8000-000000000001';
+    SELECT count(*) INTO v_after FROM public.push_devices WHERE installation_id LIKE 'FAKE-%';
+    v_ok := v_before = 2 AND v_after = 1
+      AND EXISTS (SELECT 1 FROM public.push_devices WHERE installation_id = 'FAKE-phone-2');
+    v_msg := format('phones=%s, then %s', v_before, v_after);
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('N04', 'signing out deletes the phone of that session only', 'phones=2, then 1', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text; v_req uuid; v_offer uuid; v_states text[] := ARRAY[]::text[];
+  c_r1 constant uuid := '99999999-0000-4000-8000-000000000002';
+BEGIN
+  BEGIN
+    PERFORM pg_temp.bg_push_fixture();
+    PERFORM pg_temp.bg_register(c_r1, 'cccccccc-0000-4000-8000-000000000003', 'FAKE-phone-2');
+    PERFORM pg_temp.bg_claims(NULL);
+    v_req := pg_temp.bg_new_request();
+    v_offer := pg_temp.bg_offer(v_req, 1);
+    v_states := v_states || pg_temp.bg_targets(v_offer);
+    UPDATE auth.sessions SET not_after = now() - interval '1 second' WHERE id = 'aaaaaaaa-0000-4000-8000-000000000001';
+    v_states := v_states || pg_temp.bg_targets(v_offer);
+    UPDATE auth.sessions SET not_after = NULL WHERE id = 'aaaaaaaa-0000-4000-8000-000000000001';
+    PERFORM pg_temp.bg_claims(c_r1);
+    PERFORM public.accept_offer(v_offer);
+    v_states := v_states || pg_temp.bg_targets(v_offer);
+    v_states := v_states || pg_temp.bg_targets(gen_random_uuid());
+    v_ok := v_states = ARRAY['FAKE-phone-1:open', 'none', 'FAKE-phone-1:closed FAKE-phone-2:closed', 'none'];
+    v_msg := array_to_string(v_states, '; ');
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('N05', 'an offer rings only on the phone that holds the shift; its end reaches every phone', 'phone 1 open; none when its session expired; both closed; none for an unknown offer', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text; v_left text;
+BEGIN
+  BEGIN
+    PERFORM pg_temp.bg_push_fixture();
+    PERFORM pg_temp.bg_register('99999999-0000-4000-8000-000000000003', 'bbbbbbbb-0000-4000-8000-000000000002', 'FAKE-phone-2');
+    SET LOCAL ROLE service_role;
+    PERFORM public.forget_push_device('FAKE-phone-1');
+    RESET ROLE;
+    SELECT string_agg(installation_id, ' ') INTO v_left FROM public.push_devices WHERE installation_id LIKE 'FAKE-%';
+    v_ok := v_left = 'FAKE-phone-2';
+    v_msg := format('left: %s', v_left);
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('N06', 'a phone that FCM rejects is deleted, and only that one', 'left: FAKE-phone-2', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text; v_req uuid; v_case text; v_url text; v_states text[] := ARRAY[]::text[];
+BEGIN
+  BEGIN
+    FOREACH v_case IN ARRAY ARRAY['no secrets', 'not https', 'queue fails'] LOOP
+      PERFORM pg_temp.bg_push_fixture(false);
+      IF v_case = 'not https' THEN
+        PERFORM vault.create_secret('http://push.example.invalid/offer-push', 'offer_push_url');
+        PERFORM vault.create_secret('FAKE-shared-secret', 'offer_push_secret');
+      ELSIF v_case = 'queue fails' THEN
+        -- pg_net raises an error for an address without a host.
+        PERFORM vault.create_secret('https://', 'offer_push_url');
+        PERFORM vault.create_secret('FAKE-shared-secret', 'offer_push_secret');
+      END IF;
+      v_req := pg_temp.bg_new_request();
+      v_states := v_states || format('%s: %s queued=%s', v_case, pg_temp.bg_offers(v_req),
+        (SELECT count(*) FROM net.http_request_queue AS q
+          WHERE convert_from(q.body, 'UTF8') LIKE '%' || pg_temp.bg_offer(v_req, 1)::text || '%'));
+    END LOOP;
+    v_ok := v_states = ARRAY[
+      'no secrets: 1:R1:offered queued=0', 'not https: 1:R1:offered queued=0', 'queue fails: 1:R1:offered queued=0'
+    ];
+    v_msg := array_to_string(v_states, '; ');
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('N07', 'dispatch works when notifications are not set up or fail', 'offered to R1 three times, nothing queued', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text;
+  v_uid uuid; v_states text[] := ARRAY[]::text[];
+BEGIN
+  BEGIN
+    FOREACH v_uid IN ARRAY ARRAY['99999999-0000-4000-8000-000000000001', '99999999-0000-4000-8000-000000000004', '99999999-0000-4000-8000-0000000000ff']::uuid[] LOOP
+      PERFORM pg_temp.bg_session(v_uid, 'dddddddd-0000-4000-8000-000000000004');
+      SET LOCAL ROLE authenticated;
+      BEGIN
+        PERFORM public.register_push_device('FAKE-phone-9');
+        v_states := v_states || 'no error'::text;
+      EXCEPTION WHEN OTHERS THEN
+        v_states := v_states || SQLSTATE;
+      END;
+      RESET ROLE;
+    END LOOP;
+    v_ok := v_states = ARRAY['42501', '42501', '42501'];
+    v_msg := format('states=%s', v_states);
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('G13', 'only recyclers can register a phone', 'ERROR 42501 three times (kitchen, plant, user without a profile)', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+DO $t$
+DECLARE
+  v_ok boolean := false; v_msg text; v_open text;
+BEGIN
+  BEGIN
+    SELECT string_agg(x.role_name || ' ' || x.object, ', ')
+    INTO v_open
+    FROM (
+      SELECT u.role_name, f.object
+      FROM unnest(ARRAY['anon', 'authenticated']) AS u (role_name)
+      CROSS JOIN unnest(ARRAY[
+        'public.offer_push_targets(uuid)',
+        'public.forget_push_device(text)',
+        'public.trg_fn_pickup_offers_push()'
+      ]) AS f (object)
+      WHERE has_function_privilege(u.role_name, f.object, 'EXECUTE')
+      UNION ALL
+      SELECT u.role_name, 'push_devices'
+      FROM unnest(ARRAY['anon', 'authenticated', 'service_role']) AS u (role_name)
+      WHERE has_table_privilege(u.role_name, 'public.push_devices', 'SELECT, INSERT, UPDATE, DELETE')
+        OR has_any_column_privilege(u.role_name, 'public.push_devices', 'SELECT, INSERT, UPDATE')
+      UNION ALL
+      SELECT 'anon', 'register_push_device'
+      WHERE has_function_privilege('anon', 'public.register_push_device(text)', 'EXECUTE')
+      UNION ALL
+      SELECT 'PUBLIC', 'push_devices without RLS'
+      WHERE NOT (SELECT relrowsecurity FROM pg_catalog.pg_class WHERE oid = 'public.push_devices'::regclass)
+    ) AS x;
+    v_ok := v_open IS NULL;
+    v_msg := 'open: ' || COALESCE(v_open, 'none');
+    RAISE EXCEPTION USING ERRCODE = 'BG001';
+  EXCEPTION
+    WHEN SQLSTATE 'BG001' THEN NULL;
+    WHEN OTHERS THEN v_ok := false; v_msg := SQLSTATE || ': ' || SQLERRM;
+  END;
+  PERFORM pg_temp.bg_report('G14', 'no client reads the phones or calls the functions of offer-push', 'open: none', COALESCE(v_ok, false), v_msg);
+END;
+$t$;
+
+-- ============================================================================
+-- 15. Result table (must stay the last statement)
 -- ============================================================================
 SELECT
   r.id,

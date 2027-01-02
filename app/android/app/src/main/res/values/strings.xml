@@ -8,4 +8,8 @@
     <string name="shift_location_channel">Ubicación en turno</string>
     <string name="shift_location_title">BioGrid: turno activo</string>
     <string name="shift_location_text">Compartiendo tu ubicación. Apaga el turno para detenerla.</string>
+    <!-- Notification of an offer (ADR-0008): nothing about the pickup. -->
+    <string name="offer_channel">Ofertas</string>
+    <string name="offer_title">Nueva recolección disponible</string>
+    <string name="offer_text">Toca para verla y responder.</string>
 </resources>

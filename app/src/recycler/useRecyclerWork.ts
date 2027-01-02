@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { sweepDispatch, useDispatchSweep } from '../lib/dispatchSweep';
 import { serverNow } from '../lib/serverClock';
 import { singleFlight } from '../lib/singleFlight';
+import { closeOfferNotification } from '../push/push';
 import { silenceOfferAlert, stopOfferAlert, syncOfferAlert } from './offerAlert';
 import type { Notice } from './offerRules';
 import { canSubmitCode, collectNotice, COLLECTED_NOTICE } from './qrRules';
@@ -71,9 +72,15 @@ export function useRecyclerWork(userId: string, onShift: boolean) {
     if (!active) return;
     const unsubscribe = subscribeToOffers(userId, () => void refresh());
     const timer = window.setInterval(() => void refresh(), REFRESH_MS);
+    // Opened from the notification: show the offer now, not at the next turn.
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === 'visible') void refresh();
+    };
+    document.addEventListener('visibilitychange', refreshWhenVisible);
     return () => {
       unsubscribe();
       window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refreshWhenVisible);
     };
   }, [userId, active, refresh]);
   useDispatchSweep(active, () => void refresh());
@@ -83,6 +90,12 @@ export function useRecyclerWork(userId: string, onShift: boolean) {
   const shownOffer = onShift ? offer : null;
   useEffect(() => syncOfferAlert(shownOffer), [shownOffer]);
   useEffect(() => stopOfferAlert, []);
+
+  // Once an offer leaves the screen it is over, and so is its notification.
+  const shownId = shownOffer?.offer_id;
+  useEffect(() => {
+    if (shownId) return () => closeOfferNotification(shownId);
+  }, [shownId]);
 
   // When an offer runs out, ask the server to close it and escalate. The timer
   // outlives the card on purpose: the offer disappears at its deadline, before

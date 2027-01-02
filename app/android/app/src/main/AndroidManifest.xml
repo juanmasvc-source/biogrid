@@ -41,6 +41,23 @@
             android:exported="false"
             android:foregroundServiceType="location"
             android:stopWithTask="true" />
+
+        <!-- Notifications of offers (ADR-0008), also with the app closed. -->
+        <service
+            android:name=".OfferMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+        <!-- Nothing is registered with Firebase until a recycler starts a shift. -->
+        <meta-data
+            android:name="firebase_messaging_auto_init_enabled"
+            android:value="false" />
+        <!-- register() and installation IDs, which replace the registration tokens. -->
+        <meta-data
+            android:name="firebase_messaging_installation_id_enabled"
+            android:value="true" />
     </application>
 
     <!-- Permissions -->
@@ -58,6 +75,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Keeps the floating window of an offer on screen, only with the phone unlocked
+         (ADR-0008). Google Play revokes it for apps that are not for calls or alarms. -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
 
     <!-- Not required: the QR code can be typed, and location may come from the network. -->
     <uses-feature android:name="android.hardware.camera" android:required="false" />

@@ -30,8 +30,22 @@ describe('shiftNotice', () => {
 });
 
 describe('shiftNotice in the Android app', () => {
-  it('says that sharing goes on while minimized', () => {
-    expect(shiftNotice(true, 'shared', true)?.text).toContain('minimizada');
+  it('promises notices while minimized only when the phone is registered', () => {
+    expect(shiftNotice(true, 'shared', true, 'ready')).toMatchObject({ tone: 'ok' });
+    expect(shiftNotice(true, 'shared', true, 'ready')?.text).toContain('minimizada');
+    for (const push of ['blocked', 'failed', null] as const) {
+      expect(shiftNotice(true, 'shared', true, push)?.text).not.toContain('minimizada');
+    }
+  });
+
+  it('says what to do when the notices are blocked or not available', () => {
+    expect(shiftNotice(true, 'shared', true, 'blocked')).toMatchObject({ tone: 'warn' });
+    expect(shiftNotice(true, 'shared', true, 'blocked')?.text).toContain('Notificaciones > Ofertas');
+    expect(shiftNotice(true, 'shared', true, 'failed')?.text).toContain('Mantén BioGrid abierto');
+  });
+
+  it('never mentions notices on the web', () => {
+    expect(shiftNotice(true, 'shared', false, null)?.text).toContain('Mantén esta pantalla abierta');
   });
 
   it('sends to the phone settings, not the browser, when location is denied', () => {

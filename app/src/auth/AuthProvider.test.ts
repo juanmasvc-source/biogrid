@@ -34,6 +34,8 @@ vi.mock('../lib/supabase', () => ({ supabase: { auth: fake.auth, from: fake.from
 vi.mock('../recycler/recyclerApi', () => ({ endShift: fake.endShift }));
 const sharing = vi.hoisted(() => ({ stopSharing: vi.fn() }));
 vi.mock('../recycler/sharing', () => sharing);
+const push = vi.hoisted(() => ({ forgetPhone: vi.fn() }));
+vi.mock('../push/push', () => push);
 
 let context: AuthContextValue;
 let root: Root;
@@ -153,6 +155,17 @@ describe('sign out', () => {
     expect(sharing.stopSharing).not.toHaveBeenCalled();
     await announce(null);
     expect(sharing.stopSharing).toHaveBeenCalled();
+  });
+
+  it('forgets the phone whenever there is no session, and never before', async () => {
+    await announce(session);
+    expect(push.forgetPhone).not.toHaveBeenCalled();
+    await act(async () => void (await context.signOut()));
+    expect(push.forgetPhone).toHaveBeenCalledTimes(1);
+    // Also when it ends by itself.
+    await announce(session);
+    await announce(null);
+    expect(push.forgetPhone).toHaveBeenCalledTimes(2);
   });
 
   it('turns the shift off, then signs out', async () => {
